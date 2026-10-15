@@ -30,6 +30,7 @@ MediaHub — веб-панель домашнего медиасервера с 
 | `install.sh` | установка/обновление на сервере, systemd-юниты, проверка версии |
 | `CHECK_INSTALL.sh` | диагностика после установки |
 | `BACKUP_MEDIAHUB.sh` | резервная копия базы |
+| `vpn/` | движки VPN в gz для amd64/arm64: `amneziawg-go` (WG/AWG), `shadowtcp` (ShadowLink TCP), `xray` (VLESS/Xray) и их лицензии |
 
 ## 3. Данные
 
@@ -341,3 +342,28 @@ Android 0.12.0: сохранённые аккаунты (saved_accounts) и ад
 Android использует классическое управление видео в обеих темах. Дополнительные действия собраны в настройках плеера; на ТВ — вверх из видимой панели либо MENU. Скорость потока: без лимита или 1/2/4/8/12/20 Мбит/с; качество авто/480p/720p. При авто лимиты до 2 Мбит/с выбирают 480p, более высокие — 720p. FFmpeg не увеличивает исходное разрешение. Это ограничение битрейта кодирования, не измеритель реальной скорости сети; авто не тестирует пропускную способность сети. Ограничение требует перекодирования на сервере, при слабом CPU можно снизить качество. Смена сохраняет текущую позицию и паузу. Выбор также есть в настройках веб-плеера.
 
 API: POST /api/auth/login (login,password) выдаёт token,user и HttpOnly cookie; Android передаёт Authorization: Bearer. GET /api/auth/me, POST /api/auth/logout. Для администратора GET/POST /api/auth/accounts (создание: login,password). POST /api/auth/password (password,current_password для себя; user_id для сброса чужого). POST веба с cookie требует X-MediaHub-Auth: 1. POST /api/player/progress и все источники истории используют аккаунт сессии; произвольный user_id от клиента для истории не принимается. GET /api/player/stream дополнительно принимает bitrate (кбит/с, перечисленные значения; 0 — без лимита).
+
+
+## Рекомендации и HTTPS (22.41)
+
+Веб-карточки библиотеки, каталога и полки друга содержат «Посоветовать». Получатель — другой аккаунт семьи или связанный хаб (совет виден его семье). POST /api/recommendations/send принимает card (JSON), recipient либо hub_id и message. GET /api/recommendations — входящие, POST /api/recommendations/seen (id) — личная отметка прочтения. Таблицы title_recommendations и recommendation_seen. Между хабами POST /api/federation/recommend?digest=SHA256(payload); digest входит в существующую HMAC-подпись пути. Пути на диске, логины семьи и ключи наружу не передаются. Тайтл отправителя, открытый друзьям, передаётся с непрозрачным id для обычного скачивания с подтверждённым действием пользователя. Обеим сторонам нужна версия 22.41. Android 0.20.0 отдельный интерфейс рекомендаций пока не содержит.
+
+«Настройки → Хаб → Домен и HTTPS»: GET/POST /api/setup/https. Изменять может администратор через разрешённый локальный интерфейс установки. Домен без пути; port — внешний порт (по умолчанию 443), nextcloud_container=0 — сертификат выпускается на хабе, ненулевой id — в Nextcloud LXC. system_setup.py https <домен> <порт> [LXC] выполняет задачу с общей блокировкой установки; статус /var/lib/mediahub/setup/https.json. Nginx передаёт запросы на домашний HTTP-порт хаба, поток без буферизации, доверенные X-Forwarded-Proto и X-Forwarded-For. Если внешний порт совпадает с HTTP-портом хаба (8090), HTTPS слушает 8443: роутер должен направлять внешний 8090 на 8443, домашний 8090 остаётся HTTP.
+
+Для своего сертификата нужен DNS на сервер и доступный снаружи путь /.well-known/acme-challenge/ по TCP 80. Выпуск проверяет, что домен открывает именно этот хаб; ошибка возвращает прежнюю конфигурацию nginx. Certbot.timer продлевает сертификат, deploy-hook перезагружает nginx.
+
+В режиме Nextcloud сертификат выпускается через его существующий HTTP-сайт, в конфигурацию добавляется отдельный ACME-путь и порт HTTPS 443. Сайт и данные сохраняются, перед изменением создаётся резервная копия конфигурации; при ошибке она восстанавливается. Внешний 443 нужно направить на Nextcloud, а HTTPS-порт MediaHub — на хаб. Сертификат Nextcloud продлевает Certbot.timer контейнера, MediaHub раз в час получает обновление через mediahub-certificate-sync.timer. Ключи хранятся только в /etc/letsencrypt на сервере, с правами root; в проект и GitHub не входят.
+
+## VPN для каталогов и страниц (22.43)
+
+«Настройки → Хаб и приложения → VPN для каталогов и страниц» (`#hubVpn`). API под `/api/setup/vpn` (только администратор, `X-MediaHub-Setup: 1`): GET — состояние без секретов; POST (config или file, enabled, scopes=catalogs,pages) — сохранить и переподключить; POST `/remove` — удалить; POST `/test` — внешний IP напрямую/через VPN (Cloudflare trace) и TMDB через VPN.
+
+Настройки и конфиг: `/var/lib/mediahub/vpn/vpn.json` (0600, каталог 0700), журнал движка `engine.log`, конфиги движков `run/`. `vpn_parse()` определяет формат: `[Interface]` → wg/awg (awg — если в `[Interface]` есть параметры кроме стандартных WG), `vpn://` (qCompress+base64url, ищется вложенный .conf), JSON с блоком `shadowtcp` или `credential`+`endpoint` → ShadowLink TCP, `vless://` и JSON с outbounds → Xray, `socks5://`/`http://`/`tg://socks` → прокси без движка.
+
+Маршрут: `vpn_route(scope)` отдаёт параметры httpx. `external_async_client()` (каталоги) и `fetch_page_resource()` (страницы — первой попыткой) используют его, только если область отмечена и движок жив; иначе — прежние прокси/напрямую.
+
+- WG/AWG: `amneziawg-go -f mhvpn0`, настройка по UAPI `/var/run/amneziawg/mhvpn0.sock` (параметры AWG: CamelCase → snake_case, `*Key` из base64 в hex, on/off → true/false). Адрес туннеля /32, `default dev mhvpn0 table 51891` и `ip rule from <адрес> lookup 51891 priority 5291`. Основная таблица не меняется: в туннель идут только сокеты с адресом источника туннеля. `VpnTunnelTransport` подключается с этого адреса, имена разрешает UDP-DNS через туннель (DNS из конфига, иначе 1.1.1.1), сохраняет Host и SNI.
+- ShadowLink TCP: `shadowtcp --config run/shadowtcp.json` в режиме client, SOCKS5 `127.0.0.1:18091` (`MEDIAHUB_VPN_SOCKS_PORT`) со случайными логином/паролем; при отказе основного `endpoint` — `fallback_endpoint` без транспорта https-ws.
+- VLESS/Xray: `xray run -c run/xray.json`, outbounds из конфига, вход SOCKS5 с паролем на том же порту.
+
+Движки лежат в `vpn/*.gz` пакета и распаковываются `vpn_engine()` в `/var/lib/mediahub/vpn/bin` при первом запуске и после обновления. Движки запускаются как дочерние процессы службы и останавливаются вместе с ней; при старте и раз в 30 с (не чаще раза в 2 мин после ошибки) упавший VPN поднимается заново. WG/AWG требуют `/dev/net/tun` (LXC: проброс устройства) и root.

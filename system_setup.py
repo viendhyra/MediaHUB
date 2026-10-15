@@ -1027,8 +1027,194 @@ def install_job(component: str) -> int:
             return 1
 
 
+def https_domain(value):
+    """Проверить домен для nginx и Certbot; адреса с портами и путями не принимаются."""
+    value=value.strip().lower()
+    value=re.sub(r'^https?://','',value).rstrip('/')
+    try:value=value.encode('idna').decode('ascii')
+    except UnicodeError:raise ValueError('Некорректный домен')
+    labels=value.split('.')
+    if len(value)>253 or len(labels)<2 or labels[-1].isdigit() or any(not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',x) for x in labels):raise ValueError('Введите домен без порта и пути, например hub.example.ru')
+    return value
+
+
+def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
+    """Конфигурация только хаба: ACME, поток без буферизации, доверенные заголовки прокси."""
+    domain=https_domain(domain);port=int(port)
+    if not 1<=port<=65535:raise ValueError('Неверный порт хаба')
+    if not 1<=int(tls_port)<=65535 or not 1<=int(public_port)<=65535:raise ValueError('Неверный порт HTTPS')
+    public_url='https://'+domain+(':'+str(public_port) if public_port!=443 else '')
+    challenge='location /.well-known/acme-challenge/ { root /var/lib/mediahub/acme; }'
+    proxy=f'''location / {{
+        proxy_pass http://127.0.0.1:{port};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }}'''
+    http=f'server {{ listen 80; listen [::]:80; server_name {domain}; {challenge} '
+    if not tls:return http+f'client_max_body_size 32m; {proxy} }}\n'
+    return http+f'location / {{ return 301 {public_url}$request_uri; }} }}\n'+f'''server {{
+    listen {tls_port} ssl; listen [::]:{tls_port} ssl; server_name {domain};
+    ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    error_page 497 =307 {public_url}$request_uri;
+    client_max_body_size 32m;
+    {proxy}
+}}
+'''
+
+
+def https_nextcloud_certificate(domain,container,command):
+    """Выпустить сертификат в Nextcloud LXC, сохранить его сайт и включить порт 443."""
+    domain=https_domain(domain);container=int(container)
+    if container<1:raise ValueError('Неверный номер контейнера Nextcloud')
+    def inside(args,timeout=300):
+        """Выполнить команду только в выбранном контейнере через Proxmox."""
+        return command(['pct','exec',str(container),'--',*args],timeout)
+    inside(['test','-f','/var/www/nextcloud/occ'],30)
+    original=inside(['cat','/etc/nginx/sites-available/nextcloud'],30).stdout
+    if re.search(r'listen\s+443\b',original) and '/etc/letsencrypt/live/'+domain+'/fullchain.pem' not in original:raise RuntimeError('У Nextcloud уже есть другая конфигурация HTTPS; автоматическая замена отменена')
+    backup='/etc/nginx/sites-available/nextcloud.mediahub-'+str(int(time.time()))+'.bak'
+    inside(['cp','-a','/etc/nginx/sites-available/nextcloud',backup],30)
+    inside(['apt-get','update','-qq']);inside(['apt-get','install','-y','-qq','certbot'],600)
+    try:
+        if 'location ^~ /.well-known/acme-challenge/' not in original:
+            updated=original.replace('    location ^~ /.well-known {','    location ^~ /.well-known/acme-challenge/ { root /var/www/nextcloud; try_files $uri =404; }\n\n    location ^~ /.well-known {',1)
+            if updated==original:raise RuntimeError('Не найдена ожидаемая конфигурация Nextcloud; автоматическая правка отменена')
+            inside(['python3','-c',"from pathlib import Path; import sys; Path('/etc/nginx/sites-available/nextcloud').write_text(sys.argv[1])",updated],30)
+        inside(['nginx','-t'],30);inside(['systemctl','reload','nginx'],30)
+        inside(['certbot','certonly','--webroot','-w','/var/www/nextcloud','-d',domain,'--cert-name',domain,'--non-interactive','--agree-tos','--register-unsafely-without-email'],240)
+        current=inside(['cat','/etc/nginx/sites-available/nextcloud'],30).stdout
+        if not re.search(r'listen\s+443\b',current):
+            current=current.replace('server {','server {\n    listen 443 ssl;\n    listen [::]:443 ssl;\n    ssl_certificate /etc/letsencrypt/live/'+domain+'/fullchain.pem;\n    ssl_certificate_key /etc/letsencrypt/live/'+domain+'/privkey.pem;\n    ssl_protocols TLSv1.2 TLSv1.3;',1)
+            inside(['python3','-c',"from pathlib import Path; import sys; Path('/etc/nginx/sites-available/nextcloud').write_text(sys.argv[1])",current],30)
+        inside(['nginx','-t'],30);inside(['systemctl','reload','nginx'],30)
+        inside(['su','-s','/bin/sh','www-data','-c','php /var/www/nextcloud/occ config:system:set overwrite.cli.url --value=https://'+domain],60)
+        inside(['python3','-c',"from pathlib import Path; p=Path('/etc/letsencrypt/renewal-hooks/deploy/mediahub-nginx'); p.parent.mkdir(parents=True,exist_ok=True); p.write_text('#!/bin/sh\\nnginx -t && systemctl reload nginx\\n'); p.chmod(0o755)"],30)
+        inside(['systemctl','enable','--now','certbot.timer'],30)
+    except Exception:
+        inside(['cp','-a',backup,'/etc/nginx/sites-available/nextcloud'],30)
+        inside(['nginx','-t'],30);inside(['systemctl','reload','nginx'],30);raise
+    https_copy_nextcloud_certificate(domain,container,command)
+
+
+def https_copy_nextcloud_certificate(domain,container,command):
+    """Скопировать сертификат LXC на хост без вывода ключа в журнал и без хранения в проекте."""
+    domain=https_domain(domain);directory=Path('/etc/letsencrypt/live')/domain;directory.mkdir(parents=True,exist_ok=True)
+    changed=False;pending=[]
+    for name,mode in [('fullchain.pem',0o644),('privkey.pem',0o600)]:
+        value=command(['pct','exec',str(int(container)),'--','cat','/etc/letsencrypt/live/'+domain+'/'+name],30).stdout
+        if not value.startswith('-----BEGIN '):raise RuntimeError('Не удалось прочитать сертификат Nextcloud')
+        path=directory/name
+        temporary=path.with_suffix('.tmp');temporary.write_text(value);temporary.chmod(mode);pending.append((temporary,path,value))
+    try:
+        certificate=command(['openssl','x509','-in',str(pending[0][0]),'-pubkey','-noout'],30).stdout
+        key=command(['openssl','pkey','-in',str(pending[1][0]),'-pubout'],30).stdout
+        if certificate.strip()!=key.strip():raise RuntimeError('Ключ и сертификат Nextcloud не совпадают')
+        command(['openssl','x509','-in',str(pending[0][0]),'-noout','-checkhost',domain],30)
+        command(['openssl','x509','-in',str(pending[0][0]),'-noout','-checkend','86400'],30)
+        for temporary,path,value in pending:
+            if not path.exists() or path.read_text()!=value:temporary.replace(path);changed=True
+    finally:
+        for temporary,path,value in pending:temporary.unlink(missing_ok=True)
+    return changed
+
+
+def https_sync_nextcloud():
+    """После автопродления в LXC обновить сертификат хаба; вызов из системного таймера."""
+    state=json.loads((STATE_DIR/'https.json').read_text())
+    if not state.get('active') or not state.get('nextcloudContainer'):return 0
+    def command(args,timeout=30):
+        """Команда обновления без вывода сертификатов и ключей в журнал."""
+        result=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+        if result.returncode:raise RuntimeError('Не удалось обновить сертификат из Nextcloud')
+        return result
+    if https_copy_nextcloud_certificate(state['domain'],state['nextcloudContainer'],command):
+        command(['nginx','-t']);command(['systemctl','reload','nginx'])
+    return 0
+
+
+def https_job(domain,public_port=443,nextcloud_container=0):
+    """Выдать сертификат домена, включить HTTPS и автопродление; при ошибке вернуть прежний nginx."""
+    domain=https_domain(domain);public_port=int(public_port)
+    if not 1<=public_port<=65535:raise ValueError('Неверный внешний порт HTTPS')
+    ensure_state_dir();status=STATE_DIR/'https.json'
+    def save(**values):
+        """Атомарно сохранить статус для интерфейса."""
+        try:state=json.loads(status.read_text(encoding='utf-8'))
+        except (OSError,ValueError):state={}
+        state.update(values);temporary=status.with_suffix('.tmp');temporary.write_text(json.dumps(state,ensure_ascii=False),encoding='utf-8');temporary.replace(status)
+    def command(args,timeout=300):
+        """Системная команда с ограниченным временем и короткой диагностикой."""
+        result=subprocess.run(args,capture_output=True,text=True,timeout=timeout)
+        if result.returncode:raise RuntimeError((result.stderr or result.stdout or 'Команда завершилась с ошибкой')[-2500:])
+        return result
+    conf=Path('/etc/nginx/sites-available/mediahub-https');link=Path('/etc/nginx/sites-enabled/mediahub-https');previous=None;changed=False
+    with LOCK_FILE.open('w') as lock:
+        try:fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return 2
+        save(running=True,requestedDomain=domain,requestedPort=public_port,requestedNextcloudContainer=int(nextcloud_container),message='Проверяю домен и настраиваю HTTPS')
+        write_state(running=True,component='https',progress=0,ok=None,message='Настраиваю HTTPS')
+        try:
+            env=read_env_file()
+            backend_port=int(env.get('MEDIAHUB_PORT') or 8090);tls_port=8443 if public_port==backend_port else public_port
+            if tls_port==backend_port:raise RuntimeError('Выберите другой внешний порт HTTPS')
+            save(requestedListenPort=tls_port)
+            command(['apt-get','update','-qq'])
+            command(['apt-get','install','-y','-qq','nginx','certbot'],timeout=600)
+            if nextcloud_container:
+                save(message='Получаю общий сертификат в Nextcloud и включаю его HTTPS')
+                https_nextcloud_certificate(domain,nextcloud_container,command)
+            previous=conf.read_text() if conf.exists() else None
+            if link.exists() and (not link.is_symlink() or link.resolve()!=conf):raise RuntimeError('Файл mediahub-https уже занят другой конфигурацией')
+            webroot=Path('/var/lib/mediahub/acme');webroot.mkdir(parents=True,exist_ok=True)
+            conf.write_text(https_nginx_config(domain,env.get('MEDIAHUB_PORT') or 8090));changed=True
+            if not link.exists():link.symlink_to(conf)
+            command(['nginx','-t'],30);command(['systemctl','enable','--now','nginx'],30);command(['systemctl','reload','nginx'],30)
+            if not nextcloud_container:
+                import secrets
+                proof=secrets.token_hex(24);challenge=webroot/'.well-known/acme-challenge';challenge.mkdir(parents=True,exist_ok=True);probe=challenge/('mediahub-'+proof);probe.write_text(proof)
+                try:
+                    check=command(['curl','--noproxy','*','--fail','--silent','--show-error','--max-time','15','http://'+domain+'/.well-known/acme-challenge/'+probe.name],20)
+                    if check.stdout.strip()!=proof:raise RuntimeError('Домен открывает другой сайт. Выберите свободный поддомен и направьте его на этот хаб')
+                finally:probe.unlink(missing_ok=True)
+                save(message='Получаю сертификат: домен должен вести на сервер, порт 80 доступен из интернета')
+                command(['certbot','certonly','--webroot','-w',str(webroot),'-d',domain,'--cert-name',domain,'--non-interactive','--agree-tos','--register-unsafely-without-email'],240)
+            conf.write_text(https_nginx_config(domain,backend_port,True,tls_port,public_port))
+            command(['nginx','-t'],30);command(['systemctl','reload','nginx'],30)
+            if nextcloud_container:
+                Path('/etc/systemd/system/mediahub-certificate-sync.service').write_text('[Unit]\nDescription=Sync MediaHub certificate from Nextcloud\n[Service]\nType=oneshot\nExecStart=/opt/mediahub/venv/bin/python /opt/mediahub/system_setup.py https-sync-nextcloud\n')
+                Path('/etc/systemd/system/mediahub-certificate-sync.timer').write_text('[Unit]\nDescription=Refresh MediaHub certificate\n[Timer]\nOnBootSec=5min\nOnUnitActiveSec=1h\n[Install]\nWantedBy=timers.target\n')
+                command(['systemctl','daemon-reload'],30);command(['systemctl','enable','--now','mediahub-certificate-sync.timer'],30)
+            else:
+                hooks=Path('/etc/letsencrypt/renewal-hooks/deploy');hooks.mkdir(parents=True,exist_ok=True)
+                hook=hooks/'mediahub-nginx';hook.write_text('#!/bin/sh\nnginx -t && systemctl reload nginx\n');hook.chmod(0o755)
+                command(['systemctl','enable','--now','certbot.timer'],30)
+            url='https://'+domain+(':'+str(public_port) if public_port!=443 else '')
+            save(domain=domain,url=url,publicPort=public_port,listenPort=tls_port,nextcloudContainer=int(nextcloud_container),active=True,running=False,message='HTTPS настроен на сервере. Пробросьте TCP '+str(public_port)+' на порт '+str(tls_port)+' этого сервера. Сертификат продлевается автоматически')
+            write_state(running=False,component='https',progress=100,ok=True,message='HTTPS настроен: '+url);return 0
+        except Exception as error:
+            if changed:
+                if previous is not None:conf.write_text(previous)
+                else:
+                    if link.is_symlink():link.unlink()
+                    conf.unlink(missing_ok=True)
+                try:command(['nginx','-t'],30);command(['systemctl','reload','nginx'],30)
+                except Exception:pass
+            message='Не удалось включить HTTPS. Проверьте DNS домена и маршрут проверки сертификата по TCP 80 на сервер. '+str(error)
+            save(running=False,message=message);write_state(running=False,component='https',ok=False,message=message);return 1
+
+
 def main() -> int:
     """Запустить системную задачу с общей блокировкой установки и обновления."""
+    if len(sys.argv)==2 and sys.argv[1]=='https-sync-nextcloud':return https_sync_nextcloud()
+    if len(sys.argv) in {3,4,5} and sys.argv[1]=='https':return https_job(sys.argv[2],int(sys.argv[3]) if len(sys.argv)>=4 else 443,int(sys.argv[4]) if len(sys.argv)==5 else 0)
     if len(sys.argv) == 2 and sys.argv[1] == "connect":
         ensure_state_dir()
         try:

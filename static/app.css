@@ -1079,3 +1079,13 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 @keyframes mhBusyRun{from{background-position:-40% 0}to{background-position:140% 0}}
 .gridSkeleton{flex:none;width:100%;aspect-ratio:2/3}
 @media (prefers-reduced-motion:reduce){.mhBusy{animation:none;background:var(--g-blue,#8ab4f8)}}
+.modalCard{position:relative;width:min(540px,100%);max-height:85vh;overflow:auto;background:var(--g-surface2,#1e1f20);border-radius:24px;padding:28px;box-shadow:0 24px 80px #0008}.modalCard h2{padding-right:30px;font-size:22px}.modalCard label{display:grid;gap:8px;margin:16px 0}.modalCard select,.modalCard textarea{width:100%}.modalCard #recommendError{color:#ee9e9e;white-space:pre-wrap}#httpsStatus{white-space:pre-wrap;overflow-wrap:anywhere}#recommendModal{z-index:180}
+
+.modalCard .closeBtn{font-size:26px;line-height:1}.modalCard textarea{min-height:90px;resize:vertical;font:inherit;font-size:14px;line-height:1.5;padding:10px 12px;border-radius:12px;background:transparent;color:var(--g-text,#f1f3fc);border:1px solid var(--g-outline,#565960)}
+/* VPN хаба: конфиг, области и результат проверки */
+.vpnMessage{margin:10px 0 0;font-size:12px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}.vpnMessage.vpnError,.vpnTestResult .vpnError{color:#f2b8b5}
+.vpnGrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;margin:12px 0}.vpnGrid label{font-size:11px;color:#9aa0a6}
+.vpnGrid textarea{display:block;width:100%;margin-top:5px;min-height:96px;resize:vertical;font:12px/1.4 ui-monospace,Consolas,monospace;padding:10px;border-radius:12px;border:1px solid var(--line);background:#131314;color:inherit}
+.vpnSide{display:flex;flex-direction:column;gap:10px}.vpnFile input{display:block;width:100%;margin-top:5px;font-size:12px}.vpnCheck{display:flex;align-items:center;gap:8px;font-size:13px!important;color:inherit!important;cursor:pointer}.vpnCheck input{width:18px;height:18px}
+.vpnActions{display:flex;gap:8px;flex-wrap:wrap}.vpnTestResult{margin-top:12px;display:grid;gap:6px}.vpnTestResult div{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12px}.vpnTestResult div.ok span{color:#a8dab5}.vpnTestResult div.bad span{color:#f2b8b5}.vpnTestResult span{overflow-wrap:anywhere;text-align:right}.vpnTestResult p{margin:4px 0 0;font-size:12px}
+@media (max-width:700px){.vpnGrid{grid-template-columns:1fr}.vpnActions button{flex:1 1 100%}}

@@ -34,10 +34,10 @@ class PlayerTests(unittest.TestCase):
         self.scope=dict(Path=Path,re=re,time=time,asyncio=asyncio,shutil=shutil,subprocess=subprocess,json=json,os=os,hashlib=hashlib,quote=quote,
             HTTPException=HTTPException,Form=Form,Query=Query,FileResponse=FileResponse,Response=Response,StreamingResponse=StreamingResponse,
             app=FastAPI(),MEDIA_ROOT=self.media,MOVIES_ROOT=self.media/'movies',TV_ROOT=self.media/'tv',ANIME_ROOT=self.media/'anime',
-            VIDEO_EXTS={'.mp4','.mkv','.webm'},PLAYER_PROBE_CACHE={},PLAYER_TRANSCODES=set(),cache_db=db,auth_user_id=lambda:1,
+            VIDEO_EXTS={'.mp4','.mkv','.webm'},PLAYER_PROBE_CACHE={},PLAYER_AUDIO_EXTS={'.mka','.ac3','.aac'},PLAYER_EXTERNAL_CACHE={},PLAYER_TRANSCODES=set(),cache_db=db,auth_user_id=lambda:1,
             PLAYER_THUMB_ROOT=root/'previews',PLAYER_THUMB_LOCK=threading.Lock())
         tree=ast.parse((Path(__file__).resolve().parents[1]/'app.py').read_text(encoding='utf-8'))
-        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name.startswith('player_') or n.name in {'safe_media_path','_project_root_for','_check_project_file'})]
+        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name.startswith('player_') or n.name in {'safe_media_path','_project_root_for','_check_project_file','_audio_episode_key'})]
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'app.py','exec'),self.scope)
         self.client=TestClient(self.scope['app'])
 
@@ -194,5 +194,25 @@ class PlayerTests(unittest.TestCase):
             r=self.client.get('/api/player/project',params={'path':str(self.project)});data=r.json()
             self.assertEqual(r.status_code,200);self.assertEqual(data['watched'],1);self.assertEqual(data['count'],2);self.assertEqual(data['resume']['path'],str(second));self.assertTrue(data['items'][0]['completed'])
 
+
+    def test_external_audio_found_labelled_and_mixed(self):
+        """Озвучка из «Sound [Студия]» и одноимённая рядом становятся дорожками; поток берёт её вторым входом."""
+        video=self.project/'Season 01'/'[HQR] Шоу - 01 [1080p].mkv';video.parent.mkdir();video.write_bytes(b'v')
+        (video.parent/'[HQR] Шоу - 02 [1080p].mkv').write_bytes(b'v')
+        sound=video.parent/'Sound [Cuba77]';sound.mkdir();(sound/'[HQR] Шоу - 01 [1080p].mka').write_bytes(b'a');(sound/'[HQR] Шоу - 02 [1080p].mka').write_bytes(b'a')
+        other=video.parent/'Rus Sound'/'AniLibria';other.mkdir(parents=True);(other/'Шоу 01.ac3').write_bytes(b'a')
+        (video.parent/'[HQR] Шоу - 01 [1080p].rus.Dream.aac').write_bytes(b'a')
+        self.scope['player_binary']=lambda name:''
+        self.scope['player_probe']=lambda f:{'audio':[{'index':0,'label':'jpn','codec':'flac','language':'jpn'}],'probeAvailable':True,'remux':False}
+        tracks=self.scope['player_tracks'](video.resolve())
+        self.assertEqual([x['label'] for x in tracks['audio']],['jpn','rus Dream','Cuba77'])
+        self.assertEqual(tracks['defaultAudio'],1);self.assertTrue(tracks['audio'][2]['path'].endswith('.mka'))
+        # Имя другое — сверяется номер серии, но только когда «01» одна.
+        self.scope['PLAYER_EXTERNAL_CACHE'].clear();(sound/'[HQR] Шоу - 01 [1080p].mka').unlink();(video.parent/'[HQR] Шоу - 01 [1080p].rus.Dream.aac').unlink()
+        self.assertEqual([x['label'] for x in self.scope['player_tracks'](video.resolve())['audio']],['jpn','AniLibria'])
+        args=self.scope['player_stream_args']('ffmpeg',video,{'remux':True},5.0,1,'auto',0,str(other/'Шоу 01.ac3'))
+        self.assertEqual(args[args.index('-i',args.index('-i')+1)+1],str(other/'Шоу 01.ac3'));self.assertIn('1:a:0?',args);self.assertNotIn('0:a:1?',args)
+        r=self.client.get('/api/player/audio',params={'path':str(other/'Шоу 01.ac3')},headers={'Range':'bytes=0-0'})
+        self.assertEqual(r.status_code,206);self.assertEqual(self.client.get('/api/player/audio',params={'path':str(video)}).status_code,400)
 
 if __name__=='__main__':unittest.main()

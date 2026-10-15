@@ -125,9 +125,12 @@ def external_async_client(timeout=20.0):
         "headers":{"User-Agent":f"MediaHub/{APP_VERSION}"},
         "limits":httpx.Limits(max_connections=3,max_keepalive_connections=2,keepalive_expiry=20.0),
     }
-    proxy=outbound_proxy()
-    if proxy:
-        kwargs["proxy"]=proxy
+    # VPN из настроек хаба важнее прокси каталогов; упал — идём по-старому.
+    route=vpn_route("catalogs")
+    if route:
+        kwargs.update(route)
+    elif outbound_proxy():
+        kwargs["proxy"]=outbound_proxy()
     return httpx.AsyncClient(**kwargs)
 
 async def external_request(client,method,url,*,params=None,headers=None,json_body=None,retries=3):
@@ -464,7 +467,11 @@ def auth_lan_addresses():
 def auth_external_addresses():
     """Внешние адреса, которые администратор сохранил для подключения из интернета."""
     with cache_db() as con:row=con.execute("select value from meta where key='connect_addresses'").fetchone()
-    try:return [x for x in json.loads(row['value']) if isinstance(x,str)][:5] if row else []
+    try:
+        items=[x for x in json.loads(row['value']) if isinstance(x,str)][:5] if row else []
+        state=auth_https_state()
+        if state.get('active'):items=[x for x in items if x!=state['url'].replace('https://','http://',1)]
+        return list(dict.fromkeys(([state['url']] if state.get('active') else [])+items))
     except ValueError:return []
 
 
@@ -506,7 +513,7 @@ async def account_access(request:Request,call_next):
         return JSONResponse({'detail':'Запрос требует подтверждения сессии'},status_code=403)
     personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites')) or path in {'/api/player/progress','/api/player/watched','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
     # «Семья»: скачивать может любой аккаунт; править — автор (проверка в самом маршруте).
-    personal=personal or path in FAMILY_USER_POSTS or bool(re.fullmatch(r'/api/friends/[0-9a-f]{16,64}/download|/api/friends/downloads/\d+/cancel',path))
+    personal=personal or path.startswith('/api/recommendations') or path in FAMILY_USER_POSTS or bool(re.fullmatch(r'/api/friends/[0-9a-f]{16,64}/download|/api/friends/downloads/\d+/cancel',path))
     administrative=path.startswith(('/api/setup','/api/updates','/api/auth/accounts','/api/auth/addresses','/api/friends/me','/api/friends/add','/api/friends/remove','/api/family/summary','/api/family/owner','/api/activity','/api/service','/api/storage','/api/apps/tv-install','/api/preferences'))
     if not user['is_admin'] and (administrative or (request.method not in {'GET','HEAD','OPTIONS'} and not personal)):
         return JSONResponse({'detail':'Доступно только администратору'},status_code=403)
@@ -634,6 +641,32 @@ def hub_info():
     """Где работает хаб: версия, название, домашние и внешние адреса — для вкладки «Хаб» в настройках."""
     with cache_db() as con:name=(con.execute("select value from meta where key='hub_name'").fetchone() or {'value':''})['value']
     return {'version':APP_VERSION,'name':name or 'MediaHub','local':auth_lan_addresses(),'external':auth_external_addresses()}
+
+
+def auth_https_state():
+    """Состояние HTTPS из отдельной системной задачи, без приватных ключей."""
+    try:return json.loads(Path('/var/lib/mediahub/setup/https.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError):return {'domain':'','active':False,'running':False,'message':'HTTPS ещё не настроен'}
+
+
+@app.get('/api/setup/https')
+def auth_https_status():
+    """Домен и результат настройки защищённого адреса."""
+    return auth_https_state()
+
+
+@app.post('/api/setup/https')
+async def auth_https_start(request:Request,domain:str=Form(...),port:int=Form(443),nextcloud_container:int=Form(0)):
+    """Запустить выдачу сертификата и настройку домена из локального интерфейса администратора."""
+    require_setup_access(request)
+    from system_setup import https_domain
+    try:domain=https_domain(domain)
+    except ValueError as error:raise HTTPException(400,str(error))
+    if not 1<=port<=65535:raise HTTPException(400,'Порт должен быть от 1 до 65535')
+    if not 0<=nextcloud_container<=999999:raise HTTPException(400,'Некорректный номер контейнера Nextcloud')
+    if setup_read_state().get('running') or auth_https_state().get('running'):raise HTTPException(409,'Другая настройка уже выполняется')
+    subprocess.Popen([sys.executable,str(SETUP_SCRIPT),'https',domain,str(port),str(nextcloud_container)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+    return {'ok':True,'domain':domain,'message':'Настройка HTTPS запущена'}
 
 
 @app.post('/api/auth/addresses')
@@ -1637,6 +1670,8 @@ def cache_db():
     # 22.28: события семьи («Маша добавила …») и что из них уже видел каждый аккаунт.
     con.execute("create table if not exists family_events(id integer primary key autoincrement,user_id integer not null,type text not null,path text,title text,kind text,created_at real not null)")
     con.execute("create table if not exists account_event_seen(user_id integer primary key,last_id integer not null default 0)")
+    con.execute("create table if not exists title_recommendations(id integer primary key autoincrement,recipient integer,sender text not null,hub_id text not null default '',card text not null,message text not null default '',created_at real not null,dedupe text unique)")
+    con.execute("create table if not exists recommendation_seen(user_id integer not null,recommendation_id integer not null,primary key(user_id,recommendation_id))")
     # 22.23: аватарка аккаунта — '' (буква), 'preset:N' или 'img:<хеш фото>'.
     account_cols={r[1] for r in con.execute('pragma table_info(accounts)')}
     if 'avatar' not in account_cols:
@@ -4719,6 +4754,88 @@ FED_NONCES={}
 FED_ATTEMPTS={}
 
 
+def fed_recommendation_card(raw,local=False):
+    """Оставить в рекомендации только данные тайтла; пути не отправлять другому хабу."""
+    if len(raw)>16000:raise HTTPException(400,'Карточка слишком большая')
+    try:x=json.loads(raw)
+    except ValueError:raise HTTPException(400,'Некорректная карточка')
+    if not isinstance(x,dict) or x.get('kind') not in {'movies','tv','anime'} or not str(x.get('title') or '').strip():raise HTTPException(400,'Нужно название и раздел тайтла')
+    out={k:str(x.get(k) or '')[:n] for k,n in {'title':200,'year':4,'overview':2000,'poster':1000,'externalId':30,'catalog':30,'originalTitle':200}.items()}
+    out['kind']=x['kind']
+    if not re.fullmatch(r'(?:19|20)\d{2}',out['year']):out['year']=''
+    if not out['poster'].startswith('https://') or _blocked_fetch_host(out['poster']):out['poster']=''
+    if local and x.get('path'):
+        with cache_db() as con:row=con.execute('select path from title_owners where path=?',(str(x['path']),)).fetchone()
+        if not row:raise HTTPException(404,'Тайтл больше не находится в библиотеке')
+        out['path']=row['path']
+    if local and re.fullmatch(r'[0-9a-f]{16,64}',str(x.get('friendHub') or '')) and re.fullmatch(r'[0-9a-f]{24}',str(x.get('id') or '')):
+        with cache_db() as con:friend=fed_friend(con,x['friendHub'])
+        out.update(friendHub=friend['hub_id'],friend=friend['name'],id=x['id'])
+    return out
+
+
+@app.post('/api/recommendations/send')
+async def fed_recommendation_send(card:str=Form(...),recipient:int=Form(0),hub_id:str=Form(''),message:str=Form('')):
+    """Посоветовать тайтл участнику семьи или всей семье связанного хаба."""
+    user=AUTH_USER.get();item=fed_recommendation_card(card,local=not hub_id);message=message.strip()[:500]
+    with cache_db() as con:
+        if hub_id:friend=fed_friend(con,hub_id)
+        elif recipient==user['id'] or not con.execute('select 1 from accounts where id=?',(recipient,)).fetchone():raise HTTPException(400,'Выберите другого участника семьи')
+        recent=con.execute('select value from meta where key=?',('recommend_sent_'+str(user['id']),)).fetchone()
+        if recent and time.time()-float(recent['value'])<3:raise HTTPException(429,'Подождите несколько секунд перед следующей рекомендацией')
+        con.execute('insert or replace into meta(key,value) values(?,?)',('recommend_sent_'+str(user['id']),str(time.time())));con.commit()
+    if hub_id:
+        if json.loads(card).get('path'):
+            with cache_db() as con:
+                path=str(json.loads(card)['path']);visible=con.execute('select 1 from title_owners where path=? and path not in (select path from friend_hidden)',(path,)).fetchone()
+            if visible:item['remoteId']=hashlib.sha256(path.encode()).hexdigest()[:24]
+        # Тело связано с HMAC через digest в подписанном пути; протокол друзей остаётся совместимым.
+        payload=json.dumps({'card':item,'message':message},ensure_ascii=False,separators=(',',':'))
+        digest=hashlib.sha256(payload.encode()).hexdigest()
+        await fed_call(friend,'POST','/api/federation/recommend?digest='+digest,data={'payload':payload})
+    else:
+        with cache_db() as con:
+            con.execute('insert into title_recommendations(recipient,sender,card,message,created_at) values(?,?,?,?,?)',(recipient,user['login'],json.dumps(item,ensure_ascii=False),message,time.time()));con.commit()
+    return {'ok':True}
+
+
+@app.post('/api/federation/recommend')
+def federation_recommend(request:Request,payload:str=Form(...),digest:str=Query(...)):
+    """Принять подписанную рекомендацию друга, без путей и автоматических загрузок."""
+    friend=fed_verify(request)
+    if len(payload)>20000 or not hmac.compare_digest(hashlib.sha256(payload.encode()).hexdigest(),digest):raise HTTPException(400,'Данные рекомендации не совпадают с подписью')
+    try:data=json.loads(payload)
+    except ValueError:raise HTTPException(400,'Некорректная рекомендация')
+    if not isinstance(data,dict):raise HTTPException(400,'Некорректная рекомендация')
+    item=fed_recommendation_card(json.dumps(data.get('card')));message=str(data.get('message') or '')[:500]
+    if isinstance(data.get('card'),dict) and re.fullmatch(r'[0-9a-f]{24}',str(data['card'].get('remoteId') or '')):item.update(friendHub=friend['hub_id'],friend=friend['name'],id=data['card']['remoteId'])
+    with cache_db() as con:
+        recent=con.execute('select count(*) n from title_recommendations where hub_id=? and created_at>?',(friend['hub_id'],time.time()-3600)).fetchone()['n']
+        if recent>=60:raise HTTPException(429,'Слишком много рекомендаций от этого хаба')
+        con.execute('insert or ignore into title_recommendations(recipient,sender,hub_id,card,message,created_at,dedupe) values(NULL,?,?,?,?,?,?)',(friend['name'],friend['hub_id'],json.dumps(item,ensure_ascii=False),message,time.time(),friend['hub_id']+':'+digest));con.commit()
+    return {'ok':True}
+
+
+@app.get('/api/recommendations')
+def fed_recommendations():
+    """Личные советы семьи и советы от хабов друзей с личной отметкой прочтения."""
+    me=auth_user_id()
+    with cache_db() as con:
+        rows=con.execute('select r.*,s.recommendation_id seen from title_recommendations r left join recommendation_seen s on s.recommendation_id=r.id and s.user_id=? where r.recipient=? or r.recipient is null order by r.id desc limit 40',(me,me)).fetchall()
+    items=[{'id':r['id'],'sender':r['sender'],'hubId':r['hub_id'],'card':json.loads(r['card']),'message':r['message'],'at':r['created_at'],'seen':r['seen'] is not None} for r in rows]
+    return {'items':items,'unread':sum(not x['seen'] for x in items)}
+
+
+@app.post('/api/recommendations/seen')
+def fed_recommendations_seen(id:int=Form(...)):
+    """Отметить один доступный совет прочитанным только для текущего аккаунта."""
+    me=auth_user_id()
+    with cache_db() as con:
+        if not con.execute('select 1 from title_recommendations where id=? and (recipient=? or recipient is null)',(id,me)).fetchone():raise HTTPException(404,'Рекомендация не найдена')
+        con.execute('insert or ignore into recommendation_seen values(?,?)',(me,id));con.commit()
+    return {'ok':True}
+
+
 def fed_meta(con,key,make=None):
     """Значение из meta; если его нет и задан make — создать и сохранить."""
     row=con.execute('select value from meta where key=?',(key,)).fetchone()
@@ -4799,6 +4916,7 @@ async def fed_call(friend,method,path,data=None,timeout=12.0):
         async with httpx.AsyncClient(timeout=timeout,trust_env=False) as c:
             r=await c.request(method,friend['address'].rstrip('/')+path,headers=headers,data=data)
         if r.status_code==401:error='друг не узнал подпись — возможно, он удалил дружбу'
+        elif r.status_code==404 and path.startswith('/api/federation/recommend'):error='для рекомендаций другу нужно обновить MediaHub до версии 22.41 или новее'
         elif r.status_code>=400:error=f'друг ответил HTTP {r.status_code}'
         else:
             with cache_db() as con:con.execute("update friend_hubs set last_seen=?,last_error='' where hub_id=?",(time.time(),friend['hub_id']));con.commit()
@@ -5920,6 +6038,7 @@ async def library_files(path:str=Query(...)):
             ext=f.suffix.lower()
             label,support=format_support(ext)
             if ext in SUB_EXTS:support="sub"
+            elif ext in PLAYER_AUDIO_EXTS:support="audio"
             elif ext not in VIDEO_EXTS:support="other"
             rel=f.name if root.is_file() else str(f.relative_to(root))
             folder="" if root.is_file() or f.parent==root else str(f.parent.relative_to(root))
@@ -6049,7 +6168,7 @@ def player_probe(f):
             result['duration']=max(0,float(data.get('format',{}).get('duration',0) or 0));result['probeAvailable']=True
             videos=[s for s in streams if s.get('codec_type')=='video'];audios=[s for s in streams if s.get('codec_type')=='audio']
             for i,s in enumerate(audios):
-                tags=s.get('tags',{});result['audio'].append({"index":i,"label":tags.get('title') or tags.get('language') or f'Дорожка {i+1}',"codec":s.get('codec_name','')})
+                tags=s.get('tags',{});result['audio'].append({"index":i,"label":tags.get('title') or tags.get('language') or f'Дорожка {i+1}',"codec":s.get('codec_name',''),"language":(tags.get('language') or '').lower()})
             v=videos[0] if videos else {};a=audios[0] if audios else {}
             result['remux']=v.get('codec_name')=='h264' and v.get('pix_fmt') in {'yuv420p','yuvj420p'}
             if result['remux']:
@@ -6060,6 +6179,65 @@ def player_probe(f):
         except (OSError,ValueError,subprocess.SubprocessError): pass
     if len(PLAYER_PROBE_CACHE)>=128:PLAYER_PROBE_CACHE.pop(next(iter(PLAYER_PROBE_CACHE)))
     PLAYER_PROBE_CACHE[key]=(time.time(),result);return result
+
+
+PLAYER_AUDIO_EXTS={'.mka','.ac3','.eac3','.dts','.aac','.flac','.m4a','.mp3','.opus','.ogg','.wav'}
+PLAYER_EXTERNAL_CACHE={}
+
+
+def _audio_episode_key(name):
+    """Номер серии из имени без [тегов] и (года): «Show - 01 [1080p].mka» → 1."""
+    clean=re.sub(r'\[[^\]]*\]|\([^)]*\)','',Path(name).stem)
+    m=re.search(r'[EeЕе](\d{1,4})(?!\d)',clean)
+    if m:return int(m.group(1))
+    nums=[int(x) for x in re.findall(r'(?:^|[\s_\-#])(\d{1,4})(?=$|[\s_\-]|v\d)',clean) if not 1900<=int(x)<=2100]
+    return nums[-1] if nums else None
+
+
+def player_external_audio(f):
+    """Внешние озвучки серии: одноимённые аудиофайлы в проекте, в том числе в подпапках вроде «Sound [Студия]»."""
+    project=_project_root_for(f);base=project if project and project.is_dir() else f.parent
+    key=str(f);cached=PLAYER_EXTERNAL_CACHE.get(key)
+    if cached and time.time()-cached[0]<300:return cached[1]
+    found=[]
+    try:
+        pool=base.rglob('*') if base==project else base.iterdir()
+        audios=[x for _,x in zip(range(20000),pool) if x.suffix.lower() in PLAYER_AUDIO_EXTS and not x.name.startswith('.') and x.is_file() and safe_media_path(x)]
+        found=[x for x in audios if x.stem==f.stem or x.name.startswith(f.stem+'.')]
+        # Имя озвучки иногда отличается от видео: тогда сверяем номер серии, но только в подпапках серии и без двусмысленности.
+        ep=_audio_episode_key(f.name)
+        if not found and ep is not None and sum(1 for v in f.parent.iterdir() if v.suffix.lower() in VIDEO_EXTS and _audio_episode_key(v.name)==ep)==1:
+            folders={}
+            for x in audios:
+                if x.parent!=f.parent and f.parent in x.parents and _audio_episode_key(x.name)==ep:folders.setdefault(x.parent,[]).append(x)
+            found=[v[0] for v in folders.values() if len(v)==1]
+    except OSError:pass
+    out=[];binary=player_binary('ffprobe')
+    for x in sorted(found,key=lambda x:str(x).casefold())[:12]:
+        if x.parent!=f.parent:
+            m=re.search(r'\[([^\]]+)\]',x.parent.name);hint=m.group(1) if m else x.parent.name
+        else:hint=x.name[len(f.stem):-len(x.suffix) or None].strip('. ').replace('.',' ')
+        codec,title,lang=x.suffix[1:].lower(),'',''
+        if binary:
+            try:
+                p=subprocess.run([binary,'-v','error','-select_streams','a:0','-show_streams','-of','json',str(x)],capture_output=True,timeout=8,check=True)
+                st=(json.loads(p.stdout).get('streams') or [{}])[0];tags=st.get('tags',{})
+                if not st:continue
+                codec=st.get('codec_name') or codec;title=tags.get('title') or '';lang=(tags.get('language') or '').lower()
+            except (OSError,ValueError,subprocess.SubprocessError):pass
+        label=hint or title or f'Внешняя дорожка {len(out)+1}'
+        if hint and title and title.casefold() not in hint.casefold():label=f'{hint} · {title}'
+        out.append({"label":label,"codec":codec,"language":lang,"external":True,"path":str(x.resolve())})
+    if len(PLAYER_EXTERNAL_CACHE)>=256:PLAYER_EXTERNAL_CACHE.pop(next(iter(PLAYER_EXTERNAL_CACHE)))
+    PLAYER_EXTERNAL_CACHE[key]=(time.time(),out);return out
+
+
+def player_tracks(f):
+    """Дорожки файла плюс внешние озвучки; по умолчанию русская, иначе первая внешняя."""
+    probe=player_probe(f);inner=probe.get('audio',[]);outer=player_external_audio(f)
+    audio=inner+[dict(x,index=len(inner)+i) for i,x in enumerate(outer)]
+    default=next((x['index'] for x in audio if x.get('language') in {'rus','ru','russian'}),len(inner) if outer else 0)
+    return dict(probe,audio=audio,defaultAudio=default)
 
 
 def player_normalize_history():
@@ -6120,7 +6298,7 @@ async def player_session(path:str=Query(...),file:str=''):
             index=next((i for i,x in enumerate(items) if Path(x['path']).resolve()==Path(r['path'])),None)
             if index is None or r['signature']!=player_signature(player_file(r['path'])):continue
             chosen=player_file(items[index+1]['path'] if r['completed'] and index+1<len(items) else r['path']);break
-    probe=await asyncio.to_thread(player_probe,chosen);saved=await asyncio.to_thread(player_saved,chosen)
+    probe=await asyncio.to_thread(player_tracks,chosen);saved=await asyncio.to_thread(player_saved,chosen)
     subtitles=[]
     for s in chosen.parent.iterdir():
         if s.is_file() and safe_media_path(s) and s.suffix.lower() in {'.srt','.vtt'} and (s.stem==chosen.stem or s.name.startswith(chosen.stem+'.')):
@@ -6159,6 +6337,15 @@ async def player_project(path:str=Query(...)):
 async def player_direct(path:str=Query(...)):
     """Отдать видео с HTTP Range для перемотки без полной загрузки."""
     f=player_file(path);mime='video/webm' if f.suffix.lower()=='.webm' else 'video/mp4'
+    return FileResponse(f,media_type=mime,headers={'Content-Encoding':'identity','Cache-Control':'private, no-cache'})
+
+
+@app.api_route('/api/player/audio',methods=['GET','HEAD'])
+async def player_audio(path:str=Query(...)):
+    """Отдать внешнюю озвучку с HTTP Range — приложение играет её вместе с видео."""
+    f=_check_project_file(path)
+    if f.suffix.lower() not in PLAYER_AUDIO_EXTS:raise HTTPException(400,'Это не звуковая дорожка')
+    mime={'.mka':'audio/x-matroska','.m4a':'audio/mp4','.mp3':'audio/mpeg','.aac':'audio/aac','.ac3':'audio/ac3','.eac3':'audio/eac3','.flac':'audio/flac','.opus':'audio/ogg','.ogg':'audio/ogg','.wav':'audio/wav'}.get(f.suffix.lower(),'application/octet-stream')
     return FileResponse(f,media_type=mime,headers={'Content-Encoding':'identity','Cache-Control':'private, no-cache'})
 
 
@@ -6338,7 +6525,7 @@ async def player_stop_process(proc):
 async def player_stream(path:str=Query(...),start:float=Query(0,ge=0,le=604800),audio:int=Query(0,ge=0,le=100),quality:str=Query('auto',pattern='^(auto|480|720|original)$'),bitrate:int=Query(0,ge=0,le=20000),timeline:str=Query('accurate',pattern='^(accurate|keyframe)$')):
     """Передавать совместимый H.264/AAC поток; максимум два кодировщика."""
     import math
-    f=player_file(path);probe=await asyncio.to_thread(player_probe,f);binary=player_binary('ffmpeg')
+    f=player_file(path);probe=await asyncio.to_thread(player_tracks,f);binary=player_binary('ffmpeg')
     if not math.isfinite(start):raise HTTPException(400,'Некорректная позиция')
     if not binary or not probe['probeAvailable']:raise HTTPException(503,'Для этого формата нужен FFmpeg и FFprobe на сервере')
     if audio>=max(1,len(probe['audio'])):raise HTTPException(400,'Звуковая дорожка не найдена')
@@ -6354,7 +6541,7 @@ async def player_stream(path:str=Query(...),start:float=Query(0,ge=0,le=604800),
             probe=dict(probe,remux=False);anchor=start
             if quality=='original':quality='720'
     token=object();PLAYER_TRANSCODES.add(token);proc=None
-    args=player_stream_args(binary,f,probe,anchor,audio,quality,bitrate)
+    args=player_stream_args(binary,f,probe,anchor,audio,quality,bitrate,(probe['audio'][audio].get('path') or '') if probe['audio'] else '')
     try:
         proc=await asyncio.create_subprocess_exec(*args,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
         first=await asyncio.wait_for(proc.stdout.read(65536),20)
@@ -6394,7 +6581,7 @@ def player_seek_anchor(f,start):
     except (OSError,ValueError,KeyError,subprocess.SubprocessError):return None
 
 
-def player_stream_args(binary,f,probe,start,audio,quality,bitrate=0):
+def player_stream_args(binary,f,probe,start,audio,quality,bitrate=0,external=''):
     """Сохранить H.264 без перекодирования; сложные кодеки конвертировать быстрее."""
     copy=not bitrate and probe.get('remux') and quality in {'auto','original'}
     size=quality if quality in {'480','720'} else probe.get('defaultQuality','720')
@@ -6403,7 +6590,7 @@ def player_stream_args(binary,f,probe,start,audio,quality,bitrate=0):
     buffer=str(max(512,(bitrate-128)*2))+'k' if bitrate else ('5000k' if size=='480' else '9000k')
     width,height=(854,480) if size=='480' else (1280,720)
     threads=str(max(1,min(4,(os.cpu_count() or 2)-1)))
-    args=[binary,'-nostdin','-hide_banner','-loglevel','error','-ss',str(start),'-threads',threads,*(['-noaccurate_seek'] if copy else []),'-i',str(f),'-map','0:v:0','-map',f'0:a:{audio}?','-sn','-dn']
+    args=[binary,'-nostdin','-hide_banner','-loglevel','error','-ss',str(start),'-threads',threads,*(['-noaccurate_seek'] if copy else []),'-i',str(f),*(['-ss',str(start),'-i',external] if external else []),'-map','0:v:0','-map','1:a:0?' if external else f'0:a:{audio}?','-sn','-dn']
     if copy:args+=['-c:v','copy']
     else:args+=['-vf',f"scale=w='min({width},iw)':h='min({height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",'-c:v','libx264','-profile:v','baseline','-level','3.1','-pix_fmt','yuv420p','-preset','ultrafast','-crf','24','-fps_mode','passthrough','-g','50','-threads',threads,'-maxrate',rate,'-bufsize',buffer]
     args+=['-af','aresample=async=1:first_pts=0' if not copy else 'aresample=async=1','-c:a','aac','-ac','2','-b:a','128k','-avoid_negative_ts','make_zero','-movflags','frag_keyframe+empty_moov+default_base_moof','-frag_duration','1000000','-f','mp4','pipe:1']
@@ -9673,6 +9860,13 @@ def page_media_metadata(soup,html,url):
             if not match:continue
             value=match.group(1).strip()
             if not value and i+1<len(lines):value=lines[i+1]
+            if key=='overview':
+                parts=[match.group(1).strip()] if match.group(1).strip() else []
+                for following in lines[i+1:i+30]:
+                    if re.match(r'^(?:год|жанр|режисс[её]р|в ролях|страна|перевод|качество|формат|видео|аудио|размер|продолжительность|скриншоты|медиаинфо|сиды|скачать|раздают|download|seed|screenshots|mediainfo)\b',following,re.I) or re.match(r'^[\w ]{2,35}:',following):break
+                    parts.append(following)
+                    if sum(map(len,parts))>=2000:break
+                value=' '.join(parts) or value
             if value and key not in fields:fields[key]=value
     # Предпочитаем объект произведения; Organization/WebSite не описывают фильм.
     media=[]
@@ -9876,6 +10070,7 @@ def page_link_candidates(soup,html,url):
             if parts.scheme not in {"http","https"} or _blocked_fetch_host(full):return
             low=unquote(full).lower()
             explicit=bool(re.search(r"\.torrent(?:[?&#]|$)|/(?:download|dl|d)(?:/[\w.-]+|[?])|(?:download|dl|attach|attachment|get_torrent)\.php|[?&](?:do|action)=download(?:&|$)",low))
+            if re.search(r'(?:torrent|get|load)\.php(?:\?|$)|/download(?:$|\?)',low) and re.search(r'торрент|torrent|скачать|download',label,re.I):explicit=True
             labelled=bool(re.search(r"(?:скачать\s+торрент|download\s+torrent|\.torrent)",label,re.I))
             if not explicit and not labelled:return
             if re.search(r"(?:utorrent|bittorrent)\.com|play\.google\.com",parts.netloc,re.I):return
@@ -9995,6 +10190,605 @@ class PageDnsTransport(httpx.AsyncHTTPTransport):
         for transport in self.resolved_transports.values():await transport.aclose()
 
 
+# ---------- VPN для каталогов и страниц ----------
+# Маршруты сервера не меняются: туннель используют только запросы MediaHub,
+# которые сами его выбирают (адрес источника туннеля или локальный SOCKS5).
+# Загрузки, плеер, друзья и службы идут через обычный шлюз.
+VPN_DIR=Path(os.getenv("MEDIAHUB_VPN_DIR","/var/lib/mediahub/vpn"))
+VPN_STATE_FILE=VPN_DIR/"vpn.json"
+VPN_IFACE="mhvpn0"
+VPN_TABLE="51891"
+VPN_SOCKS_PORT=int(os.getenv("MEDIAHUB_VPN_SOCKS_PORT","18091") or 18091)
+VPN_SCOPES={"catalogs":"Каталоги и поиск обложек","pages":"Страницы для загрузки"}
+VPN_KINDS={"wg":"WireGuard","awg":"AmneziaWG","shadowtcp":"ShadowLink TCP","vless":"VLESS (Xray)","xray":"Xray","socks":"SOCKS5-прокси","http":"HTTP-прокси"}
+VPN_ENGINES={"wg":"amneziawg-go","awg":"amneziawg-go","shadowtcp":"shadowtcp","vless":"xray","xray":"xray"}
+VPN_RUNTIME={"proc":None,"kind":"","address":"","dns":"","proxy":"","scopes":(),"error":"","failedAt":0.0,"startedAt":0.0}
+VPN_LOCK=asyncio.Lock()
+VPN_DNS_CACHE={}
+VPN_TASKS=set()
+VPN_WG_KEYS={"privatekey","address","dns","mtu","listenport","table","fwmark","preup","postup","predown","postdown","saveconfig"}
+
+
+def vpn_state():
+    """Сохранённые настройки VPN (файл доступен только root)."""
+    try:
+        data=json.loads(VPN_STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data,dict) else {}
+    except Exception:
+        return {}
+
+
+def vpn_write_private(path,text):
+    """Атомарно записать файл с правами 0600: движки отказываются читать открытые секреты."""
+    path.parent.mkdir(parents=True,exist_ok=True)
+    try:os.chmod(path.parent,0o700)
+    except OSError:pass
+    tmp=path.with_name(path.name+".new")
+    fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+    with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(text)
+    os.replace(tmp,path)
+
+
+def _vpn_conf_sections(text):
+    """Разобрать INI WireGuard/AmneziaWG: [Interface] и [Peer], имена ключей без учёта регистра."""
+    iface={"_names":{}};peers=[];cur=None
+    for raw in text.splitlines():
+        line=raw.split("#",1)[0].strip()
+        if not line:continue
+        if line.lower()=="[interface]":cur=iface;continue
+        if line.lower()=="[peer]":cur={"_names":{}};peers.append(cur);continue
+        if cur is None or "=" not in line:continue
+        key,value=(x.strip() for x in line.split("=",1));low=key.lower()
+        cur["_names"][low]=key
+        cur[low]=cur[low]+","+value if low in {"address","dns","allowedips"} and low in cur else value
+    return iface,peers
+
+
+def _vpn_key_hex(value,what):
+    """Ключ WireGuard из base64 в hex для UAPI."""
+    import base64
+    try:raw=base64.b64decode(str(value or "").strip(),validate=True)
+    except Exception:raw=b""
+    if len(raw)!=32:raise ValueError(f"В конфиге неверный {what}")
+    return raw.hex()
+
+
+def _vpn_split_hostport(value,what="Endpoint"):
+    """host:port или [ipv6]:port с проверкой порта."""
+    value=str(value or "").strip()
+    match=re.fullmatch(r'\[([0-9a-fA-F:.]+)\]:(\d{1,5})',value) or re.fullmatch(r'([A-Za-z0-9.-]+):(\d{1,5})',value)
+    if not match or not 1<=int(match.group(2))<=65535:raise ValueError(f"В конфиге неверный {what}: нужен адрес:порт")
+    return match.group(1),int(match.group(2))
+
+
+def _vpn_parse_wg(text):
+    """WireGuard или AmneziaWG: AWG узнаём по дополнительным параметрам маскировки в [Interface]."""
+    iface,peers=_vpn_conf_sections(text)
+    _vpn_key_hex(iface.get("privatekey"),"PrivateKey")
+    peers=[p for p in peers if p.get("publickey")]
+    if not peers:raise ValueError("В конфиге нет [Peer] с PublicKey")
+    for peer in peers:
+        _vpn_key_hex(peer.get("publickey"),"PublicKey")
+        if peer.get("presharedkey"):_vpn_key_hex(peer["presharedkey"],"PresharedKey")
+        _vpn_split_hostport(peer.get("endpoint"))
+    address=next((a.strip().split("/")[0] for a in iface.get("address","").split(",") if re.fullmatch(r'\d+\.\d+\.\d+\.\d+(/\d+)?',a.strip())),"")
+    if not address:raise ValueError("В конфиге нет IPv4-адреса в Address")
+    dns=next((d.strip() for d in iface.get("dns","").split(",") if re.fullmatch(r'\d+\.\d+\.\d+\.\d+',d.strip())),"1.1.1.1")
+    extra=[k for k in iface if k!="_names" and k not in VPN_WG_KEYS]
+    return {"kind":"awg" if extra else "wg","server":_vpn_split_hostport(peers[0]["endpoint"])[0],
+            "iface":iface,"peers":peers,"address":address,"dns":dns}
+
+
+def _vpn_find_conf(value):
+    """Найти текст .conf внутри экспорта Amnezia (вложенные JSON-строки)."""
+    if isinstance(value,str):
+        if value.lstrip().startswith("{"):
+            try:return _vpn_find_conf(json.loads(value))
+            except ValueError:pass
+        return value if "[Interface]" in value else ""
+    items=value.values() if isinstance(value,dict) else value if isinstance(value,list) else []
+    for item in items:
+        found=_vpn_find_conf(item)
+        if found:return found
+    return ""
+
+
+def _vpn_amnezia_text(link):
+    """vpn:// из Amnezia: base64url поверх qCompress (4 байта длины + zlib)."""
+    import base64,zlib
+    body=link[6:].strip()
+    try:data=base64.urlsafe_b64decode(body+"="*(-len(body)%4))
+    except Exception:raise ValueError("Ссылка vpn:// повреждена") from None
+    for chunk in (data[4:],data):
+        try:return zlib.decompress(chunk).decode("utf-8")
+        except Exception:pass
+    return data.decode("utf-8","replace")
+
+
+def _vpn_parse_proxy(text):
+    """socks5://, http:// и ссылка Telegram на SOCKS5 (tg://socks, t.me/socks)."""
+    from urllib.parse import urlsplit,parse_qs,quote as q
+    parts=urlsplit(text.strip())
+    if parts.scheme in {"tg"} or (parts.netloc.lower() in {"t.me","telegram.me"} and parts.path.strip("/")=="socks"):
+        args={k:v[0] for k,v in parse_qs(parts.query).items()}
+        if not args.get("server") or not str(args.get("port","")).isdigit():raise ValueError("В ссылке Telegram нет server/port")
+        auth=f"{q(args['user'],safe='')}:{q(args.get('pass',''),safe='')}@" if args.get("user") else ""
+        return _vpn_parse_proxy(f"socks5://{auth}{args['server']}:{args['port']}")
+    scheme={"socks5h":"socks5","socks":"socks5"}.get(parts.scheme.lower(),parts.scheme.lower())
+    if scheme not in {"socks5","http","https"} or not parts.hostname or not parts.port:raise ValueError("Прокси указывается как socks5://логин:пароль@адрес:порт или http://адрес:порт")
+    return {"kind":"socks" if scheme=="socks5" else "http","server":parts.hostname,"url":parts._replace(scheme=scheme).geturl()}
+
+
+def _vpn_vless_outbound(link):
+    """Ссылка vless:// в outbound Xray: TLS/REALITY и транспорты tcp/ws/grpc/xhttp."""
+    from urllib.parse import urlsplit,parse_qs,unquote
+    parts=urlsplit(link.strip())
+    args={k:v[0] for k,v in parse_qs(parts.query).items()}
+    if not parts.username or not parts.hostname or not parts.port:raise ValueError("В ссылке vless:// нет UUID, адреса или порта")
+    network=args.get("type","tcp");security=args.get("security","none")
+    user={"id":unquote(parts.username),"encryption":args.get("encryption","none")}
+    if args.get("flow"):user["flow"]=args["flow"]
+    stream={"network":network,"security":security}
+    sni=args.get("sni") or args.get("host") or parts.hostname
+    if security=="tls":
+        stream["tlsSettings"]={"serverName":sni,"allowInsecure":False,**({"fingerprint":args["fp"]} if args.get("fp") else {}),**({"alpn":args["alpn"].split(",")} if args.get("alpn") else {})}
+    elif security=="reality":
+        stream["realitySettings"]={"serverName":sni,"fingerprint":args.get("fp","chrome"),"publicKey":args.get("pbk",""),"shortId":args.get("sid",""),"spiderX":args.get("spx","")}
+    if network=="ws":stream["wsSettings"]={"path":args.get("path","/"),**({"headers":{"Host":args["host"]}} if args.get("host") else {})}
+    elif network=="grpc":stream["grpcSettings"]={"serviceName":args.get("serviceName","")}
+    elif network in {"xhttp","splithttp"}:stream["xhttpSettings"]={"path":args.get("path","/"),"mode":args.get("mode","auto"),**({"host":args["host"]} if args.get("host") else {})}
+    return {"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":parts.hostname,"port":parts.port,"users":[user]}]},"streamSettings":stream}
+
+
+def _vpn_parse_shadowtcp(data):
+    """Фирменный ShadowLink TCP: блок shadowtcp из экспорта сервера или клиентский JSON движка."""
+    block=data.get("shadowtcp") if isinstance(data.get("shadowtcp"),dict) else data
+    credential=block.get("credential")
+    if (not isinstance(credential,dict) or not re.fullmatch(r'[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}',str(credential.get("id") or ""))
+            or not isinstance(credential.get("secret"),list) or len(credential["secret"])!=32
+            or not all(type(x) is int and 0<=x<=255 for x in credential["secret"])):
+        raise ValueError("В конфиге ShadowLink TCP нет ключа устройства (credential)")
+    host,port=_vpn_split_hostport(block.get("endpoint"))
+    transport=str(block.get("transport") or "")
+    if transport not in {"","https-ws"}:raise ValueError(f"Транспорт ShadowLink TCP «{transport}» не поддерживается")
+    fallback=str(block.get("fallback_endpoint") or "")
+    if fallback:_vpn_split_hostport(fallback,"fallback_endpoint")
+    ca=str(block.get("ca") or block.get("ca_pem") or "")
+    return {"kind":"shadowtcp","server":host,"endpoint":f"{host}:{port}" if ":" not in host else f"[{host}]:{port}",
+            "serverName":str(block.get("server_name") or host),"transport":transport,"fallback":fallback,
+            "credential":{"id":credential["id"],"secret":credential["secret"]},"ca":ca if "BEGIN CERTIFICATE" in ca else ""}
+
+
+def vpn_parse(text):
+    """Определить протокол по содержимому конфига и проверить обязательные поля."""
+    text=str(text or "").replace("﻿","").strip()
+    if not text:raise ValueError("Конфиг пустой")
+    if len(text)>256*1024:raise ValueError("Конфиг слишком большой")
+    low=text.lower()
+    if low.startswith("vpn://"):
+        inner=_vpn_amnezia_text(text)
+        found=_vpn_find_conf(inner)
+        if not found and inner.lstrip().startswith("{"):return vpn_parse(inner)
+        if not found:raise ValueError("В ссылке vpn:// нет конфига WireGuard/AmneziaWG")
+        return _vpn_parse_wg(found)
+    if re.search(r'^\s*\[Interface\]',text,re.I|re.M):return _vpn_parse_wg(text)
+    if low.startswith("vless://"):
+        outbound=_vpn_vless_outbound(text)
+        return {"kind":"vless","server":outbound["settings"]["vnext"][0]["address"],"outbounds":[outbound]}
+    if re.match(r'(socks5h?|socks|https?|tg)://',low):return _vpn_parse_proxy(text)
+    if text.startswith("{"):
+        try:data=json.loads(text)
+        except ValueError:raise ValueError("JSON конфига не читается") from None
+        if not isinstance(data,dict):raise ValueError("JSON конфига должен быть объектом")
+        if isinstance(data.get("shadowtcp"),dict) or ("credential" in data and "endpoint" in data):return _vpn_parse_shadowtcp(data)
+        outbounds=[o for o in data.get("outbounds") or [] if isinstance(o,dict) and o.get("protocol") not in {"blackhole","freedom","dns","loopback"}]
+        if outbounds:
+            first=outbounds[0].get("settings") or {}
+            server=((first.get("vnext") or first.get("servers") or [{}])[0] or {}).get("address") or first.get("address") or ""
+            return {"kind":"xray","server":str(server),"outbounds":outbounds}
+        found=_vpn_find_conf(data)
+        if found:return _vpn_parse_wg(found)
+    raise ValueError("Формат не распознан. Подходят: .conf WireGuard/AmneziaWG, vpn:// Amnezia, JSON ShadowLink TCP, vless://, Xray JSON, socks5:// и http://")
+
+
+def vpn_engine(name):
+    """Путь к движку: распаковать vpn/<движок>-linux-<архитектура>.gz из пакета MediaHub."""
+    import gzip
+    arch={"x86_64":"amd64","amd64":"amd64","aarch64":"arm64","arm64":"arm64"}.get(os.uname().machine.lower(),"")
+    source=BASE_DIR/"vpn"/f"{name}-linux-{arch}.gz"
+    target=VPN_DIR/"bin"/name
+    if arch and source.exists():
+        stamp=source.stat().st_mtime
+        if not target.exists() or target.stat().st_mtime!=stamp:
+            target.parent.mkdir(parents=True,exist_ok=True)
+            tmp=target.with_name(name+".new")
+            with gzip.open(source,"rb") as src,open(tmp,"wb") as dst:shutil.copyfileobj(src,dst)
+            os.chmod(tmp,0o755);os.replace(tmp,target);os.utime(target,(stamp,stamp))
+        return target
+    found=shutil.which(name)
+    return Path(found) if found else None
+
+
+def _vpn_ip(*args,check=True):
+    """Команда ip; ошибки маршрутизации возвращаем текстом без трассировки."""
+    binary=shutil.which("ip") or next((p for p in ("/usr/sbin/ip","/sbin/ip","/usr/bin/ip") if os.path.exists(p)),"ip")
+    result=subprocess.run([binary,*args],capture_output=True,text=True,timeout=10)
+    if check and result.returncode:raise RuntimeError(f"ip {' '.join(args[:3])}: {(result.stderr or result.stdout).strip()[:160]}")
+    return result
+
+
+def _vpn_log_tail():
+    """Последние строки журнала движка для понятной ошибки."""
+    try:return " ".join((VPN_DIR/"engine.log").read_text(encoding="utf-8",errors="replace").strip().splitlines()[-3:])[:300]
+    except OSError:return ""
+
+
+def _vpn_popen(args):
+    """Запустить движок; вывод — в журнал VPN, процесс завершается вместе со службой MediaHub."""
+    VPN_DIR.mkdir(parents=True,exist_ok=True)
+    log=open(VPN_DIR/"engine.log","w",encoding="utf-8")
+    try:proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,env={**os.environ,"LOG_LEVEL":"error"})
+    finally:log.close()
+    (VPN_DIR/"engine.pid").write_text(str(proc.pid))
+    return proc
+
+
+def vpn_stop_sync():
+    """Остановить движок, убрать интерфейс и правило маршрутизации MediaHub."""
+    proc=VPN_RUNTIME.get("proc")
+    if proc and proc.poll() is None:
+        proc.terminate()
+        try:proc.wait(5)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait(3)
+    # Движок от прошлого запуска MediaHub, если он пережил перезапуск.
+    try:
+        pid=int((VPN_DIR/"engine.pid").read_text().strip())
+        if pid!=os.getpid() and str(VPN_DIR/"bin") in os.readlink(f"/proc/{pid}/exe"):os.kill(pid,15)
+    except (OSError,ValueError):pass
+    VPN_RUNTIME.update(proc=None,kind="",address="",dns="",proxy="",startedAt=0.0)
+    VPN_DNS_CACHE.clear()
+    try:
+        for _ in range(8):
+            if _vpn_ip("rule","del","lookup",VPN_TABLE,check=False).returncode:break
+        _vpn_ip("route","flush","table",VPN_TABLE,check=False)
+        if Path(f"/sys/class/net/{VPN_IFACE}").exists():_vpn_ip("link","del",VPN_IFACE,check=False)
+    except (OSError,subprocess.SubprocessError):pass
+
+
+def _vpn_uapi(lines):
+    """Обмен с amneziawg-go по UAPI-сокету; ответ без errno=0 — ошибка конфига."""
+    import socket
+    path=next((p for p in (f"/var/run/amneziawg/{VPN_IFACE}.sock",f"/run/amneziawg/{VPN_IFACE}.sock") if os.path.exists(p)),"")
+    if not path:raise RuntimeError("amneziawg-go не открыл управляющий сокет")
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as conn:
+        conn.settimeout(5);conn.connect(path)
+        conn.sendall(("\n".join(lines)+"\n\n").encode("ascii"))
+        data=b""
+        while not data.endswith(b"\n\n"):
+            chunk=conn.recv(8192)
+            if not chunk or len(data)>256*1024:break
+            data+=chunk
+    text=data.decode("ascii","replace")
+    errno=re.search(r'errno=(\d+)',text)
+    if not errno or errno.group(1)!="0":raise RuntimeError(f"amneziawg-go не принял конфиг (errno={errno.group(1) if errno else '?'}); проверьте параметры AWG")
+    return text
+
+
+def _vpn_uapi_interface(iface):
+    """Параметры маскировки AWG: Jc, S1, H1, HeaderProtectionKey… → jc, s1, h1, header_protection_key."""
+    lines=[]
+    for low,value in iface.items():
+        if low=="_names" or low in VPN_WG_KEYS:continue
+        name=re.sub(r'(?<=[a-z0-9])(?=[A-Z])','_',iface["_names"].get(low,low)).lower()
+        if value.lower() in {"on","off","true","false"}:value="true" if value.lower() in {"on","true"} else "false"
+        elif name.endswith("_key"):value=_vpn_key_hex(value,iface["_names"].get(low,low))
+        if not re.fullmatch(r'[a-z0-9_]{1,40}',name) or "\n" in value:raise ValueError(f"Неверный параметр {iface['_names'].get(low,low)}")
+        lines.append(f"{name}={value}")
+    return lines
+
+
+def _vpn_start_wg(cfg):
+    """WG/AWG: amneziawg-go, адрес туннеля и отдельная таблица только для этого адреса источника."""
+    import socket
+    if not os.path.exists("/dev/net/tun"):
+        raise RuntimeError("На сервере нет /dev/net/tun. В Proxmox для контейнера: Ресурсы → Добавить → Проброс устройства → /dev/net/tun, затем перезапустить контейнер")
+    binary=vpn_engine("amneziawg-go")
+    if not binary:raise RuntimeError("Нет движка amneziawg-go в пакете MediaHub")
+    proc=_vpn_popen([str(binary),"-f",VPN_IFACE]);VPN_RUNTIME["proc"]=proc
+    for _ in range(50):
+        if proc.poll() is not None:raise RuntimeError("amneziawg-go не запустился: "+(_vpn_log_tail() or f"код {proc.returncode}"))
+        if os.path.exists(f"/var/run/amneziawg/{VPN_IFACE}.sock") or os.path.exists(f"/run/amneziawg/{VPN_IFACE}.sock"):break
+        time.sleep(.1)
+    iface=cfg["iface"]
+    lines=["set=1","private_key="+_vpn_key_hex(iface["privatekey"],"PrivateKey"),*_vpn_uapi_interface(iface),"replace_peers=true"]
+    for peer in cfg["peers"]:
+        host,port=_vpn_split_hostport(peer["endpoint"])
+        try:infos=socket.getaddrinfo(host,port,type=socket.SOCK_DGRAM)
+        except OSError:raise RuntimeError(f"Не удалось найти адрес сервера VPN {host}") from None
+        infos.sort(key=lambda x:x[0]!=socket.AF_INET)
+        ip=infos[0][4][0]
+        lines+=["public_key="+_vpn_key_hex(peer["publickey"],"PublicKey")]
+        if peer.get("presharedkey"):lines.append("preshared_key="+_vpn_key_hex(peer["presharedkey"],"PresharedKey"))
+        lines+=[f"endpoint={ip}:{port}" if ":" not in ip else f"endpoint=[{ip}]:{port}",
+                "persistent_keepalive_interval="+str(int(peer.get("persistentkeepalive") or 25)),"replace_allowed_ips=true"]
+        lines+=["allowed_ip="+a.strip() for a in (peer.get("allowedips") or "0.0.0.0/0,::/0").split(",") if a.strip()]
+    _vpn_uapi(lines)
+    # /32: маршрут подсети туннеля в основную таблицу не попадает.
+    _vpn_ip("address","replace",cfg["address"]+"/32","dev",VPN_IFACE)
+    _vpn_ip("link","set","dev",VPN_IFACE,"mtu",str(int(iface.get("mtu") or 1280)),"up")
+    _vpn_ip("route","replace","default","dev",VPN_IFACE,"table",VPN_TABLE)
+    _vpn_ip("rule","add","from",cfg["address"],"lookup",VPN_TABLE,"priority","5291")
+    VPN_RUNTIME.update(address=cfg["address"],dns=cfg["dns"])
+    for _ in range(40):
+        if vpn_handshake_age() is not None:break
+        time.sleep(.25)
+
+
+def vpn_handshake_age():
+    """Сколько секунд назад было последнее рукопожатие WG/AWG; None — ещё не было."""
+    try:
+        text=_vpn_uapi(["get=1"])
+        stamps=[int(x) for x in re.findall(r'last_handshake_time_sec=(\d+)',text) if int(x)>0]
+        return int(time.time())-max(stamps) if stamps else None
+    except Exception:
+        return None
+
+
+def _vpn_wait_port(proc,seconds):
+    """Дождаться, пока локальный SOCKS5 движка начнёт принимать соединения."""
+    import socket
+    deadline=time.monotonic()+seconds
+    while time.monotonic()<deadline:
+        if proc.poll() is not None:return False
+        try:
+            with socket.create_connection(("127.0.0.1",VPN_SOCKS_PORT),timeout=.5):return True
+        except OSError:time.sleep(.3)
+    return False
+
+
+def _vpn_start_socks_engine(cfg,state):
+    """ShadowLink TCP и Xray: движок поднимает SOCKS5 на 127.0.0.1 со случайным паролем."""
+    from urllib.parse import quote as q
+    user=state.get("socksUser") or secrets.token_hex(12)
+    password=state.get("socksPass") or secrets.token_hex(24)
+    if not state.get("socksUser"):state.update(socksUser=user,socksPass=password);vpn_write_private(VPN_STATE_FILE,json.dumps(state,ensure_ascii=False))
+    run=VPN_DIR/"run"
+    if cfg["kind"]=="shadowtcp":
+        binary=vpn_engine("shadowtcp")
+        if not binary:raise RuntimeError("Нет движка shadowtcp в пакете MediaHub")
+        attempts=[(cfg["endpoint"],cfg["transport"])]+([(cfg["fallback"],"")] if cfg.get("fallback") else [])
+        for endpoint,transport in attempts:
+            conf={"mode":"client","listen":f"127.0.0.1:{VPN_SOCKS_PORT}","endpoint":endpoint,"server_name":cfg["serverName"],
+                  "credential":cfg["credential"],"socks_username":user,"socks_password":password}
+            if transport:conf["transport"]=transport
+            if cfg.get("ca"):vpn_write_private(run/"shadowtcp-ca.pem",cfg["ca"]);conf["ca_file"]=str(run/"shadowtcp-ca.pem")
+            vpn_write_private(run/"shadowtcp.json",json.dumps(conf))
+            proc=_vpn_popen([str(binary),"--config",str(run/"shadowtcp.json")]);VPN_RUNTIME["proc"]=proc
+            # Движок сначала проверяет вход на сервер и только потом открывает SOCKS5.
+            if _vpn_wait_port(proc,25):break
+            if proc.poll() is None:proc.kill();proc.wait(3)
+        else:
+            raise RuntimeError("ShadowLink TCP не подключился: "+(_vpn_log_tail() or "сервер не ответил"))
+    else:
+        binary=vpn_engine("xray")
+        if not binary:raise RuntimeError("Нет движка xray в пакете MediaHub")
+        conf={"log":{"loglevel":"warning"},
+              "inbounds":[{"tag":"mediahub","listen":"127.0.0.1","port":VPN_SOCKS_PORT,"protocol":"socks","settings":{"auth":"password","accounts":[{"user":user,"pass":password}],"udp":False}}],
+              "outbounds":cfg["outbounds"]}
+        vpn_write_private(run/"xray.json",json.dumps(conf))
+        proc=_vpn_popen([str(binary),"run","-c",str(run/"xray.json")]);VPN_RUNTIME["proc"]=proc
+        if not _vpn_wait_port(proc,15):raise RuntimeError("Xray не запустился: "+(_vpn_log_tail() or "нет ответа"))
+    VPN_RUNTIME["proxy"]=f"socks5://{q(user,safe='')}:{q(password,safe='')}@127.0.0.1:{VPN_SOCKS_PORT}"
+
+
+def vpn_apply_sync():
+    """Поднять или остановить VPN по сохранённым настройкам; ошибку показываем в настройках."""
+    state=vpn_state()
+    vpn_stop_sync()
+    VPN_RUNTIME.update(error="",scopes=tuple(s for s in state.get("scopes") or () if s in VPN_SCOPES))
+    if not state.get("enabled") or not state.get("config"):return
+    try:
+        cfg=vpn_parse(state["config"])
+        if cfg["kind"] in {"wg","awg"}:_vpn_start_wg(cfg)
+        elif cfg["kind"] in {"socks","http"}:VPN_RUNTIME["proxy"]=cfg["url"]
+        else:_vpn_start_socks_engine(cfg,state)
+        VPN_RUNTIME.update(kind=cfg["kind"],startedAt=time.time(),failedAt=0.0)
+        log_activity("setup","VPN",f"Подключён {VPN_KINDS.get(cfg['kind'],cfg['kind'])} ({cfg.get('server','')})",True)
+    except Exception as error:
+        vpn_stop_sync()
+        VPN_RUNTIME.update(error=str(error)[:400] or type(error).__name__,failedAt=time.time())
+        log_activity("setup","VPN",VPN_RUNTIME["error"],False)
+
+
+async def vpn_apply():
+    """Применить настройки VPN в фоне, не блокируя сервер."""
+    async with VPN_LOCK:
+        await asyncio.to_thread(vpn_apply_sync)
+
+
+def vpn_running():
+    """VPN поднят и процесс движка жив."""
+    proc=VPN_RUNTIME.get("proc")
+    if proc is not None and proc.poll() is not None:return False
+    return bool(VPN_RUNTIME.get("proxy") or VPN_RUNTIME.get("address"))
+
+
+def vpn_route(scope=None):
+    """Параметры httpx для запроса через VPN; None — VPN выключен для этой области или не работает."""
+    if scope and scope not in VPN_RUNTIME.get("scopes",()):return None
+    if not vpn_running():return None
+    if VPN_RUNTIME.get("proxy"):return {"proxy":VPN_RUNTIME["proxy"]}
+    return {"transport":VpnTunnelTransport(VPN_RUNTIME["address"],VPN_RUNTIME["dns"])}
+
+
+def _vpn_dns_query(host,source,server):
+    """Запрос A-записей по UDP с адреса туннеля: имя разрешает DNS по ту сторону VPN."""
+    import socket,struct
+    qid=secrets.randbelow(65536)
+    labels=b"".join(bytes([len(p)])+p for p in host.encode("idna").split(b".") if p)
+    query=struct.pack(">HHHHHH",qid,0x0100,1,0,0,0)+labels+b"\0"+struct.pack(">HH",1,1)
+    def skip(data,pos):
+        while pos<len(data):
+            length=data[pos]
+            if length==0:return pos+1
+            if length&0xC0==0xC0:return pos+2
+            pos+=length+1
+        return pos
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+        sock.bind((source,0));sock.settimeout(3)
+        for _ in range(2):
+            sock.sendto(query,(server,53))
+            try:data,_addr=sock.recvfrom(4096)
+            except socket.timeout:continue
+            if len(data)<12 or struct.unpack(">H",data[:2])[0]!=qid:continue
+            count=struct.unpack(">H",data[6:8])[0];pos=skip(data,12)+4;ips=[];ttl=300
+            for _i in range(count):
+                pos=skip(data,pos)
+                if pos+10>len(data):break
+                rtype,_cls,rttl,length=struct.unpack(">HHIH",data[pos:pos+10]);pos+=10
+                if rtype==1 and length==4:ips.append(socket.inet_ntoa(data[pos:pos+4]));ttl=min(ttl,rttl)
+                pos+=length
+            return ips,ttl
+    return [],0
+
+
+async def vpn_resolve(host,source,server):
+    """IPv4-адреса сайта через DNS туннеля с кэшем по TTL."""
+    key=host.lower();hit=VPN_DNS_CACHE.get(key)
+    if hit and hit[0]>time.time():return hit[1]
+    try:ips,ttl=await asyncio.to_thread(_vpn_dns_query,key,source,server)
+    except OSError as error:raise httpx.ConnectError(f"DNS через VPN недоступен: {error}") from None
+    if not ips:raise httpx.ConnectError(f"DNS через VPN не нашёл {host}")
+    VPN_DNS_CACHE[key]=(time.time()+max(60,min(ttl,3600)),ips)
+    return ips
+
+
+class VpnTunnelTransport(httpx.AsyncBaseTransport):
+    """Запросы через WG/AWG: соединение с адреса туннеля, имя сайта — через DNS туннеля, SNI сохраняется."""
+    def __init__(self,address,dns):
+        """Отдельный пул на каждую пару имя/адрес, чтобы не смешивать TLS разных сайтов."""
+        self.address=address;self.dns=dns;self.pools={}
+
+    async def handle_async_request(self,request):
+        """Подключиться к IP из DNS туннеля, сохранив Host и проверку сертификата по имени."""
+        host=request.url.host
+        try:ipaddress.ip_address(host);addresses=[host]
+        except ValueError:addresses=await vpn_resolve(host,self.address,self.dns)
+        last=None
+        for address in addresses[:3]:
+            key=(host,address,request.url.port)
+            if key not in self.pools:self.pools[key]=httpx.AsyncHTTPTransport(retries=0,local_address=self.address)
+            extensions=dict(request.extensions,sni_hostname=host) if request.url.scheme=="https" else request.extensions
+            forwarded=httpx.Request(request.method,request.url.copy_with(host=address),headers=request.headers,stream=request.stream,extensions=extensions)
+            try:return await self.pools[key].handle_async_request(forwarded)
+            except (httpx.ConnectError,httpx.ConnectTimeout) as error:last=error
+        raise last or httpx.ConnectError(f"VPN: не удалось подключиться к {host}")
+
+    async def aclose(self):
+        """Закрыть все пулы соединений."""
+        for transport in self.pools.values():await transport.aclose()
+
+
+def vpn_status():
+    """Состояние VPN для настроек — без конфига, ключей и паролей."""
+    state=vpn_state();kind=server=""
+    if state.get("config"):
+        try:cfg=vpn_parse(state["config"]);kind=cfg["kind"];server=cfg.get("server","")
+        except ValueError:kind=state.get("kind","")
+    running=vpn_running()
+    handshake=vpn_handshake_age() if running and VPN_RUNTIME.get("address") else None
+    if not state.get("config"):phase,message="empty","Конфиг не загружен"
+    elif not state.get("enabled"):phase,message="off","VPN выключен — все запросы идут напрямую"
+    elif running:
+        phase="on";message=f"Работает: {VPN_KINDS.get(kind,kind)} · {server}"
+        if VPN_RUNTIME.get("address"):message+=" · рукопожатие "+(f"{handshake} с назад" if handshake is not None else "ещё не было — проверьте конфиг и доступ к серверу")
+    elif VPN_RUNTIME.get("error"):phase,message="error",VPN_RUNTIME["error"]
+    else:phase,message="starting","Подключаюсь…"
+    return {"configured":bool(state.get("config")),"enabled":bool(state.get("enabled")),"scopes":list(state.get("scopes") or []),
+            "scopeLabels":VPN_SCOPES,"kind":kind,"kindLabel":VPN_KINDS.get(kind,""),"server":server,"name":state.get("name",""),
+            "savedAt":state.get("savedAt",""),"phase":phase,"message":message,"handshake":handshake,
+            "tun":os.path.exists("/dev/net/tun"),"engines":{n:bool(list((BASE_DIR/"vpn").glob(f"{n}-linux-*.gz")) or shutil.which(n)) for n in sorted(set(VPN_ENGINES.values()))}}
+
+
+@app.get("/api/setup/vpn")
+async def setup_vpn_get():
+    return vpn_status()
+
+
+@app.post("/api/setup/vpn")
+async def setup_vpn_save(request:Request,config:str=Form(""),file:UploadFile|None=File(None),enabled:str=Form("1"),scopes:str=Form("catalogs,pages")):
+    """Сохранить конфиг VPN и области применения, затем переподключить."""
+    require_setup_access(request)
+    state=vpn_state()
+    text=config.strip();name=""
+    if file is not None and file.filename:
+        raw=await file.read(256*1024+1)
+        if len(raw)>256*1024:raise HTTPException(400,"Файл конфига слишком большой")
+        text=raw.decode("utf-8-sig",errors="replace").strip();name=Path(file.filename).name[:120]
+    if text:
+        try:cfg=vpn_parse(text)
+        except ValueError as error:raise HTTPException(400,str(error))
+        if cfg["kind"] in VPN_ENGINES and not vpn_status()["engines"].get(VPN_ENGINES[cfg["kind"]]):
+            raise HTTPException(400,f"В пакете MediaHub нет движка {VPN_ENGINES[cfg['kind']]} для этого протокола")
+        state.update(config=text,kind=cfg["kind"],name=name or VPN_KINDS.get(cfg["kind"],""),socksUser="",socksPass="",
+                     savedAt=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    elif not state.get("config"):
+        raise HTTPException(400,"Вставьте конфиг или выберите файл")
+    was_enabled=bool(state.get("enabled"))
+    state["enabled"]=enabled.strip() in {"1","true","on"}
+    state["scopes"]=[s.strip() for s in scopes.split(",") if s.strip() in VPN_SCOPES]
+    vpn_write_private(VPN_STATE_FILE,json.dumps(state,ensure_ascii=False))
+    # Смена только галочек не рвёт работающий туннель.
+    if not text and was_enabled==state["enabled"] and vpn_running():VPN_RUNTIME["scopes"]=tuple(state["scopes"])
+    else:await vpn_apply()
+    status=vpn_status()
+    return {**status,"ok":status["phase"]!="error"}
+
+
+@app.post("/api/setup/vpn/remove")
+async def setup_vpn_remove(request:Request):
+    """Удалить конфиг VPN и вернуть все запросы на обычный шлюз."""
+    require_setup_access(request)
+    async with VPN_LOCK:
+        await asyncio.to_thread(vpn_stop_sync)
+        for path in (VPN_STATE_FILE,VPN_DIR/"run"/"shadowtcp.json",VPN_DIR/"run"/"xray.json",VPN_DIR/"run"/"shadowtcp-ca.pem"):path.unlink(missing_ok=True)
+        VPN_RUNTIME.update(error="",scopes=())
+    log_activity("setup","VPN","Конфиг удалён",True)
+    return vpn_status()
+
+
+@app.post("/api/setup/vpn/test")
+async def setup_vpn_test(request:Request):
+    """Сравнить внешний IP напрямую и через VPN и проверить TMDB через VPN."""
+    require_setup_access(request)
+    route=vpn_route()
+    if not route:raise HTTPException(409,VPN_RUNTIME.get("error") or "VPN не запущен")
+    async def probe(extra,url="https://www.cloudflare.com/cdn-cgi/trace"):
+        started=time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(15,connect=8),trust_env=False,follow_redirects=True,**extra) as client:
+                response=await client.get(url,headers={"User-Agent":f"MediaHub/{APP_VERSION}"})
+            ip=next((line[3:] for line in response.text.splitlines() if line.startswith("ip=")),"") if "cdn-cgi" in url else ""
+            return {"ok":response.status_code<500,"status":response.status_code,"ip":ip,"ms":int((time.monotonic()-started)*1000),"error":""}
+        except Exception as error:
+            return {"ok":False,"status":0,"ip":"","ms":int((time.monotonic()-started)*1000),"error":page_fetch_error_text(error) if isinstance(error,httpx.HTTPError) else str(error)[:180]}
+    direct,via,tmdb=await asyncio.gather(probe({}),probe(route),probe(vpn_route(),"https://api.themoviedb.org/3/configuration"))
+    return {"direct":direct,"vpn":via,"tmdb":tmdb}
+
+
+@app.on_event("startup")
+async def _vpn_watchdog_start():
+    """Поднять VPN после старта службы и переподключать, если движок упал."""
+    async def loop():
+        await vpn_apply()
+        while True:
+            await asyncio.sleep(30)
+            state=vpn_state()
+            if state.get("enabled") and state.get("config") and not vpn_running() and time.time()-VPN_RUNTIME.get("failedAt",0)>120:
+                await vpn_apply()
+    task=asyncio.create_task(loop());VPN_TASKS.add(task);task.add_done_callback(VPN_TASKS.discard)
+
+
 def page_outbound_proxy():
     """Отдельный канал для импорта страниц; настройки остальных каталогов не меняются."""
     return _persistent_value("MEDIAHUB_PAGE_PROXY").strip()
@@ -10014,6 +10808,9 @@ async def fetch_page_resource(url,referer="",limit=4*1024*1024):
     page_proxy=page_outbound_proxy()
     if page_proxy:
         attempts.insert(0,{"proxy":page_proxy})
+    route=vpn_route("pages")
+    if route:
+        attempts.insert(0,route)
     last=None
     for extra in attempts:
         try:
@@ -10047,7 +10844,7 @@ async def _fetch_page_once(url,referer,limit,client_extra):
                         return None,location
                     if not location:raise ValueError("пустое перенаправление")
                     url=urljoin(str(response.url),location);continue
-                if response.status_code>=400:raise ValueError(f"источник ответил HTTP {response.status_code}")
+                if response.status_code>=400:raise ValueError(f"источник ответил HTTP {response.status_code}"+(' — сайт ограничивает доступ с сервера; скачайте .torrent в браузере и приложите его' if response.status_code==403 else ''))
                 data=bytearray()
                 async for chunk in response.aiter_bytes():
                     data.extend(chunk)

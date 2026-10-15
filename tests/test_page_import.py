@@ -35,7 +35,7 @@ def load_parser():
     scope = dict(re=re, json=json, ipaddress=ipaddress, time=time, httpx=httpx,
                  asyncio=asyncio, Form=Form, File=File, HTTPException=HTTPException,
                  UploadFile=UploadFile, JSONResponse=JSONResponse,
-                 PAGE_IMPORT_CACHE={}, PAGE_DNS_CACHE={}, outbound_proxy=lambda: "", page_outbound_proxy=lambda: "", TORRENT_CATEGORIES={'movies', 'tv', 'anime', 'manual'})
+                 PAGE_IMPORT_CACHE={}, PAGE_DNS_CACHE={}, outbound_proxy=lambda: "", page_outbound_proxy=lambda: "", vpn_route=lambda scope=None: None, TORRENT_CATEGORIES={'movies', 'tv', 'anime', 'manual'})
     exec(compile(ast.Module(body=nodes, type_ignores=[]), 'app.py', 'exec'), scope)
     return scope
 
@@ -76,6 +76,15 @@ class PageImportTests(unittest.IsolatedAsyncioTestCase):
         data = '<meta charset="windows-1251"><h1>Адский рай</h1>'.encode('cp1251')
         response = httpx.Response(200, content=data)
         self.assertIn('Адский рай', self.scope['decode_page_html'](response))
+
+    def test_multiline_synopsis_and_tracker_download_button(self):
+        """Описание не обрывается на первом абзаце и не захватывает технические поля."""
+        html='''<h1>Фильм (2026)</h1><div id="details"><b>Описание:</b><br>Первый абзац сюжета.<br>Второй абзац сюжета.<br><b>Качество:</b> WEB-DL<br><a href="/get.php?id=1437823">Скачать торрент</a><a href="/get.php?id=2">Реклама</a></div>'''
+        soup=BeautifulSoup(html,'html.parser')
+        meta=self.scope['page_media_metadata'](soup,html,'https://tracker.test/torrent/1437823')
+        self.assertEqual(meta['overview'],'Первый абзац сюжета. Второй абзац сюжета.')
+        links,_=self.scope['page_link_candidates'](soup,html,'https://tracker.test/torrent/1437823')
+        self.assertEqual([x['url'] for x in links],['https://tracker.test/get.php?id=1437823'])
 
     async def test_private_redirect_is_rejected(self):
         calls = []

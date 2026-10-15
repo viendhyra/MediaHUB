@@ -16,7 +16,7 @@ printf '======================================================\n\n'
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip ca-certificates curl ffmpeg git util-linux >/dev/null
+apt-get install -y -qq python3 python3-venv python3-pip ca-certificates curl ffmpeg git util-linux iproute2 >/dev/null
 # adb нужен только для установки приложения на ТВ из настроек; без него портал работает.
 apt-get install -y -qq adb >/dev/null || echo "Предупреждение: пакет adb не установлен, установка на ТВ из настроек поставит его позже."
 
@@ -41,6 +41,9 @@ rm -rf "$APPDIR/templates"
 install -d -m 755 "$APPDIR/static"
 cp -a "$SRC/templates" "$APPDIR/templates"
 cp -a "$SRC/static/." "$APPDIR/static/"
+# Движки VPN (amneziawg-go, shadowtcp, xray) в gz; MediaHub распаковывает нужную архитектуру сам.
+rm -rf "$APPDIR/vpn"
+[[ ! -d "$SRC/vpn" ]] || cp -a "$SRC/vpn" "$APPDIR/vpn"
 
 if [[ ! -x "$APPDIR/venv/bin/python" ]]; then
   python3 -m venv "$APPDIR/venv"

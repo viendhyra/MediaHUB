@@ -22,7 +22,7 @@ portal.__dict__.update(dict(Path=Path,ipaddress=ipaddress,hashlib=hashlib,hmac=h
     Response=Response,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Request=Request,app=FastAPI(),CACHE_DB=Path('unused'),
     find_library_row=lambda kind,item_key='',path='':{},row_media=lambda r,kind=None:{'title':r['title'],'kind':kind,'year':r['year'],'poster':r['poster'],'externalId':r['external_id']}))
 tree=ast.parse((Path(__file__).parents[1]/'app.py').read_text(encoding='utf-8'))
-nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in {'account_access','cache_db'} or n.name.startswith(('auth_','family_','fed_','federation_','friends_')))
+nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in {'account_access','cache_db','_blocked_fetch_host'} or n.name.startswith(('auth_','family_','fed_','federation_','friends_')))
     or isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id.startswith(('AUTH_','FAMILY_','FED_')) for t in n.targets)]
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'app.py','exec'),portal.__dict__)
 
@@ -80,6 +80,37 @@ class FederationTests(unittest.TestCase):
         """Заголовки подписанного запроса от хаба A."""
         stamp=str(stamp or int(time.time()));nonce=nonce or secrets.token_hex(16)
         return {'X-MH-Hub':self.a_id,'X-MH-Time':stamp,'X-MH-Nonce':nonce,'X-MH-Address':address,'X-MH-Sign':portal.fed_sign(secret,method,path,stamp,nonce,address)}
+
+    def test_https_address_replaces_http_for_profiles_and_friends(self):
+        """После включения TLS профили и друзья получают рабочий адрес вместо прежнего HTTP."""
+        with patch.object(portal,'auth_https_state',return_value={'active':True,'url':'https://b.example.ru:18090'}):
+            self.assertEqual(portal.auth_external_addresses(),['https://b.example.ru:18090'])
+            self.assertEqual(portal.fed_my_address(),'https://b.example.ru:18090')
+            self.assertIn('https://b.example.ru:18090',self.admin.get('/api/auth/me').json()['addresses'])
+            self.assertNotIn('http://b.example.ru:18090',self.admin.get('/api/auth/me').json()['addresses'])
+
+    def test_recommendations_family_privacy_and_signed_friend(self):
+        """Советы личные; чужой путь не уходит другу, подмена тела и повтор отклоняются."""
+        card={'title':'Дюна','kind':'movies','year':'2021','poster':'http://127.0.0.1/private','externalId':'438631'}
+        alice=self.user.get('/api/auth/me').json()['id']
+        self.assertEqual(self.user.post('/api/recommendations/send',data={'card':json.dumps(card),'recipient':1}).status_code,200)
+        inbox=self.admin.get('/api/recommendations').json();self.assertEqual(inbox['unread'],1)
+        self.assertEqual(inbox['items'][0]['card']['poster'],'')
+        self.assertEqual(self.user.get('/api/recommendations').json()['items'],[])
+        rid=inbox['items'][0]['id']
+        self.assertEqual(self.user.post('/api/recommendations/seen',data={'id':rid}).status_code,404)
+        self.admin.post('/api/recommendations/seen',data={'id':rid});self.assertEqual(self.admin.get('/api/recommendations').json()['unread'],0)
+        self.assertEqual(self.admin.post('/api/recommendations/send',data={'card':'[]','recipient':alice}).status_code,400)
+        answer=self.befriend();payload=json.dumps({'card':dict(card,path='/private/media'),'message':'Посмотри'})
+        digest=hashlib.sha256(payload.encode()).hexdigest();route='/api/federation/recommend?digest='+digest
+        headers=self.signed(route,answer['secret'],'POST')
+        r=self.guest.post(route,data={'payload':payload},headers=headers);self.assertEqual(r.status_code,200,r.text)
+        remote=self.user.get('/api/recommendations').json()['items'][0]
+        self.assertNotIn('path',remote['card']);self.assertEqual(remote['sender'],'Хаб Андрея')
+        self.assertEqual(self.guest.post(route,data={'payload':payload},headers=headers).status_code,401)
+        self.assertEqual(self.guest.post(route,data={'payload':payload+' '},headers=self.signed(route,answer['secret'],'POST')).status_code,400)
+        self.assertEqual(self.guest.post(route,data={'payload':payload},headers=self.signed(route,answer['secret'],'POST')).status_code,200)
+        self.assertEqual(len(self.user.get('/api/recommendations').json()['items']),1)
 
     def test_pairing_signed_library_and_removal(self):
         """Неверный код и недоступный адрес отклоняются; полка отдаётся только по верной подписи, без повтора."""
