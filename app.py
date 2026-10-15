@@ -6154,7 +6154,7 @@ def player_probe(f):
     """Определить дорожки и длительность с таймаутом и кэшем."""
     key=(str(f),player_signature(f));cached=PLAYER_PROBE_CACHE.get(key)
     if cached and time.time()-cached[0]<600:return cached[1]
-    result={"duration":0,"audio":[],"chapters":[],"direct":f.suffix.lower() in {'.mp4','.m4v','.webm'},"probeAvailable":False,"remux":False,"streamCodec":"avc1.42E01F","defaultQuality":"720"}
+    result={"duration":0,"audio":[],"chapters":[],"direct":f.suffix.lower() in {'.mp4','.m4v','.webm'},"probeAvailable":False,"remux":False,"streamCodec":"avc1.42E01F","defaultQuality":"720","appDirect":True}
     binary=player_binary('ffprobe')
     if binary:
         try:
@@ -6175,12 +6175,17 @@ def player_probe(f):
                 profile={'High':'6400','Main':'4D40','Baseline':'42E0','Constrained Baseline':'42E0'}.get(v.get('profile'),'6400')
                 result['streamCodec']='avc1.'+profile+format(int(v.get('level') or 40),'02X')
             if v.get('codec_name') in {'hevc','av1'} and (os.cpu_count() or 2)<=4:result['defaultQuality']='480'
+            # ExoPlayer в приложении открывает AVI с Xvid/DivX как ролик в несколько секунд без ошибки,
+            # поэтому такие файлы приложение сразу берёт потоком портала, а не напрямую.
+            result['appDirect']=bool(videos) and f.suffix.lower() in PLAYER_APP_CONTAINERS and v.get('codec_name') in PLAYER_APP_VIDEO
             result['direct']=bool(videos) and ((f.suffix.lower() in {'.mp4','.m4v'} and v.get('codec_name')=='h264' and v.get('pix_fmt') in {'yuv420p','yuvj420p'} and a.get('codec_name','aac') in {'aac','mp3'}) or (f.suffix.lower()=='.webm' and v.get('codec_name') in {'vp8','vp9','av1'} and a.get('codec_name','opus') in {'opus','vorbis'}))
         except (OSError,ValueError,subprocess.SubprocessError): pass
     if len(PLAYER_PROBE_CACHE)>=128:PLAYER_PROBE_CACHE.pop(next(iter(PLAYER_PROBE_CACHE)))
     PLAYER_PROBE_CACHE[key]=(time.time(),result);return result
 
 
+PLAYER_APP_CONTAINERS={'.mkv','.mp4','.m4v','.mov','.webm','.ts','.m2ts'}
+PLAYER_APP_VIDEO={'h264','hevc','vp8','vp9','av1'}
 PLAYER_AUDIO_EXTS={'.mka','.ac3','.eac3','.dts','.aac','.flac','.m4a','.mp3','.opus','.ogg','.wav'}
 PLAYER_EXTERNAL_CACHE={}
 
@@ -10405,6 +10410,8 @@ def vpn_engine(name):
             with gzip.open(source,"rb") as src,open(tmp,"wb") as dst:shutil.copyfileobj(src,dst)
             os.chmod(tmp,0o755);os.replace(tmp,target);os.utime(target,(stamp,stamp))
         return target
+    # Пакет без vpn/ (старая публикация): остаётся уже распакованный движок.
+    if target.exists():return target
     found=shutil.which(name)
     return Path(found) if found else None
 
@@ -10707,7 +10714,7 @@ def vpn_status():
     return {"configured":bool(state.get("config")),"enabled":bool(state.get("enabled")),"scopes":list(state.get("scopes") or []),
             "scopeLabels":VPN_SCOPES,"kind":kind,"kindLabel":VPN_KINDS.get(kind,""),"server":server,"name":state.get("name",""),
             "savedAt":state.get("savedAt",""),"phase":phase,"message":message,"handshake":handshake,
-            "tun":os.path.exists("/dev/net/tun"),"engines":{n:bool(list((BASE_DIR/"vpn").glob(f"{n}-linux-*.gz")) or shutil.which(n)) for n in sorted(set(VPN_ENGINES.values()))}}
+            "tun":os.path.exists("/dev/net/tun"),"engines":{n:bool(list((BASE_DIR/"vpn").glob(f"{n}-linux-*.gz")) or (VPN_DIR/"bin"/n).exists() or shutil.which(n)) for n in sorted(set(VPN_ENGINES.values()))}}
 
 
 @app.get("/api/setup/vpn")

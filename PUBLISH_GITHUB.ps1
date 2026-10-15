@@ -9,7 +9,7 @@ try {
     Invoke-Git fetch origin main
     Invoke-Git merge --ff-only origin/main
     # Только файлы проекта: личные конфиги и временные файлы не добавляются.
-    $paths = @('app.py','cache_refresh.py','system_setup.py','download_organizer.py','requirements.txt','install.sh','CHECK_INSTALL.sh','BACKUP_MEDIAHUB.sh','mediahub.env.example','AGENTS.md','VERSION.txt','CHANGELOG.md','README.md','.gitignore','.gitattributes','.github','templates','static','scripts','docs','tests','INSTALL_PROXMOX.bat','INSTALL_PROXMOX.ps1','UPDATE_MEDIAHUB.bat','UPDATE_MEDIAHUB.ps1','PUBLISH_GITHUB.bat','PUBLISH_GITHUB.ps1')
+    $paths = @('app.py','cache_refresh.py','system_setup.py','download_organizer.py','requirements.txt','install.sh','CHECK_INSTALL.sh','BACKUP_MEDIAHUB.sh','mediahub.env.example','AGENTS.md','VERSION.txt','CHANGELOG.md','README.md','.gitignore','.gitattributes','.github','templates','static','scripts','docs','tests','vpn','INSTALL_PROXMOX.bat','INSTALL_PROXMOX.ps1','UPDATE_MEDIAHUB.bat','UPDATE_MEDIAHUB.ps1','PUBLISH_GITHUB.bat','PUBLISH_GITHUB.ps1')
     Invoke-Git add -- @paths
     & git diff --cached --quiet
     if ($LASTEXITCODE -eq 0) { Write-Host 'Нет изменений для публикации'; exit 0 }
