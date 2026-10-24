@@ -103,7 +103,8 @@ class PlayerTests(unittest.TestCase):
             con.execute('insert into account_playback_history values(?,?,?,?,?,?,?,?)',(1,str(self.video),str(self.project),1260,1440,0,self.scope['player_signature'](self.video),time.time()));con.commit()
         self.scope['library_files']=AsyncMock(return_value={'items':[{'path':str(f),'rel':f.name,'video':True} for f in (self.video,following)]})
         self.scope['player_probe']=lambda f:{'probeAvailable':False}
-        self.assertEqual(self.client.get('/api/player/resume').json()['items'],[])
+        resume=self.client.get('/api/player/resume').json()['items']
+        self.assertEqual([(x['filePath'],x['position'],x['next']) for x in resume],[(str(following),0,True)])
         project=self.client.get('/api/player/project',params={'path':str(self.project)}).json()
         self.assertEqual(project['watched'],1);self.assertEqual(project['resume']['path'],str(following))
         session=self.client.get('/api/player/session',params={'path':str(self.project)}).json()
@@ -119,6 +120,23 @@ class PlayerTests(unittest.TestCase):
         self.client.post('/api/player/progress',data={**data,'position':99})
         self.assertEqual(self.scope['player_resume_items'](),[])
         self.video.write_bytes(b'replaced');self.assertEqual(self.scope['player_saved'](self.video),{})
+
+    def test_resume_follows_latest_view_of_title(self):
+        """Последний просмотр тайтла решает, что на полке: старая брошенная серия не всплывает,
+        досмотренный целиком тайтл исчезает."""
+        second=self.project/'Серия 02.mp4';second.write_bytes(b'two');third=self.project/'Серия 10.mp4';third.write_bytes(b'ten')
+        sig=self.scope['player_signature']
+        with self.scope['cache_db']() as con:
+            con.execute('insert into account_playback_history values(?,?,?,?,?,?,?,?)',(1,str(self.video),str(self.project),40,100,0,sig(self.video),1));
+            con.execute('insert into account_playback_history values(?,?,?,?,?,?,?,?)',(1,str(second.resolve()),str(self.project),100,100,1,sig(second),2));con.commit()
+        items=self.scope['player_resume_items']()
+        self.assertEqual([(x['filePath'],x['next']) for x in items],[(str(third.resolve()),True)])
+        with self.scope['cache_db']() as con:
+            con.execute('insert into account_playback_history values(?,?,?,?,?,?,?,?)',(1,str(third.resolve()),str(self.project),50,100,0,sig(third),3));con.commit()
+        self.assertEqual([(x['filePath'],x['position']) for x in self.scope['player_resume_items']()],[(str(third.resolve()),50)])
+        with self.scope['cache_db']() as con:
+            con.execute('insert into account_watched values(?,?,?)',(1,str(self.project),4));con.commit()
+        self.assertEqual(self.scope['player_resume_items'](),[])
 
     def test_progress_reject_nan_and_invalid_duration(self):
         for position,duration in [('nan',100),('inf',100),(-1,100),(1,0),(1,'inf')]:

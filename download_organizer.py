@@ -27,8 +27,12 @@ SEASON_WORDS={"перв":1,"втор":2,"трет":3,"четв":4,"пят":5,"ш
 
 def season_number(name):
     """Тот же разбор сезона, что и в app.py: S04E1-24, Сезон 4, 4 сезон, 4x01,
-    а также «[ТВ-2]» и «второй сезон» из аниме-раздач."""
-    text=" "+(name or "")+" "
+    а также «[ТВ-2]» и «второй сезон» из аниме-раздач. Без номера — 1."""
+    return season_hint(name) or 1
+
+def season_hint(name):
+    """Номер сезона, только если он действительно указан в имени; иначе None."""
+    text=" "+re.sub(r"[._]+"," ",name or "")+" "
     for pattern in (
         r"(?<![a-zа-я0-9])s\s*(\d{1,3})(?=\s*(?:e\s*\d|[^0-9a-zа-я]|$))",
         r"(?:seasons?|сезон)\s*(\d{1,3})(?![0-9])",
@@ -45,7 +49,7 @@ def season_number(name):
     for word,value in SEASON_WORDS.items():
         if re.search(r"(?<![a-zа-я])"+word+r"\w*\s+сезон",text,re.I):
             return value
-    return 1
+    return None
 
 def year_of(name):
     m=re.search(r'\b((?:19|20)\d{2})\b',name or "")
@@ -341,6 +345,9 @@ def db():
         hash text primary key,kind text not null,media_title text,season integer,
         release_title text,category text,status text,created_at text,
         completed_at text,final_path text,error text)""")
+    # «По какой сезон» для раздач с несколькими сезонами; старые базы получают колонку при первом запуске.
+    try:con.execute("alter table download_jobs add column season_to integer not null default 0")
+    except sqlite3.OperationalError:pass
     con.execute("""create table if not exists activity_log(
         id integer primary key autoincrement,at text not null,action text not null,
         title text,details text,ok integer not null default 1)""")
@@ -370,6 +377,109 @@ def login():
     except Exception as e:
         print("qBittorrent is unreachable:",e)
     c.close(); return None
+
+SPECIALS_RE=re.compile(r"^\W*(?:specials?|extras?\s*episodes?|ova|oad|sp|спецвыпуски?|спешл\w*)\W*$",re.I)
+
+def season_folder_hint(name):
+    """Номер сезона по имени папки: «Season 2», «Сезон 2», «[ТВ-2]», «S02»; Specials/OVA — сезон 0."""
+    if SPECIALS_RE.match(name or ""):
+        return 0
+    return season_hint(name)
+
+def _natural_key(name):
+    return [int(x) if x.isdigit() else x.casefold() for x in re.split(r"(\d+)",name)]
+
+def season_plan(src,season_from=0,season_to=0):
+    """Раскладка раздачи с несколькими сезонами.
+
+    Возвращает список (файл, сезон или None, путь внутри папки сезона) либо None,
+    если в раздаче один сезон — тогда она раскладывается как раньше.
+    Сезон берётся из папок («Сезон 2», «[ТВ-2]», «Season 02») или из имени файла
+    (S02E05, 2x05). Если номеров нет, но задан диапазон «с — по» и подпапок с видео
+    ровно столько, сколько сезонов, папки по порядку становятся сезонами.
+    Файл без номера идёт за сезоном своей верхней папки, иначе — в корень тайтла.
+    """
+    if not src.is_dir():
+        return None
+    files=sorted((f for f in src.rglob("*") if f.is_file()),key=lambda f:_natural_key(str(f.relative_to(src))))
+    videos=[f for f in files if f.suffix.lower() in VIDEO_EXTS]
+    if not videos:
+        return None
+    found={}
+    for f in files:
+        parts=f.relative_to(src).parts
+        hit=None
+        for i,part in enumerate(parts[:-1]):
+            n=season_folder_hint(part)
+            if n is not None:
+                hit=(n,Path(*parts[i+1:]),"folder");break
+        if hit is None:
+            n=season_hint(Path(parts[-1]).stem)
+            hit=(n,Path(*parts),"file") if n is not None else (None,Path(*parts),"")
+        found[f]=hit
+    seasons={found[f][0] for f in videos if found[f][0] is not None}
+    if len(seasons)<2:
+        tops=sorted({f.relative_to(src).parts[0] for f in videos if len(f.relative_to(src).parts)>1},key=_natural_key)
+        loose=any(len(f.relative_to(src).parts)==1 for f in videos)
+        if seasons or loose or not (season_to>season_from>=0) or len(tops)!=season_to-season_from+1:
+            return None
+        order={name:season_from+i for i,name in enumerate(tops)}
+        plan=[]
+        for f in files:
+            parts=f.relative_to(src).parts
+            if len(parts)>1 and parts[0] in order: plan.append((f,order[parts[0]],Path(*parts[1:])))
+            else: plan.append((f,None,Path(*parts)))
+        return plan
+    # Сезон верхней папки — по большинству её видео: туда же уходят файлы без номера.
+    votes={}
+    for f in videos:
+        parts=f.relative_to(src).parts
+        if len(parts)>1 and found[f][0] is not None:
+            votes.setdefault(parts[0],{}).setdefault(found[f][0],0)
+            votes[parts[0]][found[f][0]]+=1
+    top_season={k:max(v,key=v.get) for k,v in votes.items()}
+    # Папки, где все видео одного сезона (например «Part 1» внутри пака), в путь сезона не попадают.
+    folder_seasons={}
+    for f in videos:
+        rel=f.relative_to(src)
+        for i in range(1,len(rel.parts)):
+            folder_seasons.setdefault(Path(*rel.parts[:i]),set()).add(found[f][0])
+    plan=[]
+    for f in files:
+        n,rel,how=found[f]
+        parts=f.relative_to(src).parts
+        if n is None and len(parts)>1:
+            n=top_season.get(parts[0])
+        if how=="file":
+            start=0
+            for i in range(1,len(parts)):
+                if folder_seasons.get(Path(*parts[:i]))=={n}: start=i
+                else: break
+            rel=Path(*parts[start:])
+        plan.append((f,n,rel))
+    return plan
+
+def apply_season_plan(plan,base):
+    """Перенести файлы по плану в папку тайтла; конфликты проверяются до первого переноса."""
+    targets=[(f,base/(Path(f"Season {n:02d}")/rel if n is not None else rel)) for f,n,rel in plan]
+    for f,t in targets:
+        if t.exists() and (not t.is_file() or t.stat().st_size!=f.stat().st_size):
+            raise RuntimeError(f"Конфликт: {t}")
+    moved=0
+    for f,t in targets:
+        t.parent.mkdir(parents=True,exist_ok=True)
+        if t.exists(): f.unlink()
+        else: shutil.move(str(f),str(t)); moved+=1
+    return moved,sorted({n for _,n,_ in plan if n is not None})
+
+def remove_empty_dirs(root):
+    """Удалить опустевшие папки раздачи после переноса."""
+    if not root.is_dir(): return
+    for d in sorted([p for p in root.rglob("*") if p.is_dir()],key=lambda p:len(p.parts),reverse=True):
+        try:d.rmdir()
+        except OSError:pass
+    try:root.rmdir()
+    except OSError:pass
 
 def main():
     """Разложить завершённые загрузки qBittorrent по медиатеке."""
@@ -419,7 +529,9 @@ def main():
             # Несколько фильмов в одной раздаче — у каждого своя карточка, а не одна
             # «папка с восемью сериями» под именем того фильма, со страницы которого скачали.
             parts=collection_parts(content) if cat=="movies" else []
-            dest=None if parts else dest_for(content,cat,title,season,meta_years.get(h,""))
+            # Пак из нескольких сезонов: каждый файл — в свой «Season NN», а не все в первый.
+            seasons=season_plan(content,season,int(job.get("season_to") or 0)) if cat in {"tv","anime"} else None
+            dest=None if parts else ((ANIME if cat=="anime" else TV)/title if seasons else dest_for(content,cat,title,season,meta_years.get(h,"")))
             try:
                 c.post(QBIT_URL+"/api/v2/torrents/pause",data={"hashes":h})
                 if parts:
@@ -431,13 +543,17 @@ def main():
                     # Фильмы раздачи сразу собраны в коллекцию библиотеки — видно, что это одна серия.
                     save_collection(con,"movies",collection_name([p["title"] for p in parts],t.get("name") or content.name),folders)
                     print("collection:",", ".join(f.name for f in folders))
+                elif seasons:
+                    moved,numbers=apply_season_plan(seasons,dest)
+                    remove_empty_dirs(content)
+                    print("seasons:",", ".join(str(n) for n in numbers))
                 else:
                     move_merge(content,dest)
                 c.post(QBIT_URL+"/api/v2/torrents/delete",data={"hashes":h,"deleteFiles":"false"})
                 stamp=datetime.now(timezone.utc).isoformat()
                 con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,completed_at,final_path,error) values(?,?,?,?,?,?,?,?,?,?,?)",
                             (h,cat,title,season,t.get("name") or "",cat,"organized",job.get("created_at") or stamp,stamp,str(dest or ""),""))
-                details=(f"Коллекция: {films_word(len(folders))} — "+", ".join(f.name for f in folders)) if parts else str(dest)
+                details=(f"Коллекция: {films_word(len(folders))} — "+", ".join(f.name for f in folders)) if parts else                     (f"Сезоны {', '.join(str(n) for n in numbers)} — {dest}" if seasons else str(dest))
                 con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,1)",(stamp,"organized",title,details));changed=True;organized_any=True
                 print(f"organized: {t.get('name')} -> {dest}")
             except Exception as e:

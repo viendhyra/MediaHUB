@@ -401,7 +401,7 @@ AUTH_AVATAR_PRESETS=12
 # Маршруты, которые обычный аккаунт может вызывать: загрузки и правка своих тайтлов.
 FAMILY_USER_POSTS={'/api/add','/api/torrent-upload','/api/torrent-page-preview','/api/provider-grab','/api/series/download',
     '/api/movie/collection-download','/api/library/rename','/api/library/manual-meta','/api/library/attach-page',
-    '/api/library/merge','/api/library/file-rename','/api/library/file-move','/api/library/split-collection',
+    '/api/library/section','/api/library/merge','/api/library/file-rename','/api/library/file-move','/api/library/split-collection',
     '/api/download-action'}
 
 
@@ -1721,6 +1721,9 @@ def cache_db():
         hash text primary key, kind text not null, media_title text, season integer,
         release_title text, category text, status text, created_at text,
         completed_at text, final_path text, error text)""")
+    # 22.63: «по какой сезон» — раздача с несколькими сезонами раскладывается по своим папкам.
+    if 'season_to' not in {r[1] for r in con.execute('pragma table_info(download_jobs)')}:
+        con.execute("alter table download_jobs add column season_to integer not null default 0")
     con.execute("""create table if not exists mediahub_settings(
         key text primary key, value text not null)""")
     con.execute("""create table if not exists library_cache(
@@ -1761,6 +1764,8 @@ def cache_db():
     con.execute("""create table if not exists site_bookmarks(
         id integer primary key autoincrement, title text, url text not null,
         note text, created_at text)""")
+    con.execute("""create table if not exists project_sections(
+        path text primary key, section text not null, media_kind text not null, updated_at real not null)""")
     con.execute("""create table if not exists manual_meta(
         path text primary key, kind text, title text, year text, poster text,
         overview text, source_url text, episodes integer not null default 0,
@@ -1985,6 +1990,7 @@ async def anilist_search(q):
             "format":x.get("format"),
             "popularity":x.get("popularity"),
             "idMal":x.get("idMal"),
+            "banner":x.get("bannerImage") or "",
         })
     return out
 
@@ -2507,7 +2513,13 @@ def save_split_collection(organizer,parts,source_name,folders):
     except Exception as e:
         print("collection save failed:",e)
 
-def import_folder_to_library(src:Path,kind:str,title:str,season:int):
+def season_range_end(season,season_to):
+    """Последний сезон диапазона «с — по»; 0 — диапазона нет (один сезон или определить по файлам)."""
+    try:season,season_to=int(season or 0),int(season_to or 0)
+    except (TypeError,ValueError):return 0
+    return season_to if 0<=season<season_to<=200 else 0
+
+def import_folder_to_library(src:Path,kind:str,title:str,season:int,season_to:int=0):
     # Папка, лежащая прямо в корне раздела, формально «уже в библиотеке», но
     # её всё равно нужно упорядочить — перенести в папку тайтла.
     if already_in_library(src) and not is_media_root(src.parent):
@@ -2526,6 +2538,17 @@ def import_folder_to_library(src:Path,kind:str,title:str,season:int):
         if in_inbox(parent):
             cleanup_empty_inbox_parents(parent)
         return folders[0],len(parts),{"move":len(parts),"deduped":0,"already":0,"collection":[str(f) for f in folders]}
+    # Пак из нескольких сезонов — каждый файл в свой «Season NN» (папки, номера в именах или диапазон).
+    if kind in {"tv","anime"}:
+        organizer=download_organizer_module()
+        plan=organizer.season_plan(src,int(season or 0),season_range_end(season,season_to)) if organizer else None
+        if plan:
+            base=(ANIME_ROOT if kind=="anime" else TV_ROOT)/((title or "").strip() or clean_title(src.name) or src.name)
+            moved,numbers=organizer.apply_season_plan(plan,base)
+            organizer.remove_empty_dirs(src)
+            if in_inbox(parent):
+                cleanup_empty_inbox_parents(parent)
+            return base,moved,{"move":moved,"deduped":len(plan)-moved,"already":0,"seasons":numbers}
     dest=library_destination(src,kind,title,season)
     result=move_merge(src,dest)
     if in_inbox(parent):
@@ -4583,6 +4606,7 @@ def family_move(con,old,new):
     if not old or not new or old==new:return
     con.execute('insert or ignore into title_owners select ?,user_id,created_at from title_owners where path=?',(new,old))
     con.execute('insert or ignore into account_library select user_id,?,added_at,source from account_library where path=?',(new,old))
+    con.execute('update or ignore project_sections set path=? where path=?',(new,old));con.execute('delete from project_sections where path=?',(old,))
     con.execute('update account_playback_history set project=? where project=?',(new,old))
     con.execute('update or ignore account_watched set project=? where project=?',(new,old));con.execute('delete from account_watched where project=?',(old,))
     con.execute('delete from title_owners where path=?',(old,));con.execute('delete from account_library where path=?',(old,))
@@ -5388,12 +5412,62 @@ async def library_cached(kind:str=Query("movies"),scope:str=Query("mine",pattern
     items=await library_cached_all(kind)
     torrents=await family_torrents()
     def build():
-        view=family_view(kind,items,scope,owner)
+        view=section_family_view(items,scope,owner)
         return family_with_downloads(view,family_download_cards(kind,torrents,scope,owner))
     return await asyncio.to_thread(build)
 
 
+LIBRARY_SECTIONS={"movies":"Фильмы","tv":"Сериалы","anime":"Аниме","cartoons":"Мультфильмы"}
+
+
+def section_family_view(items,scope="mine",owner=""):
+    """Семейные права применяются по исходному типу, без миграции пустых чужих разделов."""
+    result=[]
+    for source in ("movies","tv","anime"):
+        group=[x for x in items if x.get("kind")==source]
+        if group:result.extend(family_view(source,group,scope,owner))
+    return result
+
+
+def project_section_index():
+    """Ручные разделы сохраняются отдельно от кэша сканирования и путей просмотра."""
+    with cache_db() as con:
+        return {r["path"]:dict(r) for r in con.execute("select * from project_sections")}
+
+
 async def library_cached_all(kind):
+    """Собрать раздел библиотеки, сохраняя исходный тип фильма или сериала."""
+    if kind not in LIBRARY_SECTIONS:raise HTTPException(400,"Неизвестный раздел библиотеки")
+    sections=await asyncio.to_thread(project_section_index)
+    sources=({kind} if kind!="cartoons" else set()) | {v["media_kind"] for v in sections.values() if v["section"]==kind}
+    groups=await asyncio.gather(*(_library_cached_source(k) for k in sorted(sources)))
+    result=[]
+    for source,items in zip(sorted(sources),groups):
+        for x in items:
+            p=str(x.get("path") or "").rstrip("/")
+            section=sections.get(p,{}).get("section",source)
+            if section==kind:result.append(dict(x,kind=source,librarySection=section))
+    return result
+
+
+@app.post("/api/library/section")
+async def library_section(path:str=Form(...),section:str=Form(...)):
+    """Перенести проект между разделами без перемещения файлов и истории просмотра."""
+    if section not in LIBRARY_SECTIONS:raise HTTPException(400,"Неизвестный раздел библиотеки")
+    p=str(path or "").rstrip("/")
+    if not p or not safe_media_path(Path(p)):raise HTTPException(400,"Нужен проект внутри медиатеки")
+    row=next((r for k in ("movies","tv","anime") if (r:=find_library_row(k,path=p))),None)
+    if not row or not Path(p).exists():raise HTTPException(404,"Проект не найден в медиатеке")
+    family_require_edit(row["kind"],path=p)
+    with cache_db() as con:
+        if section==row["kind"]:con.execute("delete from project_sections where path=?",(p,))
+        else:con.execute("insert into project_sections values(?,?,?,?) on conflict(path) do update set section=excluded.section,media_kind=excluded.media_kind,updated_at=excluded.updated_at",(p,section,row["kind"],time.time()))
+        con.commit()
+    log_activity("library-section",row.get("title") or Path(p).name,LIBRARY_SECTIONS[section],True)
+    return {"ok":True,"section":section,"kind":row["kind"],"message":"Проект перенесён в раздел «"+LIBRARY_SECTIONS[section]+"»"}
+
+
+async def _library_cached_source(kind):
     """Все тайтлы раздела в хранилище, без деления по аккаунтам."""
     if kind not in {"movies","tv","anime"}:
         raise HTTPException(400,"Неизвестный раздел библиотеки")
@@ -6093,6 +6167,78 @@ async def artwork(url: str = Query(...,max_length=4096)):
     mime='image/jpeg' if head[:3]==b'\xff\xd8\xff' else 'image/png' if head[:4]==b'\x89PNG' else 'image/webp' if head[:4]==b'RIFF' else 'image/gif'
     return FileResponse(target,media_type=mime,headers={'Cache-Control':'private, max-age=86400'})
 
+BACKDROP_TTL=timedelta(days=30)
+BACKDROP_NAMES=('backdrop','fanart','background','landscape','backdrop1')
+BACKDROP_EXT=('.jpg','.jpeg','.png','.webp')
+
+def backdrop_query_title(title):
+    """Название для поиска фона: без года, тегов релиза и пометок в скобках."""
+    t=re.sub(r'\[[^\]]*\]|\([^)]*\)',' ',str(title or ''))
+    t=re.sub(r'\b(19|20)\d{2}\b',' ',t)
+    return re.sub(r'\s+',' ',t.replace('_',' ').replace('.',' ')).strip(' -·:')
+
+def local_backdrop(path):
+    """Широкий кадр, который лежит в папке тайтла (fanart.jpg, backdrop.jpg и т. п.)."""
+    if not path:return None
+    root=Path(path)
+    if root.is_file():root=root.parent
+    if not safe_media_path(root) or not root.is_dir():return None
+    for base in (root,root.parent):
+        if not safe_media_path(base):continue
+        for name in BACKDROP_NAMES:
+            for ext in BACKDROP_EXT:
+                f=base/(name+ext)
+                if f.is_file():return f
+    return None
+
+async def backdrop_lookup(title,year,kind):
+    """Найти широкий фон в TMDB по названию и году, для аниме — ещё баннер AniList.
+    Ошибка сети пробрасывается, чтобы пустой ответ не попал в кэш на месяц."""
+    query=backdrop_query_title(title)
+    if not query:return {"url":"","source":"none"}
+    if TMDB_KEY:
+        medias=["movie"] if kind=="movies" else ["tv","movie"] if kind=="anime" else ["tv"]
+        async with external_async_client(18) as c:
+            for media in medias:
+                params={"language":"ru-RU","query":query,"include_adult":"false"}
+                if str(year or '').isdigit():params["year" if media=="movie" else "first_air_date_year"]=str(year)
+                r=await external_request(c,"GET",f"https://api.themoviedb.org/3/search/{media}",params=tmdb_auth_params(params),headers=tmdb_auth_headers(),retries=2)
+                rows=(r.json() or {}).get("results",[])
+                if not rows and ("year" in params or "first_air_date_year" in params):
+                    params.pop("year",None);params.pop("first_air_date_year",None)
+                    r=await external_request(c,"GET",f"https://api.themoviedb.org/3/search/{media}",params=tmdb_auth_params(params),headers=tmdb_auth_headers(),retries=2)
+                    rows=(r.json() or {}).get("results",[])
+                low=query.lower()
+                # Сначала точное совпадение названия, затем первый результат с фоном.
+                ranked=sorted(rows[:10],key=lambda x:0 if low in {(x.get("title") or x.get("name") or "").lower(),(x.get("original_title") or x.get("original_name") or "").lower()} else 1)
+                for x in ranked:
+                    if x.get("backdrop_path"):
+                        return {"url":"https://image.tmdb.org/t/p/w1280"+x["backdrop_path"],"source":"tmdb"}
+    if kind=="anime":
+        rows=await anilist_search(query)
+        for x in rows or []:
+            if x.get("banner"):return {"url":x["banner"],"source":"anilist"}
+    return {"url":"","source":"none"}
+
+@app.get('/api/backdrop')
+async def backdrop(title:str=Query('',max_length=300),year:str=Query('',max_length=4),kind:str=Query('movies',pattern='^(movies|tv|anime)$'),path:str=Query('',max_length=4096)):
+    """Широкий фон для большой обложки тайтла в приложении: файл из папки проекта, иначе поиск в сети по названию."""
+    local=await asyncio.get_running_loop().run_in_executor(None,local_backdrop,path)
+    if local:return {"url":f"/api/backdrop/file?path={quote(str(local),safe='')}","source":"local"}
+    if not title.strip():return {"url":"","source":"none"}
+    key=f"backdrop|{kind}|{backdrop_query_title(title).lower()}|{year}"
+    data=await cached_api_call(key,lambda: backdrop_lookup(title,year,kind),ttl=BACKDROP_TTL) or {}
+    url=data.get("url") or ""
+    return {"url":f"/api/artwork?url={quote(url,safe='')}" if url else "","source":data.get("source","none") if url else "none"}
+
+@app.get('/api/backdrop/file')
+def backdrop_file(path:str=Query(...,max_length=4096)):
+    """Отдать локальный фон тайтла; только картинки внутри медиатеки."""
+    f=Path(path)
+    if not safe_media_path(f) or not f.is_file() or f.suffix.lower() not in BACKDROP_EXT:
+        raise HTTPException(404,'Фон не найден')
+    return FileResponse(f,headers={'Cache-Control':'private, max-age=86400'})
+
 PLAYER_THUMB_LOCK=threading.Lock()
 PLAYER_THUMB_ROOT=CACHE_DB.parent/'player-previews'
 
@@ -6177,15 +6323,13 @@ def player_probe(f):
             if v.get('codec_name') in {'hevc','av1'} and (os.cpu_count() or 2)<=4:result['defaultQuality']='480'
             # ExoPlayer в приложении открывает AVI с Xvid/DivX как ролик в несколько секунд без ошибки,
             # поэтому такие файлы приложение сразу берёт потоком портала, а не напрямую.
-            result['appDirect']=bool(videos) and f.suffix.lower() in PLAYER_APP_CONTAINERS and v.get('codec_name') in PLAYER_APP_VIDEO
+            result['appDirect']=bool(videos) and f.suffix.lower() in {'.mkv','.mp4','.m4v','.mov','.webm','.ts','.m2ts'} and v.get('codec_name') in {'h264','hevc','vp8','vp9','av1'}
             result['direct']=bool(videos) and ((f.suffix.lower() in {'.mp4','.m4v'} and v.get('codec_name')=='h264' and v.get('pix_fmt') in {'yuv420p','yuvj420p'} and a.get('codec_name','aac') in {'aac','mp3'}) or (f.suffix.lower()=='.webm' and v.get('codec_name') in {'vp8','vp9','av1'} and a.get('codec_name','opus') in {'opus','vorbis'}))
         except (OSError,ValueError,subprocess.SubprocessError): pass
     if len(PLAYER_PROBE_CACHE)>=128:PLAYER_PROBE_CACHE.pop(next(iter(PLAYER_PROBE_CACHE)))
     PLAYER_PROBE_CACHE[key]=(time.time(),result);return result
 
 
-PLAYER_APP_CONTAINERS={'.mkv','.mp4','.m4v','.mov','.webm','.ts','.m2ts'}
-PLAYER_APP_VIDEO={'h264','hevc','vp8','vp9','av1'}
 PLAYER_AUDIO_EXTS={'.mka','.ac3','.eac3','.dts','.aac','.flac','.m4a','.mp3','.opus','.ogg','.wav'}
 PLAYER_EXTERNAL_CACHE={}
 
@@ -6258,20 +6402,47 @@ def player_saved(f):
     return dict(row) if row and row['signature']==player_signature(f) else {}
 
 
+def player_next_episode(project,done,after):
+    """Следующая недосмотренная серия после [after] в порядке плейлиста; None — серий больше нет."""
+    root=Path(project)
+    if not root.is_dir():return None
+    try:videos=[f.resolve() for f in root.rglob('*') if f.is_file() and not f.name.startswith('.') and f.suffix.lower() in VIDEO_EXTS and safe_media_path(f)]
+    except OSError:return None
+    videos.sort(key=lambda f:re.sub(r'\d+',lambda m:m.group().zfill(12),str(f.relative_to(root.resolve())).casefold()))
+    names=[str(f) for f in videos]
+    if after not in names:return None
+    return next((f for f in videos[names.index(after)+1:] if str(f) not in done),None)
+
+
 def player_resume_items():
-    """Собрать полку незаконченных просмотров встроенного плеера."""
+    """Полка «Продолжить просмотр»: по каждому тайтлу решает последний просмотр —
+    недосмотренная серия продолжается, после досмотренной предлагается следующая."""
     player_normalize_history()
+    uid=auth_user_id()
     with cache_db() as con:
-        rows=con.execute('select * from account_playback_history where user_id=? and completed=0 and position>=5 order by updated_at desc limit 80',(auth_user_id(),)).fetchall()
+        rows=con.execute('select * from account_playback_history where user_id=? order by updated_at desc limit 400',(uid,)).fetchall()
         cards={r['path']:dict(r) for r in con.execute('select path,title,poster,kind from library_cache where has_file=1')}
+        watched={r['project'] for r in con.execute('select project from account_watched where user_id=?',(uid,))}
+    done={}
+    for row in rows:
+        if row['completed']:done.setdefault(row['project'],set()).add(row['path'])
     out=[];seen=set()
     for row in rows:
+        project=row['project']
+        if project in seen or project in watched:continue
         try:
             f=player_file(row['path'])
-            if row['signature']!=player_signature(f) or row['project'] in seen:continue
+            if row['signature']!=player_signature(f):continue
         except (HTTPException,OSError):continue
-        card=cards.get(row['project'],{});seen.add(row['project'])
-        out.append({"title":card.get('title') or Path(row['project']).stem,"poster":card.get('poster') or '',"kind":card.get('kind') or 'tv',"subtitle":f.name,"projectPath":row['project'],"filePath":str(f),"progress":min(100,round(100*row['position']/max(1,row['duration']))),"position":row['position'],"duration":row['duration']})
+        if row['completed']:
+            # Серию досмотрели до титров — тайтл остаётся на полке со следующей серией с начала.
+            seen.add(project);f=player_next_episode(project,done.get(project,set()),str(f))
+            if not f:continue
+            position=duration=0
+        elif row['position']<5:continue
+        else:seen.add(project);position,duration=row['position'],row['duration']
+        card=cards.get(project,{})
+        out.append({"title":card.get('title') or Path(project).stem,"poster":card.get('poster') or '',"kind":card.get('kind') or 'tv',"subtitle":f.name,"projectPath":project,"filePath":str(f),"progress":min(100,round(100*position/max(1,duration))),"position":position,"duration":duration,"next":bool(row['completed'])})
         if len(out)>=18:break
     return out
 
@@ -6816,9 +6987,10 @@ async def tracking_remove(kind:str,item_key:str,delete_files:bool=Query(False)):
 
 @app.get("/api/library-search")
 async def library_search(q:str=Query(""),kind:str=Query("movies"),scope:str=Query("mine",pattern="^(mine|family)$")):
-    if kind not in {"movies","tv","anime"}:
+    if kind not in LIBRARY_SECTIONS:
         raise HTTPException(400,"Неизвестный раздел библиотеки")
-    items=await asyncio.to_thread(family_view,kind,await library_cached_all(kind),scope,"")
+    items=await library_cached_all(kind)
+    items=await asyncio.to_thread(section_family_view,items,scope,"")
     needle=normalize_search_text(q)
     if not needle:
         return items
@@ -9081,7 +9253,8 @@ async def provider_grab(
     category:str=Form("manual"),
     media_title:str=Form(""),
     season:int=Form(0),
-    force:str=Form("0")
+    force:str=Form("0"),
+    season_to:int=Form(0),
 ):
     row=load_release(token)
     if not row:
@@ -9186,11 +9359,11 @@ async def provider_grab(
             sn=int(season or 0) or season_number(row.get("title") or detected.get("name") or "")
             with cache_db() as con:
                 con.execute("""insert or replace into download_jobs
-                    (hash,kind,media_title,season,release_title,category,status,created_at,error)
-                    values(?,?,?,?,?,?,?,?,?)""",
+                    (hash,kind,media_title,season,release_title,category,status,created_at,error,season_to)
+                    values(?,?,?,?,?,?,?,?,?,?)""",
                     (detected.get("hash"),category,(media_title or "").strip(),sn,
                      row.get("title") or detected.get("name") or "",category,"downloading",
-                     datetime.now(timezone.utc).isoformat(),""))
+                     datetime.now(timezone.utc).isoformat(),"",season_range_end(sn,season_to)))
                 con.commit()
             family_mark_download(detected.get("hash"))
         log_activity("download",media_title or detected.get("name") or "Загрузка",row.get("title") or "",True)
@@ -9424,14 +9597,14 @@ async def file_browser(path:str=Query("/mnt/media")):
             "canDelete":can_delete_path(p,protected)}
 
 @app.post("/api/import-folder")
-async def import_folder(path:str=Form(...),kind:str=Form(...),title:str=Form(...),season:int=Form(1)):
+async def import_folder(path:str=Form(...),kind:str=Form(...),title:str=Form(...),season:int=Form(1),season_to:int=Form(0)):
     src=Path(path)
     if not src.exists() or not src.is_dir(): raise HTTPException(404,"Папка не найдена")
     if not safe_media_path(src): raise HTTPException(400,"Разрешены только папки внутри /mnt/media")
     title=title.strip() or clean_title(src.name)
     if not title: raise HTTPException(400,"Укажи название")
     try:
-        dest,imported,modes=import_folder_to_library(src,kind,title,season)
+        dest,imported,modes=import_folder_to_library(src,kind,title,season,season_to)
     except RuntimeError as e:
         raise HTTPException(409,str(e))
     await jellyfin_refresh()
@@ -9447,6 +9620,10 @@ async def import_folder(path:str=Form(...),kind:str=Form(...),title:str=Form(...
         words=download_organizer_module().films_word(len(names))
         log_activity("import",title,f"Коллекция: {words} — "+", ".join(names),True)
         return {"ok":True,"message":f"Коллекция разложена: {words}, у каждого своя карточка.","dest":str(dest),"modes":modes}
+    if modes.get("seasons"):
+        numbers=", ".join(str(n) for n in modes["seasons"])
+        log_activity("import",title,f"Сезоны {numbers} — {dest}",True)
+        return {"ok":True,"message":f"Разложено по сезонам {numbers}: {imported} файлов.","dest":str(dest),"modes":modes}
     log_activity("import",title,str(dest),True)
     return {"ok":True,"message":f"Перемещено в медиатеку: {imported} файлов. Исходная папка удалена.","dest":str(dest),"modes":modes}
 
@@ -11184,6 +11361,7 @@ async def torrent_upload(
     category:str=Form("manual"),
     media_title:str=Form(""),
     season:int=Form(0),
+    season_to:int=Form(0),
     paused:str=Form("0"),
     selected_url:str=Form(""),
     page_token:str=Form(""),
@@ -11322,10 +11500,10 @@ async def torrent_upload(
         sn=int(season or 0) or season_number((detected.get("name") or title))
         with cache_db() as con:
             con.execute("""insert or replace into download_jobs
-                (hash,kind,media_title,season,release_title,category,status,created_at,error)
-                values(?,?,?,?,?,?,?,?,?)""",
+                (hash,kind,media_title,season,release_title,category,status,created_at,error,season_to)
+                values(?,?,?,?,?,?,?,?,?,?)""",
                 (detected.get("hash"),category,title,sn,detected.get("name") or title,category,
-                 "downloading",datetime.now(timezone.utc).isoformat(),""))
+                 "downloading",datetime.now(timezone.utc).isoformat(),"",season_range_end(sn,season_to)))
             con.commit()
         family_mark_download(detected.get("hash"))
     log_activity("torrent-upload",title,f"Категория: {category}"+("" if detected else " · задача пока не видна в очереди"),True)

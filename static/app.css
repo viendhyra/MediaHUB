@@ -1089,3 +1089,684 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 .vpnSide{display:flex;flex-direction:column;gap:10px}.vpnFile input{display:block;width:100%;margin-top:5px;font-size:12px}.vpnCheck{display:flex;align-items:center;gap:8px;font-size:13px!important;color:inherit!important;cursor:pointer}.vpnCheck input{width:18px;height:18px}
 .vpnActions{display:flex;gap:8px;flex-wrap:wrap}.vpnTestResult{margin-top:12px;display:grid;gap:6px}.vpnTestResult div{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.04);font-size:12px}.vpnTestResult div.ok span{color:#a8dab5}.vpnTestResult div.bad span{color:#f2b8b5}.vpnTestResult span{overflow-wrap:anywhere;text-align:right}.vpnTestResult p{margin:4px 0 0;font-size:12px}
 @media (max-width:700px){.vpnGrid{grid-template-columns:1fr}.vpnActions button{flex:1 1 100%}}
+
+/* MediaHub unified cinematic: единый источник оформления. */
+/* ============ Adaptive Cinematic UI (бета) ============
+   Второй интерфейс MediaHub. Включается на устройстве в «Настройки → Интерфейс»
+   и действует только при html[data-ui="cinematic"]; классический вид этот файл не трогает.
+   Разметка и логика общие: здесь только токены, поверхности, компоненты и движение.
+   Этап 1: токены, каркас (фон, верхняя панель, боковое меню), кнопки, поля, панели, окна. */
+
+/* --- tokens --- */
+.cinematicHome{display:none}
+.cinematicBottom{display:none}
+:root[data-ui="cinematic"]{
+ --c-canvas:#0C0B0A;--c-surface:#12110F;--c-surface-plus:#1E1C19;--c-surface-hi:#282521;
+ --c-primary:#F1EDE5;--c-primary-hi:#FFFFFF;--c-primary-ink:#171717;--c-violet:#E9C891;--c-rose:#FF657D;
+ --c-line:rgba(255,255,255,.08);--c-line-hi:rgba(255,255,255,.14);--c-line-sel:rgba(241,237,229,.55);
+ --c-fill-1:rgba(255,255,255,.04);--c-fill-2:rgba(255,255,255,.075);--c-fill-3:rgba(255,255,255,.12);
+ --c-glass:rgba(18,17,15,.72);--c-blur:blur(20px) saturate(140%);
+ --c-shadow:0 24px 70px rgba(0,0,0,.28);--c-shadow-lift:0 28px 80px rgba(0,0,0,.42);
+ --c-glow:0 0 0 1px var(--c-line-sel),0 14px 44px rgba(241,237,229,.16);
+ --c-r-chip:16px;--c-r-card:22px;--c-r-panel:28px;--c-r-major:34px;
+ --c-hover:.19s ease-out;--c-panel-ease:cubic-bezier(.22,1,.36,1);--c-focus-ease:cubic-bezier(.2,.8,.2,1);
+ /* Токены классического интерфейса переводятся на новую палитру: все экраны перекрашиваются без копии стилей. */
+ --bg:#0C0B0A;--bg2:#0B0D10;--panel:#12110F;--panel2:#1E1C19;--line:rgba(255,255,255,.10);--muted:#9D968B;--accent:#F1EDE5;--accent2:#F1EDE5;
+ --g-surface:#0C0B0A;--g-surface1:#0B0D10;--g-surface2:#12110F;--g-surface3:#1E1C19;--g-surface4:#282521;
+ --g-outline:rgba(255,255,255,.10);--g-outline2:rgba(255,255,255,.20);
+ --g-text:#F2EEE7;--g-text2:#CDC6BB;--g-muted:#9D968B;
+ --g-blue:#F1EDE5;--g-blue-strong:#F1EDE5;--g-blue-ink:#171717;--g-blue-tint:rgba(241,237,229,.13);--g-primary:#F1EDE5;
+ --g-r-sm:12px;--g-r-md:16px;--g-r-lg:22px;--g-r-xl:28px;
+ --g-e1:0 6px 18px rgba(0,0,0,.22);--g-e2:0 16px 44px rgba(0,0,0,.30);--g-e3:0 24px 70px rgba(0,0,0,.40);
+ --g-fast:.19s ease-out;--g-med:.26s cubic-bezier(.22,1,.36,1);
+ color-scheme:dark;
+}
+:root[data-ui="cinematic"],:root[data-ui="cinematic"] body{background-color:var(--c-canvas)}
+/* Фон — слои, а не чистый чёрный: мягкий холодный свет сверху, без постоянного неона. */
+:root[data-ui="cinematic"] body{color:var(--g-text);background:
+ radial-gradient(1100px 620px at 12% -12%,rgba(241,237,229,.085),transparent 62%),
+ radial-gradient(900px 560px at 96% -8%,rgba(233,200,145,.06),transparent 60%),
+ linear-gradient(180deg,#0A0C0F 0,var(--c-canvas) 520px) fixed;background-color:var(--c-canvas)}
+:root[data-ui="cinematic"] *{scrollbar-color:rgba(255,255,255,.14) transparent}
+:root[data-ui="cinematic"] ::-webkit-scrollbar-thumb{background-color:rgba(255,255,255,.14)}
+:root[data-ui="cinematic"] ::-webkit-scrollbar-thumb:hover{background-color:rgba(255,255,255,.24)}
+:root[data-ui="cinematic"] ::selection{background:rgba(241,237,229,.32)}
+
+/* --- typography --- */
+:root[data-ui="cinematic"] h1,:root[data-ui="cinematic"] h2,:root[data-ui="cinematic"] h3{letter-spacing:-.02em;font-weight:600}
+:root[data-ui="cinematic"] .welcome h1{font-size:clamp(34px,4.2vw,56px);line-height:1.04;margin:8px 0 10px}
+:root[data-ui="cinematic"] .welcome p{color:var(--g-muted);font-size:15px}
+:root[data-ui="cinematic"] .homeSectionHead h2,:root[data-ui="cinematic"] .sectionTitle h2{font-size:24px}
+:root[data-ui="cinematic"] .panelHead h1,:root[data-ui="cinematic"] .setupHero h1{font-size:clamp(26px,2.6vw,34px)}
+:root[data-ui="cinematic"] :is(.eyebrow,.hubEyebrow,.watchEyebrow){font-size:11px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;color:rgba(241,237,229,.78)}
+
+/* --- top bar: стекло поверх контента --- */
+:root[data-ui="cinematic"] .topbar,:root[data-ui="cinematic"] .topbar.scrolled{background:rgba(8,9,11,.66);backdrop-filter:var(--c-blur);-webkit-backdrop-filter:var(--c-blur);border-bottom:1px solid transparent}
+:root[data-ui="cinematic"] .topbar.scrolled{border-bottom-color:var(--c-line)}
+:root[data-ui="cinematic"] .logoButton{font-weight:700;letter-spacing:.02em}
+:root[data-ui="cinematic"] .logoButton span{background:linear-gradient(90deg,var(--c-primary),var(--c-violet));-webkit-background-clip:text;background-clip:text;color:transparent}
+:root[data-ui="cinematic"] .desktopSearch{max-width:560px;min-width:360px}
+:root[data-ui="cinematic"] .desktopSearch form{background:var(--c-fill-1);border:1px solid var(--c-line);border-radius:999px;transition:background var(--c-hover),border-color var(--c-hover),box-shadow var(--c-hover)}
+:root[data-ui="cinematic"] .desktopSearch form:hover{border-color:var(--c-line-hi)}
+:root[data-ui="cinematic"] .desktopSearch form:focus-within{background:var(--c-fill-2);border-color:var(--c-line-sel);box-shadow:0 0 0 4px rgba(241,237,229,.12)}
+:root[data-ui="cinematic"] .desktopSearch input{background:transparent;border:0;box-shadow:none}
+:root[data-ui="cinematic"] .desktopSearch button{background:var(--c-primary);color:var(--c-primary-ink)}
+:root[data-ui="cinematic"] .desktopSearch button:hover{background:var(--c-primary-hi)}
+:root[data-ui="cinematic"] .iconBtn:hover{background:var(--c-fill-2)}
+
+/* --- side nav: компактная рейка 84 px, подписи раскрываются при наведении или фокусе --- */
+@media(min-width:761px) and (hover:hover){
+ :root[data-ui="cinematic"] .sideNav{width:84px;padding:14px 10px;gap:4px;overflow-y:auto;overflow-x:hidden;background:rgba(8,9,11,.6);backdrop-filter:var(--c-blur);-webkit-backdrop-filter:var(--c-blur);border-right:1px solid var(--c-line);transition:width .28s var(--c-panel-ease),box-shadow .28s var(--c-panel-ease),background .28s;scrollbar-width:none}
+ :root[data-ui="cinematic"] .sideNav::-webkit-scrollbar{display:none}
+ :root[data-ui="cinematic"] .sideNav:is(:hover,:has(:focus-visible)){width:232px;background:rgba(11,13,16,.92);box-shadow:24px 0 70px rgba(0,0,0,.45)}
+ :root[data-ui="cinematic"] .sideNav button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;align-items:center;gap:14px;width:100%;min-height:46px;height:46px;padding:0 9px;border:1px solid transparent;border-radius:16px;color:var(--g-muted);white-space:nowrap;transition:background var(--c-hover),border-color var(--c-hover),color var(--c-hover)}
+ :root[data-ui="cinematic"] .sideNav button .navPill{width:28px;height:28px;flex:0 0 28px;border-radius:0;background:transparent!important}
+ :root[data-ui="cinematic"] .sideNav button b{font-size:14px;font-weight:500;color:inherit;opacity:0;transform:translateX(-6px);transition:opacity .2s ease-out,transform .28s var(--c-panel-ease)}
+ :root[data-ui="cinematic"] .sideNav:is(:hover,:has(:focus-visible)) button b{opacity:1;transform:none}
+ :root[data-ui="cinematic"] .sideNav button:hover{background:var(--c-fill-1);color:var(--g-text)}
+ :root[data-ui="cinematic"] .sideNav button.active{background:linear-gradient(90deg,rgba(241,237,229,.16),rgba(241,237,229,.07));border-color:rgba(241,237,229,.24);color:var(--c-primary)}
+ :root[data-ui="cinematic"] .sideNav button.active b{color:var(--g-text);font-weight:600}
+ :root[data-ui="cinematic"] main{margin-left:84px}
+}
+/* Без мыши (планшет, ТВ-браузер) подписи не прячутся: кнопка с иконкой и подписью под ней. */
+@media(min-width:761px) and (hover:none){
+ :root[data-ui="cinematic"] .sideNav{background:rgba(8,9,11,.7);border-right:1px solid var(--c-line);backdrop-filter:var(--c-blur)}
+ :root[data-ui="cinematic"] .sideNav button.active .navPill{background:rgba(241,237,229,.16);color:var(--c-primary)}
+}
+:root[data-ui="cinematic"] main{max-width:none;min-width:0;padding:24px 28px 32px}
+
+/* --- surfaces --- */
+:root[data-ui="cinematic"] :is(.hero,.panel){background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.012)),var(--c-surface);border:1px solid var(--c-line);border-radius:var(--c-r-panel);box-shadow:var(--c-shadow);padding:24px}
+:root[data-ui="cinematic"] :is(.setupHero,.browseHero){border:1px solid var(--c-line);border-radius:var(--c-r-panel);background:radial-gradient(700px 320px at 0 0,rgba(241,237,229,.13),transparent 70%),radial-gradient(600px 300px at 100% 0,rgba(233,200,145,.10),transparent 70%),var(--c-surface-plus)}
+:root[data-ui="cinematic"] :is(.miniRelease,.releaseCard,.sourceState,.svc,.providerRow,.fileRow,.dl,.healthCard,.activityRow,.setupCard,.diskCard,.networkDiag,.networkDiagItem,.qualityShow,.seasonCard,.collectionPart,.discoveryCard,.qualitySummary>div,.setupHost>div){background:var(--c-fill-1);border:1px solid var(--c-line)}
+:root[data-ui="cinematic"] :is(.qualityPrefs,.discoverySettings,.setupStorage,.setupIntegrations,.browseBlock,.ruFeedNotice,.existingStorageBox,.poolFields,.setupJob,.hubSettingsCard,.hubServerDetails){background:var(--c-fill-1);border:1px solid var(--c-line);border-radius:var(--c-r-card)}
+:root[data-ui="cinematic"] .hubTvInstall{background:rgba(0,0,0,.22);border:1px solid var(--c-line);border-radius:var(--c-r-card)}
+:root[data-ui="cinematic"] :is(.searchProgress,.moveHint,.grabHint,.smartBestBanner,.detailOwned,.browseUnderstood,.restartNotice,.setupSafety,.storageEnvironmentHint,.searchCorrection,.sourceDiag,.tempCredential,.browseCacheBadge){background:var(--c-fill-2);border:1px solid var(--c-line)}
+:root[data-ui="cinematic"] :is(.setupIcon,.releaseIcon,.activityIcon,.diskGlyph,.poolStateIcon){background:rgba(241,237,229,.10);color:var(--c-primary)}
+
+/* --- controls --- */
+:where(:root[data-ui="cinematic"]) :is(button,select,input,textarea){border-radius:var(--c-r-chip)}
+:where(:root[data-ui="cinematic"]) button{background:var(--c-fill-2);color:var(--g-text);border:1px solid transparent;transition:background var(--c-hover),border-color var(--c-hover),box-shadow var(--c-hover),color var(--c-hover),translate var(--c-hover)}
+:where(:root[data-ui="cinematic"]) button:hover{background:var(--c-fill-3);border-color:transparent}
+:where(:root[data-ui="cinematic"]) button:active{background:rgba(255,255,255,.16)}
+:where(:root[data-ui="cinematic"]) :is(select,input,textarea){background:rgba(0,0,0,.24);border:1px solid var(--c-line-hi);color:var(--g-text)}
+:where(:root[data-ui="cinematic"]) :is(select,input,textarea):hover{border-color:rgba(255,255,255,.22)}
+:where(:root[data-ui="cinematic"]) :is(input,select,textarea):focus{outline:0;border-color:var(--c-line-sel);box-shadow:0 0 0 4px rgba(241,237,229,.14)}
+:root[data-ui="cinematic"] :focus-visible{outline:3px solid rgba(241,237,229,.85);outline-offset:3px}
+:root[data-ui="cinematic"] :is(.primary,.setupPrimary){background:var(--c-primary);color:var(--c-primary-ink);border-color:transparent;border-radius:999px;font-weight:600;box-shadow:0 10px 30px rgba(241,237,229,.18)}
+:root[data-ui="cinematic"] :is(.primary,.setupPrimary):hover{background:var(--c-primary-hi);box-shadow:0 14px 38px rgba(241,237,229,.26);translate:0 -1px}
+:root[data-ui="cinematic"] .softBtn{background:var(--c-fill-2);color:var(--g-text);border:1px solid var(--c-line);border-radius:999px}
+:root[data-ui="cinematic"] .softBtn:hover{background:var(--c-fill-3);border-color:var(--c-line-hi)}
+:root[data-ui="cinematic"] :is(.type,.browseKind,.browseChip,.watchSeason,.sectionMore){background:transparent;border:1px solid var(--c-line-hi);color:var(--g-text2)}
+:root[data-ui="cinematic"] :is(.type,.browseKind,.browseChip,.watchSeason):hover{background:var(--c-fill-1);border-color:rgba(255,255,255,.24)}
+:root[data-ui="cinematic"] :is(.type.active,.browseKind.active,.browseChip.active,.bindKind.active,.favKind.active,.watchSeason.active,.modeBtn.active){background:rgba(241,237,229,.14);border-color:rgba(241,237,229,.40);color:var(--c-primary)}
+:root[data-ui="cinematic"] .sectionMore{color:var(--c-primary)}
+:root[data-ui="cinematic"] .sectionMore:hover{background:rgba(241,237,229,.10);border-color:rgba(241,237,229,.40)}
+:root[data-ui="cinematic"] .modeSwitch{border:1px solid var(--c-line);background:rgba(0,0,0,.2)}
+:root[data-ui="cinematic"] :is(.searchField,.browseSearchField){background:rgba(0,0,0,.24);border:1px solid var(--c-line-hi)}
+:root[data-ui="cinematic"] :is(.searchField,.browseSearchField):focus-within{border-color:var(--c-line-sel);box-shadow:0 0 0 4px rgba(241,237,229,.14)}
+:root[data-ui="cinematic"] :is(.searchField,.browseSearchField) input{background:transparent;border:0;box-shadow:none}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav){background:rgba(8,9,11,.55);border:1px solid var(--c-line);backdrop-filter:blur(12px)}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav):hover{color:var(--c-rose);border-color:rgba(255,101,125,.45)}
+:root[data-ui="cinematic"] .dangerBtn{color:#FF8A9C;background:rgba(255,101,125,.10);border-color:transparent}
+:root[data-ui="cinematic"] .dangerBtn:hover{background:rgba(255,101,125,.18)}
+:root[data-ui="cinematic"] .dangerBtn.solid{background:var(--c-rose);color:#2a0710}
+:root[data-ui="cinematic"] .linkbtn{color:var(--c-primary)}
+:root[data-ui="cinematic"] .hubQuickLinks a{border:1px solid var(--c-line-hi);background:var(--c-fill-1);transition:background var(--c-hover),border-color var(--c-hover)}
+:root[data-ui="cinematic"] .hubQuickLinks a:hover{background:var(--c-fill-2);border-color:rgba(241,237,229,.4)}
+
+/* --- карточки и полки: лёгкий подъём вместо масштаба (полный редизайн карточек — этап 2) --- */
+:root[data-ui="cinematic"] :is(.card,.browseCard){background:var(--c-surface);border:1px solid var(--c-line);border-radius:var(--c-r-card);overflow:hidden;transition:translate var(--c-hover),border-color var(--c-hover),box-shadow var(--c-hover),background var(--c-hover)}
+:root[data-ui="cinematic"] :is(.card,.browseCard):hover{background:var(--c-surface-plus);border-color:var(--c-line-hi);box-shadow:var(--c-shadow-lift);translate:0 -4px}
+:root[data-ui="cinematic"] .shelfCard{border-radius:var(--c-r-card);background:var(--c-surface-plus);box-shadow:inset 0 0 0 1px var(--c-line);transition:translate var(--c-hover),box-shadow var(--c-hover)}
+:root[data-ui="cinematic"] .shelfCard:hover{transform:none;translate:0 -4px;box-shadow:inset 0 0 0 1px var(--c-line-hi),var(--c-shadow-lift)}
+:root[data-ui="cinematic"] .shelfCard:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--c-line-sel),var(--c-glow)}
+:root[data-ui="cinematic"] :is(.detailPoster,.qualityPoster,.browsePoster,.posterButton,.skeletonCard){background:var(--c-surface-plus)}
+:root[data-ui="cinematic"] .skeletonTitle{background:var(--c-surface-plus)}
+:root[data-ui="cinematic"] .railBtn{background:rgba(23,26,32,.88);border:1px solid var(--c-line-hi);backdrop-filter:var(--c-blur)}
+:root[data-ui="cinematic"] .railBtn:hover{background:rgba(30,34,42,.95)}
+:root[data-ui="cinematic"] :is(.bar,.setupProgress,.episodeProgress){background:rgba(255,255,255,.09)}
+:root[data-ui="cinematic"] :is(.bar span,.setupProgress i,.episodeProgress i){background:linear-gradient(90deg,var(--c-primary),#A7C6FF)}
+:root[data-ui="cinematic"] :is(.chips span,.genrePills span,.detailFacts span,.sourceBadge,.jellyfinTag,.statePill,.integrationState span,.localeBadge,.poolMembers span){background:var(--c-fill-2);border:1px solid var(--c-line);color:var(--g-text2)}
+
+/* --- окна: крупная поверхность 34 px, мягкое стекло фона, появление снизу --- */
+:root[data-ui="cinematic"] :is(.modal,.watchProjectModal){background:rgba(4,5,7,.62);backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%)}
+:root[data-ui="cinematic"] :is(.modalbox,.detailbox,.watchProjectBox){background:linear-gradient(180deg,rgba(255,255,255,.03),transparent 220px),var(--c-surface);border:1px solid var(--c-line);border-radius:var(--c-r-major);box-shadow:0 40px 120px rgba(0,0,0,.6)}
+:root[data-ui="cinematic"] .modal:not(.hidden)>:is(.modalbox,.detailbox){animation:mhCinePanel .32s var(--c-panel-ease) both}
+:root[data-ui="cinematic"] :is(.closeBtn,.watchClose){background:rgba(255,255,255,.07);border:1px solid var(--c-line)}
+:root[data-ui="cinematic"] :is(.closeBtn,.watchClose):hover{background:rgba(255,255,255,.14)}
+:root[data-ui="cinematic"] :is(.modal,.watchProjectModal) .softBtn{background:var(--c-fill-2);border:1px solid var(--c-line)}
+:root[data-ui="cinematic"] :is(.modal,.watchProjectModal) .softBtn:hover{background:var(--c-fill-3)}
+:root[data-ui="cinematic"] .watchBackdrop:after{background:linear-gradient(90deg,rgba(13,15,19,.6),rgba(13,15,19,.9)),linear-gradient(0deg,var(--c-surface),transparent 60%)}
+:root[data-ui="cinematic"] .episodeCard{background:var(--c-fill-1);border:1px solid var(--c-line);border-radius:var(--c-r-card)}
+:root[data-ui="cinematic"] .episodeCard:hover{background:var(--c-fill-2);border-color:var(--c-line-hi);translate:0 -2px}
+:root[data-ui="cinematic"] .episodePlay{background:var(--c-primary);color:var(--c-primary-ink)}
+:root[data-ui="cinematic"] .toast{background:rgba(23,26,32,.92);color:var(--g-text);border:1px solid var(--c-line-hi);border-radius:var(--c-r-chip);backdrop-filter:var(--c-blur);box-shadow:var(--c-shadow-lift)}
+:root[data-ui="cinematic"] .toast.bad{background:rgba(58,16,24,.94);color:#FFD5DC;border-color:rgba(255,101,125,.45)}
+:root[data-ui="cinematic"] .spinner{border-color:rgba(255,255,255,.1);border-top-color:var(--c-primary)}
+
+/* --- движение: смена раздела — fade + 10 px, без полноэкранных слайдов --- */
+:root[data-ui="cinematic"] main>.page:not(.hidden){animation:mhCinePage .16s ease-out}
+@keyframes mhCinePage{from{opacity:.7}to{opacity:1}}
+@keyframes mhCinePanel{from{opacity:.7}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){:root[data-ui="cinematic"] :is(main>.page,.modalbox,.detailbox){animation:none!important}:root[data-ui="cinematic"] *{translate:none!important}}
+
+/* --- телефон: те же токены; отдельная мобильная композиция — этап 6 --- */
+@media(max-width:760px){
+ :root[data-ui="cinematic"]{--bottom-nav:88px}
+ :root[data-ui="cinematic"] body{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+ :root[data-ui="cinematic"] .cinematicBottom{position:fixed;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:70;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));padding:6px;border:1px solid var(--c-line-hi);border-radius:22px;background:rgba(13,15,19,.94);backdrop-filter:var(--c-blur)}
+ :root[data-ui="cinematic"] .cinematicBottom button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:56px;padding:4px 0;background:transparent;color:var(--g-muted);border-radius:16px}
+ :root[data-ui="cinematic"] .cinematicBottom button b{font-size:9px}
+ :root[data-ui="cinematic"] .cinematicBottom button.active{background:rgba(241,237,229,.14);color:var(--c-primary)}
+ :root[data-ui="cinematic"] main{padding:12px 16px 20px}
+ :root[data-ui="cinematic"] :is(.homeSectionHead h2,.sectionTitle h2){font-size:20px}
+ :root[data-ui="cinematic"] :is(.hero,.panel){border-radius:var(--c-r-card);padding:16px}
+ :root[data-ui="cinematic"] :is(.modalbox,.detailbox){border-radius:var(--c-r-panel) var(--c-r-panel) 0 0}
+ :root[data-ui="cinematic"] .shelfCard{border-radius:18px}
+ :root[data-ui="cinematic"] .mobileNav{background:rgba(11,13,16,.94);backdrop-filter:var(--c-blur);border-left:1px solid var(--c-line)}
+ :root[data-ui="cinematic"] .mobileNav button.active{background:rgba(241,237,229,.14)!important;border-color:rgba(241,237,229,.3)!important;color:var(--c-primary)!important}
+}
+
+/* ============ Переключатель интерфейса в «Настройках» (виден в обоих интерфейсах) ============ */
+.uiSkinCard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 24px;align-items:center;margin:0 0 18px;padding:18px 20px;border-radius:var(--g-r-lg,16px);background:var(--g-surface2,#1e1f20);border:1px solid rgba(255,255,255,.06)}
+.uiSkinCard h2{margin:6px 0 4px;font-size:18px}.uiSkinCard p{margin:0;color:var(--g-muted,#9aa0a6);line-height:1.55;font-size:13px}
+.uiSkinOptions{display:flex;gap:10px;flex-wrap:wrap}
+.uiSkinOption{display:grid;grid-template-columns:44px auto;gap:12px;align-items:center;min-height:60px;padding:8px 16px 8px 8px;text-align:left;border:1px solid var(--g-outline,#3c4043)!important;background:transparent!important;border-radius:16px}
+.uiSkinOption:hover{background:rgba(255,255,255,.05)!important}
+.uiSkinOption.active{border-color:var(--g-blue,#a8c7fa)!important;background:var(--g-blue-tint,rgba(138,180,248,.14))!important}
+.uiSkinOption b{display:block;font-size:14px}.uiSkinOption small{display:block;font-size:11px;color:var(--g-muted,#9aa0a6)}
+.uiSkinSwatch{width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.1)}
+.uiSkinSwatch.classic{background:linear-gradient(135deg,#1e1f20 0 50%,#a8c7fa 50% 60%,#232425 60%)}
+.uiSkinSwatch.cinematic{background:radial-gradient(circle at 25% 20%,rgba(241,237,229,.55),transparent 55%),radial-gradient(circle at 85% 90%,rgba(233,200,145,.45),transparent 55%),#0C0B0A}
+@media(max-width:760px){.uiSkinCard{grid-template-columns:1fr}.uiSkinOptions{display:grid;grid-template-columns:1fr 1fr}.uiSkinOption{padding-right:10px}}
+
+/* Главная: контентный свет приходит из обложки, основное действие — из истории. */
+:root[data-ui="cinematic"] .cinematicHome{display:block}
+:root[data-ui="cinematic"] .welcome{padding:8px 0 24px}
+:root[data-ui="cinematic"] .welcome h1{font-size:clamp(28px,3vw,40px)}
+:root[data-ui="cinematic"] .cinematicHero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:360px;overflow:hidden;border:1px solid var(--c-line);border-radius:28px;background:radial-gradient(ellipse at 78% 22%,rgba(233,200,145,.22),transparent 55%),var(--c-surface);box-shadow:var(--c-shadow)}
+:root[data-ui="cinematic"] .cinematicHeroArt{position:absolute;inset:0;z-index:-1;overflow:hidden}
+:root[data-ui="cinematic"] .cinematicHeroArt :is(img,.posterStub){width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:.65}
+:root[data-ui="cinematic"] .cinematicHero:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#12110f 8%,rgba(13,15,19,.88) 36%,rgba(13,15,19,.12)),linear-gradient(0deg,rgba(13,15,19,.8),transparent 60%)}
+:root[data-ui="cinematic"] .cinematicHeroCopy{padding:40px;width:min(760px,85%)}
+:root[data-ui="cinematic"] .cinematicHero h2{font-size:clamp(32px,4.5vw,60px);line-height:1.05;margin:20px 0;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] .cinematicHeroFacts{color:var(--g-text2);line-height:1.6;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] .cinematicHeroOverview{max-width:580px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--g-muted);line-height:1.65}
+:root[data-ui="cinematic"] .cinematicHeroActions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+:root[data-ui="cinematic"] .cinematicHeroActions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px}
+:root[data-ui="cinematic"] .cinematicHeroActions .primary{background:var(--g-text);color:var(--c-canvas);box-shadow:none}
+:root[data-ui="cinematic"] .cinematicHeroProgress{height:4px;max-width:360px;border-radius:8px;overflow:hidden;background:var(--c-fill-3);margin-top:24px}
+:root[data-ui="cinematic"] .cinematicHeroProgress i{display:block;height:100%;background:var(--c-primary)}
+:root[data-ui="cinematic"] .cinematicQuick{display:none}
+:root[data-ui="cinematic"] .homeSection{margin:32px 0}
+:root[data-ui="cinematic"] .shelf{gap:16px;padding-top:8px;padding-bottom:16px}
+:root[data-ui="cinematic"] .shelfCard{flex-basis:170px;aspect-ratio:2/3}
+:root[data-ui="cinematic"] .shelfFade{background:linear-gradient(0deg,rgba(8,9,11,.96),rgba(8,9,11,.3) 38%,transparent 65%)}
+:root[data-ui="cinematic"] .shelfTitle{font-size:14px;line-height:1.3;left:16px;right:16px;bottom:36px}
+:root[data-ui="cinematic"] .shelfMeta{font-size:11px;color:var(--g-text2);left:16px;right:16px;bottom:15px}
+:root[data-ui="cinematic"] .resumeCard{flex-basis:290px;aspect-ratio:16/10}
+:root[data-ui="cinematic"] .resumeProgress{height:4px;background:var(--c-fill-3)}
+:root[data-ui="cinematic"] .resumeProgress i{background:var(--c-primary)}
+:root[data-ui="cinematic"] :is(.card .content,.browseCardBody){padding:16px}
+:root[data-ui="cinematic"] .browseCardBody{min-height:170px}
+:root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){font-size:15px;line-height:1.35}
+:root[data-ui="cinematic"] .browseCardBody p{min-height:0;-webkit-line-clamp:2}
+:root[data-ui="cinematic"] :is(.openCard,.browseCardActions button){min-height:44px}
+/* Проект занимает отдельный экран; окно с релизами сохраняет свой сценарий. */
+:root[data-ui="cinematic"] .watchProjectModal{padding:0;background:var(--c-canvas)}
+:root[data-ui="cinematic"] .watchProjectBox{width:100%;max-width:none;min-height:100%;border:0;border-radius:0;box-shadow:none}
+:root[data-ui="cinematic"] .watchHero{grid-template-columns:240px minmax(0,1fr);gap:36px;min-height:440px;padding:64px 48px 40px}
+:root[data-ui="cinematic"] .watchPoster{border-radius:22px}
+:root[data-ui="cinematic"] .watchHeroText h1{font-size:clamp(32px,4vw,56px);line-height:1.08}
+:root[data-ui="cinematic"] .watchBackdrop img{filter:none;transform:none;opacity:.3}
+:root[data-ui="cinematic"] .watchBackdrop:after{background:linear-gradient(90deg,rgba(13,15,19,.9),rgba(13,15,19,.45)),linear-gradient(0deg,var(--c-surface),transparent 80%)}
+:root[data-ui="cinematic"] .watchEpisodeSection{padding:12px 48px 48px}
+:root[data-ui="cinematic"] :is(.episodeCard,.collFilm){border-radius:22px;background:var(--c-surface-plus);border:1px solid var(--c-line)}
+:root[data-ui="cinematic"] .episodeArt img{opacity:.8}
+:root[data-ui="cinematic"] .episodeBody{padding:16px}
+:root[data-ui="cinematic"] .dlV18{padding:18px;border-radius:22px;gap:16px}
+:root[data-ui="cinematic"] .dlActions{display:flex;flex-wrap:wrap;gap:8px}
+:root[data-ui="cinematic"] .dlActions button{min-height:44px}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] .welcome{padding:12px 0 18px}
+ :root[data-ui="cinematic"] .welcome h1{font-size:28px}
+ :root[data-ui="cinematic"] .cinematicHero{min-height:390px;align-items:flex-end;border-radius:24px}
+ :root[data-ui="cinematic"] .cinematicHeroArt{inset:0}
+ :root[data-ui="cinematic"] .cinematicHero:after{background:linear-gradient(0deg,#12110f 2%,rgba(13,15,19,.86) 35%,rgba(13,15,19,.05) 90%)}
+ :root[data-ui="cinematic"] .cinematicHeroCopy{width:100%;padding:24px 20px}
+ :root[data-ui="cinematic"] .cinematicHero h2{font-size:32px;margin:14px 0}
+ :root[data-ui="cinematic"] .cinematicHeroFacts{font-size:12px}
+ :root[data-ui="cinematic"] .cinematicHeroOverview{display:none}
+ :root[data-ui="cinematic"] .cinematicHeroActions{gap:8px;margin-top:18px}
+ :root[data-ui="cinematic"] .cinematicHeroActions button{flex:1;padding:0 14px}
+ :root[data-ui="cinematic"] .cinematicQuick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+ :root[data-ui="cinematic"] .cinematicQuick button{display:flex;align-items:center;gap:12px;padding:16px 12px;border-radius:18px;text-align:left}
+ :root[data-ui="cinematic"] .cinematicQuick :is(small,b){display:block}
+ :root[data-ui="cinematic"] .cinematicQuick small{font-size:10px;color:var(--g-muted);margin-bottom:5px}
+ :root[data-ui="cinematic"] .cinematicQuick b{font-size:12px}
+ :root[data-ui="cinematic"] .shelfCard{flex-basis:145px;border-radius:22px}
+ :root[data-ui="cinematic"] .resumeCard{flex-basis:260px}
+ :root[data-ui="cinematic"] :is(.card .content,.browseCardBody){padding:12px}
+ :root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){font-size:13px}
+ :root[data-ui="cinematic"] .browseCardBody{min-height:138px}
+ :root[data-ui="cinematic"] .mobileNav button{min-height:48px}
+ :root[data-ui="cinematic"] .watchHero{grid-template-columns:90px minmax(0,1fr);gap:18px;min-height:340px;padding:68px 20px 24px}
+ :root[data-ui="cinematic"] .watchHeroText h1{font-size:28px}
+ :root[data-ui="cinematic"] .watchHeroActions{margin-left:-108px}
+ :root[data-ui="cinematic"] .watchHeroActions button{min-height:48px}
+ :root[data-ui="cinematic"] .watchEpisodeSection{padding:16px 20px 32px}
+ :root[data-ui="cinematic"] .episodeBody{padding:12px}
+}
+@media(hover:none) and (min-width:761px){
+ :root[data-ui="cinematic"] :is(button,.shelfCard):focus-visible{outline:4px solid var(--c-primary);outline-offset:4px;box-shadow:0 0 0 8px rgba(241,237,229,.15)}
+}
+@media(prefers-reduced-motion:reduce){:root[data-ui="cinematic"] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Оболочка второго интерфейса: контурная графика, читаемые действия и отдельные уровни навигации. */
+:root[data-ui="cinematic"] .mhIcon{width:24px;height:24px}
+:root[data-ui="cinematic"] :is(.closeBtn,.watchClose,.drawerClose){width:52px;height:52px;min-height:52px;border-radius:18px;background:rgba(23,26,32,.9);border:1px solid var(--c-line-hi);color:var(--g-text);display:grid;place-items:center;backdrop-filter:blur(18px)}
+:root[data-ui="cinematic"] :is(.closeBtn,.watchClose,.drawerClose):hover{background:var(--c-surface-hi);border-color:var(--c-primary)}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav){width:48px;height:48px;min-height:48px;flex-shrink:0;padding:10px;display:grid;place-items:center;border-radius:16px;background:var(--c-fill-1);color:var(--g-text2);border:1px solid var(--c-line-hi)}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav).active{color:#ff8799;background:rgba(255,101,125,.14);border-color:rgba(255,101,125,.36)}
+:root[data-ui="cinematic"] button:disabled{opacity:.45;cursor:default;translate:none}
+:root[data-ui="cinematic"] :is(.primary,.libraryWatch,.browseOpen){background:var(--g-text);color:var(--c-canvas);box-shadow:none;border:0;min-height:48px;border-radius:28px;font-weight:600}
+:root[data-ui="cinematic"] :is(.primary,.libraryWatch,.browseOpen):hover{background:#fff;color:var(--c-canvas)}
+:root[data-ui="cinematic"] .browseCardActions{grid-template-columns:minmax(0,1fr) 48px;gap:10px}
+:root[data-ui="cinematic"] :is(.content p,.browseCardBody p){display:none}
+:root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){min-height:40px;font-size:15px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+:root[data-ui="cinematic"] :is(.metaLine,.browseMeta){font-size:12px;color:var(--g-muted);line-height:1.6}
+:root[data-ui="cinematic"] .posterButton{aspect-ratio:2/3}
+:root[data-ui="cinematic"] .posterButton img{object-fit:cover}
+:root[data-ui="cinematic"] .cardTop{align-items:flex-start;gap:12px}
+:root[data-ui="cinematic"] .cardTitleBtn{padding:0;text-align:left;background:transparent;font-size:inherit;font-weight:600}
+:root[data-ui="cinematic"] .resumeCard{aspect-ratio:16/11;overflow:hidden}
+:root[data-ui="cinematic"] .resumeCard .shelfTitle{bottom:40px;font-size:15px}
+:root[data-ui="cinematic"] .resumeCard .shelfMeta{bottom:18px}
+:root[data-ui="cinematic"] #mediaModal{padding:0;background:var(--c-canvas);backdrop-filter:none}
+:root[data-ui="cinematic"] #mediaModal .detailbox{width:100%;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding:80px 48px 48px;background:var(--c-surface)}
+:root[data-ui="cinematic"] .mediaDetailGrid{grid-template-columns:240px minmax(0,1fr);gap:36px;padding-right:0}
+:root[data-ui="cinematic"] .detailPoster{border-radius:22px}
+:root[data-ui="cinematic"] .detailTitleRow h1{font-size:clamp(28px,4vw,52px);line-height:1.1}
+:root[data-ui="cinematic"] .detailTitleRow{padding-right:0!important;gap:24px}
+:root[data-ui="cinematic"] .detailText>p{font-size:16px;line-height:1.8;color:var(--g-text2);max-width:840px}
+:root[data-ui="cinematic"] :is(.detailFacts span,.genrePills span){font-size:12px;padding:8px 12px;border-radius:12px}
+:root[data-ui="cinematic"] .detailReleases{padding-top:28px;border-top:1px solid var(--c-line)}
+:root[data-ui="cinematic"] :is(.watchHeroActions,.detailText){gap:12px}
+:root[data-ui="cinematic"] .watchHeroText p{font-size:16px;line-height:1.8}
+:root[data-ui="cinematic"] .watchHeroActions button{min-height:48px}
+:root[data-ui="cinematic"] .watchHeroActions .cineProjectFavorite{padding:10px}
+:root[data-ui="cinematic"] .watchClose{top:18px;right:24px}
+:root[data-ui="cinematic"] :is(.setupCard,.sourceState,.svc,.qualityShow,.healthCard){padding:20px;border-radius:22px}
+:root[data-ui="cinematic"] .dlV18{align-items:start}
+:root[data-ui="cinematic"] .dlV18 b{font-size:17px;line-height:1.4}
+:root[data-ui="cinematic"] .dlV18 small{font-size:12px;line-height:1.7}
+/* Управление видео — те же кнопки, что у нативного «Кино», без изменения классического HUD. */
+:root[data-ui="cinematic"] .wpHead{padding:24px 28px 65px;background:linear-gradient(#000b,transparent)}
+:root[data-ui="cinematic"] .wpHeading b{font-size:24px;line-height:1.3}
+:root[data-ui="cinematic"] .wpBottom{padding:70px 28px 24px;background:linear-gradient(transparent,#000e)}
+:root[data-ui="cinematic"] .wpControls{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+:root[data-ui="cinematic"] .wpTransport{display:flex;align-items:center;gap:10px;padding:8px;background:rgba(13,15,19,.7);border:1px solid var(--c-line-hi);border-radius:28px;backdrop-filter:blur(18px)}
+:root[data-ui="cinematic"] .wpActions{display:flex;align-items:center;gap:10px}
+:root[data-ui="cinematic"] .wpIconBtn{width:52px;min-width:52px;height:52px;min-height:52px;padding:12px;border:1px solid var(--c-line-hi);border-radius:18px;background:rgba(23,26,32,.92);color:var(--g-text);backdrop-filter:blur(18px)}
+:root[data-ui="cinematic"] .wpIconBtn:hover{background:var(--c-surface-hi);border-color:var(--c-primary)}
+:root[data-ui="cinematic"] #wpPlay{background:var(--g-text);color:var(--c-canvas);border:0;border-radius:22px}
+:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen){position:relative}
+:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen):after{content:"10";position:absolute;right:2px;bottom:2px;font-size:9px;background:var(--c-surface-plus);border-radius:4px;padding:1px 3px;color:var(--g-text)}
+:root[data-ui="cinematic"] .wpNextBtn{width:auto;gap:8px}
+:root[data-ui="cinematic"] .wpTime{font-size:12px;min-width:112px;font-variant-numeric:tabular-nums;padding:0 8px}
+:root[data-ui="cinematic"] .wpCenterPlay{width:84px;height:84px;border-radius:28px;background:rgba(236,239,244,.94);color:var(--c-canvas);border:1px solid #fff5;box-shadow:0 16px 60px #0008}
+:root[data-ui="cinematic"] .wpCenterPlay .mhIcon{width:36px;height:36px}
+:root[data-ui="cinematic"] .wpDrawer{top:24px;right:24px;bottom:24px;width:420px;max-width:calc(100% - 48px);max-height:none;border:1px solid var(--c-line-hi);border-radius:28px;background:rgba(13,15,19,.97);backdrop-filter:blur(24px);padding:24px;box-shadow:var(--c-shadow-lift)}
+:root[data-ui="cinematic"] .wpDrawerHead h2{font-size:26px}
+:root[data-ui="cinematic"] .wpOptions label{font-size:13px;line-height:1.5;color:var(--g-text2)}
+:root[data-ui="cinematic"] .wpOptions select{min-height:48px;padding:10px;margin-top:8px}
+:root[data-ui="cinematic"] .wpEpisode{border-radius:18px;border:1px solid var(--c-line);background:var(--c-surface-plus);padding-bottom:12px}
+:root[data-ui="cinematic"] .wpEpisode.current{border-color:var(--c-primary)}
+:root[data-ui="cinematic"] .wpEpisode :is(b,small){padding:0 12px}
+:root[data-ui="cinematic"] .wpSkip{position:absolute;right:28px;top:45%;display:flex;align-items:center;gap:10px;min-height:52px;border:1px solid #fff4;border-radius:28px;background:var(--g-text);color:var(--c-canvas);padding:12px 22px;font-weight:600;z-index:4}
+:root[data-ui="cinematic"] .wpSkip[hidden]{display:none!important}
+:root[data-ui="cinematic"] .wpChapterList{display:grid;gap:10px}
+:root[data-ui="cinematic"] .cineChapter{display:flex;gap:12px;align-items:center;min-height:56px;padding:12px;border:1px solid var(--c-line);text-align:left;background:var(--c-surface-plus);border-radius:16px}
+:root[data-ui="cinematic"] .cineChapter b{flex:1;font-weight:500}
+:root[data-ui="cinematic"] .cineChapter span{color:var(--c-primary);font-variant-numeric:tabular-nums;font-size:12px}
+@media(min-width:1200px) and (hover:hover){
+ :root[data-ui="cinematic"] .sideNav,:root[data-ui="cinematic"] .sideNav:is(:hover,:has(:focus-visible)){width:210px;background:rgba(8,9,11,.84);box-shadow:none}
+ :root[data-ui="cinematic"] .sideNav button b{opacity:1;transform:none;font-size:13px}
+ :root[data-ui="cinematic"] .sideNav button{min-height:48px;height:48px}
+ :root[data-ui="cinematic"] main{margin-left:210px}
+}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] #mediaModal .detailbox{padding:80px 20px 32px}
+ :root[data-ui="cinematic"] .mediaDetailGrid{grid-template-columns:88px minmax(0,1fr);gap:18px}
+ :root[data-ui="cinematic"] .detailTitleRow{display:block}
+ :root[data-ui="cinematic"] .detailTitleRow h1{font-size:26px}
+ :root[data-ui="cinematic"] .heartLarge{margin-top:14px}
+ :root[data-ui="cinematic"] .detailText>p{font-size:14px;line-height:1.7}
+ :root[data-ui="cinematic"] .detailPoster{max-width:88px}
+ :root[data-ui="cinematic"] .browseCardActions{grid-template-columns:minmax(0,1fr) 44px;gap:6px}
+ :root[data-ui="cinematic"] .browseFav{width:44px;height:48px}
+ :root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){font-size:13px}
+ :root[data-ui="cinematic"] .heartBtn{width:36px;height:40px;min-height:40px;padding:7px}
+ :root[data-ui="cinematic"] .wpHead{padding:16px 16px 48px}
+ :root[data-ui="cinematic"] .wpHeading b{font-size:18px}
+ :root[data-ui="cinematic"] .wpBottom{padding:48px 12px 16px}
+ :root[data-ui="cinematic"] .wpControls{gap:8px}
+ :root[data-ui="cinematic"] .wpTransport{gap:4px;padding:4px;flex-wrap:wrap}
+ :root[data-ui="cinematic"] .wpActions{gap:6px;flex-wrap:wrap}
+ :root[data-ui="cinematic"] .wpIconBtn{width:48px;min-width:48px;height:48px;min-height:48px;padding:10px}
+ :root[data-ui="cinematic"] .wpNextBtn span{display:none}
+ :root[data-ui="cinematic"] .wpTime{min-width:102px}
+ :root[data-ui="cinematic"] .wpDrawer{top:12px;right:12px;bottom:12px;width:380px;max-width:calc(100% - 24px);padding:18px}
+ :root[data-ui="cinematic"] .wpSkip{top:36%;right:12px;font-size:12px;padding:10px 16px}
+}
+/* Перемотка доступна и на телефоне; классический плеер сохраняет прежнее правило. */
+:root[data-ui="cinematic"] .wpSeekBtn{display:inline-flex!important}
+@media(max-width:650px){
+ :root[data-ui="cinematic"] .webPlayerBox{min-height:min(420px,calc(100dvh - 24px));aspect-ratio:auto}
+ :root[data-ui="cinematic"] .wpTime{width:100%;text-align:center}
+ :root[data-ui="cinematic"] .wpVolumeGroup{display:none}
+ :root[data-ui="cinematic"] .wpTransport{justify-content:center}
+}
+
+/* 22.15: вся доступная ширина, читаемые подписи и спокойные переходы. */
+:root[data-ui="cinematic"] :is(.primary,.setupPrimary,.softBtn,.openCard,.libraryWatch,.browseOpen,.releaseOpen,.upgradeBtn,.sectionMore,.hubQuickLinks a,.watchHeroActions button,.detailText>.primary,.detailText>.softBtn,.dialogActions button){border-radius:12px}
+:root[data-ui="cinematic"] :is(.openCard,.libraryWatch,.browseOpen,.watchHeroActions button,.dialogActions button){width:auto;height:auto;white-space:normal;overflow-wrap:anywhere;line-height:1.4;padding:12px 18px}
+:root[data-ui="cinematic"] :is(.openCard.wide,.libraryWatch.wide){width:100%}
+:root[data-ui="cinematic"] .cardTop{grid-template-columns:minmax(0,1fr) 48px}
+:root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){display:block;overflow:visible;min-height:0;max-height:none;-webkit-line-clamp:unset;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] .libraryCard .cardTitleBtn{display:block;width:100%;max-height:none;min-height:0;padding:0;border:0;border-radius:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;background:transparent;line-height:inherit;-webkit-line-clamp:unset}
+:root[data-ui="cinematic"] :is(.card,.browseCard,.shelfCard,.episodeCard):hover{transform:none;translate:none}
+:root[data-ui="cinematic"] .primary:hover{translate:none}
+:root[data-ui="cinematic"] .modal:not(.hidden)>:is(.modalbox,.detailbox){animation-duration:.16s;animation-timing-function:ease-out;animation-fill-mode:none}
+@media(min-width:761px){.topbar .mobileMenuBtn,:root[data-ui="cinematic"] .topbar .mobileMenuBtn{display:none}}
+@media(max-width:760px){:root[data-ui="cinematic"] .cardTop{grid-template-columns:minmax(0,1fr) 36px}}
+
+/* 22.16: одинаковая композиция карточек, независимо от длины названия. */
+:root[data-ui="cinematic"] :is(.grid,.libraryShelf,.browseGrid){align-items:stretch}
+:root[data-ui="cinematic"] :is(.card,.browseCard){display:flex;flex-direction:column;height:100%}
+:root[data-ui="cinematic"] :is(.card .content,.browseCardBody){display:flex;flex-direction:column;flex:none;height:216px;min-height:216px;gap:10px;position:relative}
+:root[data-ui="cinematic"] .cardTop{min-height:63px;height:63px;flex:none}
+:root[data-ui="cinematic"] .cardTop h3:only-child{grid-column:1/-1}
+:root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){height:63px;min-height:63px;max-height:63px;flex:none;line-height:21px;margin:0;overflow:hidden}
+:root[data-ui="cinematic"] .cardTitleBtn,:root[data-ui="cinematic"] .libraryCard .cardTitleBtn,:root[data-ui="cinematic"] .browseCardBody h3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-height:63px;min-height:0;line-height:21px;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] :is(.metaLine,.browseMeta){height:30px;min-height:30px;max-height:30px;flex:none;overflow:hidden}
+:root[data-ui="cinematic"] :is(.card .content>.wide,.browseCardActions){margin-top:auto;flex:none}
+:root[data-ui="cinematic"] :is(.card .content>.wide,.browseCardActions button){height:52px;min-height:52px;max-height:52px;padding:6px 10px;font-size:13px;line-height:18px}
+:root[data-ui="cinematic"] .collProgress{margin:0;height:3px;flex:none}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] :is(.card .content,.browseCardBody){height:198px;min-height:198px;gap:8px}
+ :root[data-ui="cinematic"] .cardTop{height:54px;min-height:54px}
+ :root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){height:54px;min-height:54px;max-height:54px;line-height:18px}
+ :root[data-ui="cinematic"] .cardTitleBtn,:root[data-ui="cinematic"] .libraryCard .cardTitleBtn,:root[data-ui="cinematic"] .browseCardBody h3{max-height:54px;line-height:18px}
+}
+
+/* 22.17: одна рамка для просмотра, редактирования проекта и выбора серий. */
+:root[data-ui="cinematic"] :is(#mediaModal,.watchProjectModal){display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;background:rgba(4,5,7,.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+:root[data-ui="cinematic"] #mediaModal .detailbox,:root[data-ui="cinematic"] .watchProjectBox{width:min(1180px,100%);max-width:1180px;height:min(900px,calc(100dvh - 48px));min-height:0;max-height:calc(100dvh - 48px);margin:0;border:1px solid var(--c-line-hi);border-radius:26px;overflow:auto;scrollbar-gutter:stable;background:var(--c-surface);box-shadow:0 24px 80px rgba(0,0,0,.5);animation:none}
+:root[data-ui="cinematic"] #mediaModal .detailbox{padding:64px 32px 32px}
+:root[data-ui="cinematic"] .watchHero{grid-template-columns:180px minmax(0,1fr);gap:28px;min-height:340px;padding:64px 32px 28px}
+:root[data-ui="cinematic"] .watchHeroText h1{font-size:clamp(26px,3vw,43px);line-height:1.15}
+:root[data-ui="cinematic"] .watchEpisodeSection{padding:0 32px 32px}
+:root[data-ui="cinematic"] .mediaDetailGrid{grid-template-columns:180px minmax(0,1fr);gap:28px}
+:root[data-ui="cinematic"] .detailTitleRow h1{font-size:clamp(26px,3vw,43px);line-height:1.15}
+:root[data-ui="cinematic"] :is(.watchClose,#closeMedia){top:12px;right:16px;width:40px;height:40px;min-height:40px;border-radius:12px}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] :is(#mediaModal,.watchProjectModal){padding:12px}
+ :root[data-ui="cinematic"] #mediaModal .detailbox,:root[data-ui="cinematic"] .watchProjectBox{width:100%;height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);border-radius:20px}
+ :root[data-ui="cinematic"] #mediaModal .detailbox{padding:64px 18px 24px}
+ :root[data-ui="cinematic"] .watchHero{grid-template-columns:80px minmax(0,1fr);gap:16px;padding:64px 18px 24px;min-height:0}
+ :root[data-ui="cinematic"] .mediaDetailGrid{grid-template-columns:80px minmax(0,1fr);gap:16px}
+ :root[data-ui="cinematic"] :is(.watchHeroText h1,.detailTitleRow h1){font-size:24px}
+ :root[data-ui="cinematic"] .watchHeroActions{margin-left:-96px}
+ :root[data-ui="cinematic"] .watchEpisodeSection{padding:0 18px 24px}
+ :root[data-ui="cinematic"] .watchEpisodes{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+
+/* 22.18: неброские горизонтальные действия и компактное избранное. */
+.cardActionGlyph{display:none}
+:root[data-ui="cinematic"] :is(.card .content>.wide,.browseOpen){display:flex;align-items:center;justify-content:center;gap:8px;height:40px;min-height:40px;max-height:40px;background:rgba(241,237,229,.07);color:#b8c9e2;border:1px solid rgba(241,237,229,.15);box-shadow:none;border-radius:10px}
+:root[data-ui="cinematic"] :is(.card .content>.wide,.browseOpen):hover{background:rgba(241,237,229,.14);border-color:rgba(241,237,229,.32);color:var(--g-text);box-shadow:none}
+:root[data-ui="cinematic"] .cardActionGlyph{display:block;width:20px;height:20px;flex:none}
+:root[data-ui="cinematic"] .cardActionText{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav){display:flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:32px;max-height:32px;min-width:32px;padding:6px;border:1px solid transparent;border-radius:9px;background:transparent;box-shadow:none;color:var(--g-muted)}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite) .mhIcon{width:18px;height:18px}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav):hover{background:rgba(255,255,255,.05);border-color:var(--c-line-hi);color:#d9b6c1}
+:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav).active{background:rgba(255,101,125,.06);border-color:transparent;color:#d990a0}
+:root[data-ui="cinematic"] .browseCardActions{grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:8px}
+:root[data-ui="cinematic"] .cardTop{grid-template-columns:minmax(0,1fr) 32px;gap:8px}
+:root[data-ui="cinematic"] :is(.metaLine,.browseMeta){display:block;white-space:nowrap;text-overflow:ellipsis;line-height:18px;font-size:11px}
+:root[data-ui="cinematic"] .metaLine span+span:before{content:" · "}
+:root[data-ui="cinematic"] :is(.cinematicHeroActions,.watchHeroActions) .primary{background:rgba(241,237,229,.12);border:1px solid rgba(241,237,229,.22);color:#c9d9ef;box-shadow:none}
+:root[data-ui="cinematic"] :is(.cinematicHeroActions,.watchHeroActions) .primary:hover{background:rgba(241,237,229,.2);color:var(--g-text)}
+:root[data-ui="cinematic"] :is(.cinematicHeroActions,.watchHeroActions){align-items:center}
+@media(max-width:760px){:root[data-ui="cinematic"] :is(.heartBtn,.heartLarge,.browseFav,.removeFav,.cineProjectFavorite,.browseCard .browseCardActions .browseFav){width:40px;height:40px;min-height:40px;max-height:40px;min-width:40px;padding:11px}:root[data-ui="cinematic"] .browseCardActions,:root[data-ui="cinematic"] .cardTop{grid-template-columns:minmax(0,1fr) 40px}}
+
+/* 22.21: независимые панели проекта и закрытие вне прокрутки. */
+.projectDialogShell{display:contents}
+:root[data-ui="cinematic"] .projectDialogShell{display:block;position:relative;width:min(1380px,100%);height:min(840px,calc(100dvh - 112px));min-width:0;min-height:0}
+:root[data-ui="cinematic"] .projectDialogShell>:is(.detailbox,.watchProjectBox){width:100%;max-width:none;height:100%;max-height:none;margin:0}
+:root[data-ui="cinematic"] .projectDialogShell>:is(#watchClose,#collClose,#closeMedia){position:absolute;top:-48px;right:0;width:40px;height:40px;min-height:40px;z-index:3;border-radius:12px;background:#20242b;border:1px solid var(--c-line-hi);box-shadow:0 4px 18px #0005}
+:root[data-ui="cinematic"] .projectDialogShell .watchHero{padding-top:28px}
+:root[data-ui="cinematic"] #mediaModal .projectDialogShell>.detailbox{padding-top:28px}
+:root[data-ui="cinematic"] .watchSingleMovie .watchSeasons{display:none}
+:root[data-ui="cinematic"] :is(.watchHeroText,.detailText,.detailSelectionPanel){min-width:0;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] .watchHeroActions{flex-wrap:wrap}
+:root[data-ui="cinematic"] .watchEpisodeHead{flex-wrap:wrap;gap:16px;align-items:flex-start}
+:root[data-ui="cinematic"] .watchSeasons{flex-wrap:wrap;max-width:100%}
+:root[data-ui="cinematic"] .collFilm :is(b,small),:root[data-ui="cinematic"] .episodeBody :is(b,span,small){overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1000px) and (min-height:620px){
+ :root[data-ui="cinematic"] .projectDialogShell>.watchProjectBox{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.35fr);gap:0;overflow:hidden;scrollbar-gutter:auto}
+ :root[data-ui="cinematic"] .projectDialogShell .watchHero{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:20px;min-height:0;padding:28px;overflow:auto;scrollbar-gutter:stable;border-right:1px solid var(--c-line-hi)}
+ :root[data-ui="cinematic"] .projectDialogShell .watchBackdrop{position:absolute;inset:0;pointer-events:none}
+ :root[data-ui="cinematic"] .projectDialogShell :is(.watchPoster,.collHeroStack){width:128px;min-width:128px;max-width:128px;flex:none;align-self:flex-start}
+ :root[data-ui="cinematic"] .projectDialogShell .watchHeroText{position:relative;width:100%;flex:none}
+ :root[data-ui="cinematic"] .projectDialogShell :is(.watchHeroText h1,.detailTitleRow h1){font-size:clamp(24px,2.1vw,32px);line-height:1.22}
+ :root[data-ui="cinematic"] .projectDialogShell .watchHeroText>p{font-size:14px;line-height:1.7}
+ :root[data-ui="cinematic"] .projectDialogShell .watchEpisodeSection{min-height:0;min-width:0;padding:28px;overflow:auto;scrollbar-gutter:stable}
+ :root[data-ui="cinematic"] .projectDialogShell :is(.watchEpisodes,.collFilms){grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+ :root[data-ui="cinematic"] .projectDialogShell .watchSingleMovie .watchEpisodes{grid-template-columns:minmax(0,1fr);max-width:400px}
+ :root[data-ui="cinematic"] #mediaModal .projectDialogShell>.detailbox{padding:0;overflow:hidden;scrollbar-gutter:auto}
+ :root[data-ui="cinematic"] #mediaDetail{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.35fr);height:100%;min-height:0}
+ :root[data-ui="cinematic"] .projectDialogShell .mediaDetailGrid{display:flex;flex-direction:column;gap:20px;min-height:0;padding:28px;overflow:auto;scrollbar-gutter:stable;border-right:1px solid var(--c-line-hi)}
+ :root[data-ui="cinematic"] .projectDialogShell .detailPoster{width:128px;max-width:128px;flex:none}
+ :root[data-ui="cinematic"] .detailSelectionPanel{padding:28px;min-height:0;overflow:auto;scrollbar-gutter:stable}
+ :root[data-ui="cinematic"] .detailSelectionPanel>:first-child{margin-top:0}
+ :root[data-ui="cinematic"] .collEditRow{flex-wrap:wrap}
+}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] .projectDialogShell{height:calc(100dvh - 112px);width:100%}
+ :root[data-ui="cinematic"] .projectDialogShell .watchHero{padding-top:24px}
+ :root[data-ui="cinematic"] #mediaModal .projectDialogShell>.detailbox{padding-top:24px}
+}
+
+:root[data-ui="cinematic"] #mediaModal .projectDialogShell>.detailbox{width:100%;max-width:none;height:100%;max-height:none}
+
+/* 22.54: тёплый кинозал — общие токены, навигация, окна и сенсорные размеры. */
+.cinematicTop,.cinemaSearch{display:none}.logoButton em{font-style:normal}
+:root[data-ui="cinematic"]{
+ --c-canvas:#0c0b0a;--c-surface:#12110f;--c-surface-plus:#1e1c19;--c-surface-hi:#282521;
+ --c-primary:#f3c475;--c-primary-hi:#ffdaa0;--c-primary-ink:#261b0c;--c-violet:#e9c891;
+ --c-line:rgb(242 238 231 / .09);--c-line-hi:rgb(242 238 231 / .18);--c-line-sel:rgb(243 196 117 / .6);
+ --c-glass:rgb(18 17 15 / .88);--c-blur:blur(18px) saturate(115%);--c-r-card:16px;--c-r-panel:24px;--c-r-chip:14px;
+ --bg:#0c0b0a;--bg2:#12110f;--panel:#12110f;--panel2:#1e1c19;--muted:#aaa296;--accent:#f3c475;--accent2:#f3c475;
+ --g-surface:#0c0b0a;--g-surface1:#12110f;--g-surface2:#181614;--g-surface3:#1e1c19;--g-surface4:#282521;
+ --g-text:#f2eee7;--g-text2:#cdc6bb;--g-muted:#aaa296;--g-blue:#f3c475;--g-blue-strong:#ffdaa0;--g-blue-ink:#261b0c;--g-blue-tint:rgb(243 196 117 / .12);--g-primary:#f3c475;
+ --c-shadow:0 16px 48px #0004;--c-shadow-lift:0 22px 54px #0006;--c-glow:0 0 0 2px #f2eee7,0 12px 30px #0005;
+}
+:root[data-ui="cinematic"] body{margin:0;padding-top:80px;background:radial-gradient(ellipse at 80% 0,rgb(233 200 145 / .035),transparent 55%),var(--c-canvas);color:var(--g-text);line-height:1.5}
+:root[data-ui="cinematic"] main{--hub-gutter:32px;margin-left:0;padding:24px var(--hub-gutter) 48px;max-width:1800px;margin-inline:auto;min-width:0}
+:root[data-ui="cinematic"] .sideNav{display:none}
+:root[data-ui="cinematic"] .topbar{height:80px;padding:12px 28px;gap:16px;background:rgb(12 11 10 / .9);border-bottom:1px solid var(--c-line);backdrop-filter:var(--c-blur);-webkit-backdrop-filter:var(--c-blur)}
+:root[data-ui="cinematic"] .topbar :is(.desktopSearch,#scanTop,.mobileMenuBtn){display:none}
+:root[data-ui="cinematic"] .logoButton{display:flex;align-items:baseline;gap:0;flex-shrink:0;font-size:23px;letter-spacing:-.04em;padding:0;background:none;border:0;min-height:48px}
+:root[data-ui="cinematic"] .logoButton span{background:none;color:var(--g-text)}
+:root[data-ui="cinematic"] .logoButton em{color:#e9c891}
+:root[data-ui="cinematic"] .logoButton small{font-size:10px;letter-spacing:0;color:var(--g-muted);margin-left:8px}
+:root[data-ui="cinematic"] .cinematicTop{display:flex;align-items:center;justify-content:center;gap:2px;padding:4px;border:1px solid var(--c-line);border-radius:999px;background:rgb(242 238 231 / .055);margin-inline:auto}
+:root[data-ui="cinematic"] .cinematicTop button{white-space:nowrap;min-height:44px;padding:10px 16px;border-radius:999px;border:1px solid transparent;background:none;color:var(--g-text2);font-weight:500;font-size:14px;line-height:1.3}
+:root[data-ui="cinematic"] .cinematicTop button.active{background:#f2eee7;color:#17130e;box-shadow:0 2px 10px #0002}
+:root[data-ui="cinematic"] .cinematicTop button:hover:not(.active){background:var(--c-fill-2);color:var(--g-text)}
+:root[data-ui="cinematic"] .cinemaSearch{display:inline-flex}
+:root[data-ui="cinematic"] .iconBtn{min-width:48px;min-height:48px;width:48px;height:48px;border-radius:50%;padding:12px;flex-shrink:0;background:transparent;border:1px solid transparent}
+:root[data-ui="cinematic"] :is(.iconBtn,.softBtn):hover{background:var(--c-fill-2);border-color:var(--c-line-hi)}
+:root[data-ui="cinematic"] .mobileNav{display:flex;position:fixed;flex-direction:column;inset:12px 12px 12px auto;width:min(360px,calc(100vw - 24px));height:auto;max-height:calc(100dvh - 24px);padding:20px;gap:4px;border-radius:24px;border:1px solid var(--c-line-hi);background:#181614;z-index:120;overflow:auto;transform:translateX(calc(100% + 24px));visibility:hidden;transition:transform .24s ease,visibility .24s}
+:root[data-ui="cinematic"] .mobileNav.open{transform:none;visibility:visible}
+:root[data-ui="cinematic"] .mobileNav button[data-page]{display:flex;align-items:center;gap:14px;min-height:48px;padding:10px 14px;border-radius:12px;background:none;color:var(--g-text2);width:100%;flex-shrink:0}
+:root[data-ui="cinematic"] .mobileNav button.active{background:var(--g-blue-tint);color:var(--c-primary)}
+:root[data-ui="cinematic"] .mobileNav button b{font-size:14px;font-weight:500}
+:root[data-ui="cinematic"] .mobileNavBackdrop.open{display:block;position:fixed;inset:0;z-index:119;background:#0009;backdrop-filter:blur(8px)}
+:root[data-ui="cinematic"] .mobileDrawerHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+:root[data-ui="cinematic"] .mobileDrawerFoot{color:var(--g-muted);font-size:12px;padding-top:16px}
+:root[data-ui="cinematic"] .accountMenu{background:#181614;border:1px solid var(--c-line-hi);border-radius:20px;box-shadow:var(--c-shadow-lift);max-width:calc(100vw - 24px);max-height:calc(100dvh - 96px);overflow:auto}
+:root[data-ui="cinematic"] .welcome{display:none}
+:root[data-ui="cinematic"] .cinematicHero{min-height:clamp(360px,40vw,560px);margin:-24px calc(-1 * var(--hub-gutter)) 0;border:0;border-radius:0;box-shadow:none;background:var(--c-canvas)}
+:root[data-ui="cinematic"] .cinematicHeroArt :is(img,.posterStub){opacity:1;object-position:70% 35%}
+:root[data-ui="cinematic"] .cinematicHero:after{background:linear-gradient(90deg,#0c0b0a 0,rgb(12 11 10 / .88) 28%,rgb(12 11 10 / .08) 80%),linear-gradient(0deg,#0c0b0a 0,transparent 65%)}
+:root[data-ui="cinematic"] .cinematicHeroCopy{padding:40px var(--hub-gutter);width:min(760px,65%);text-shadow:0 2px 16px #0006}
+:root[data-ui="cinematic"] .cinematicHero h2{font-size:clamp(30px,3.6vw,58px);line-height:1.12;letter-spacing:-.035em;margin:14px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+:root[data-ui="cinematic"] :is(.eyebrow,.hubEyebrow,.watchEyebrow){color:#d6b983;letter-spacing:.15em}
+:root[data-ui="cinematic"] .cinematicHeroOverview{color:var(--g-text2);font-size:15px;line-height:1.65}
+:root[data-ui="cinematic"] :is(.primary,.setupPrimary,.cinematicHeroActions .primary,.watchHeroActions .primary){background:#f3c475;color:#261b0c;border:1px solid transparent;box-shadow:0 4px 20px #0003;font-weight:600}
+:root[data-ui="cinematic"] :is(.primary,.setupPrimary,.cinematicHeroActions .primary,.watchHeroActions .primary):hover{background:#ffdaa0;color:#261b0c;box-shadow:0 6px 24px #0004}
+:root[data-ui="cinematic"] :is(.softBtn,.cinematicHeroActions button:not(.primary),.watchHeroActions button:not(.primary)){background:rgb(242 238 231 / .075);color:var(--g-text);border:1px solid var(--c-line-hi)}
+:root[data-ui="cinematic"] .homeSection{margin:28px 0}
+:root[data-ui="cinematic"] .homeSectionHead h2{font-size:clamp(19px,1.6vw,26px);letter-spacing:-.02em}
+:root[data-ui="cinematic"] .shelfCard{border-radius:14px;border:1px solid var(--c-line);background:#181614;box-shadow:none;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+:root[data-ui="cinematic"] .resumeCard{flex-basis:clamp(240px,24vw,360px);aspect-ratio:16/9}
+:root[data-ui="cinematic"] .resumeCard .shelfMeta{display:none}
+:root[data-ui="cinematic"] .resumeCard .shelfTitle{bottom:25px;font-size:15px}
+:root[data-ui="cinematic"] .resumeProgress{left:14px;right:14px;bottom:14px;height:3px;border-radius:3px;background:#ffffff35}
+:root[data-ui="cinematic"] :is(.resumeProgress i,.cinematicHeroProgress i){background:#f2eee7;border-radius:inherit}
+:root[data-ui="cinematic"] :is(.card,.browseCard,.episodeCard,.collFilm){border-radius:16px;background:var(--g-surface2);border:1px solid var(--c-line);box-shadow:none;min-width:0}
+:root[data-ui="cinematic"] :is(.hero,.panel,.setupHero,.browseHero){background:linear-gradient(130deg,rgb(233 200 145 / .035),transparent 70%),var(--g-surface2);border:1px solid var(--c-line);box-shadow:none;border-radius:24px}
+:root[data-ui="cinematic"] :is(.modalbox,.detailbox,.watchProjectBox,.modalCard){background:#181614;border-color:var(--c-line-hi);box-shadow:0 24px 80px #0008;color:var(--g-text)}
+:root[data-ui="cinematic"] :is(.projectDialogShell>#closeMedia,.projectDialogShell>#watchClose,.projectDialogShell>#collClose){width:48px;height:48px;min-height:48px;background:#282521;border:1px solid var(--c-line-hi);border-radius:50%}
+:root[data-ui="cinematic"] :is(input,select,textarea){font:inherit;font-size:14px;line-height:1.5;border-radius:12px;background:#0c0b0a80;color:var(--g-text);border-color:var(--c-line-hi);min-width:0;max-width:100%}
+:root[data-ui="cinematic"] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select){min-height:44px;padding:10px 14px}
+:root[data-ui="cinematic"] textarea{padding:12px 14px;resize:vertical}
+:root[data-ui="cinematic"] :is(input,select,textarea):focus{border-color:var(--c-line-sel);box-shadow:0 0 0 3px rgb(243 196 117 / .13)}
+:root[data-ui="cinematic"] :focus-visible{outline:2px solid #f2eee7;outline-offset:3px}
+:root[data-ui="cinematic"] button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+:root[data-ui="cinematic"] :is(.tabs,.types,.settingsTabs,.watchSeasons){gap:4px;border-radius:18px;background:var(--c-fill-1);padding:4px;border:1px solid var(--c-line);max-width:100%}
+:root[data-ui="cinematic"] :is(.tab,.type,.settingsTabs button,.noteTab,.favTab){min-height:44px;line-height:1.35;display:inline-flex;align-items:center;justify-content:center}
+:root[data-ui="cinematic"] :is(.tab,.type,.settingsTabs button,.noteTab,.favTab).active{background:var(--c-fill-3);color:var(--g-text);border-color:var(--c-line-hi)}
+:root[data-ui="cinematic"] :is(.watchHeroText,.detailText,.panelHead,.browseHeroText,.fileInfo,.dlInfo){min-width:0;overflow-wrap:anywhere}
+:root[data-ui="cinematic"] .sectionMore{min-height:44px;min-width:48px;color:var(--g-text2)}
+@media(hover:hover){:root[data-ui="cinematic"] :is(.shelfCard,.browseCard,.card):hover{transform:translateY(-3px);border-color:#f2eee755;box-shadow:0 12px 28px #0005}}
+@media(min-width:761px) and (max-width:1050px){
+ :root[data-ui="cinematic"] body{padding-top:144px}
+ :root[data-ui="cinematic"] .topbar{height:144px;flex-wrap:wrap;gap:8px 12px}
+ :root[data-ui="cinematic"] .cinematicTop{order:5;flex-basis:100%;max-width:640px;margin-inline:auto}
+ :root[data-ui="cinematic"] .cinemaSearch{margin-left:auto}
+}
+@media(max-width:760px){
+ :root[data-ui="cinematic"] body{padding-top:calc(72px + env(safe-area-inset-top));padding-bottom:0}
+ :root[data-ui="cinematic"] main{--hub-gutter:16px;padding:16px var(--hub-gutter) calc(100px + env(safe-area-inset-bottom))}
+ :root[data-ui="cinematic"] .topbar{height:calc(72px + env(safe-area-inset-top));padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:4px}
+ :root[data-ui="cinematic"] .cinematicTop{display:none}
+ :root[data-ui="cinematic"] .cinemaSearch{margin-left:auto}
+ :root[data-ui="cinematic"] .logoButton{font-size:21px;min-width:0}
+ :root[data-ui="cinematic"] .logoButton small{display:none}
+ :root[data-ui="cinematic"] .cinematicHero{margin-top:-16px;min-height:430px;align-items:flex-end}
+ :root[data-ui="cinematic"] .cinematicHeroCopy{width:100%;padding:32px 16px 20px}
+ :root[data-ui="cinematic"] .cinematicHero:after{background:linear-gradient(0deg,#0c0b0a 0,rgb(12 11 10 / .9) 30%,rgb(12 11 10 / .06) 95%)}
+ :root[data-ui="cinematic"] .cinematicHero h2{font-size:30px;line-height:1.15;margin:12px 0;-webkit-line-clamp:3}
+ :root[data-ui="cinematic"] .cinematicHeroOverview{display:-webkit-box;-webkit-line-clamp:2;font-size:14px}
+ :root[data-ui="cinematic"] .cinematicHeroActions button{min-height:48px;flex:1 1 130px;padding:12px}
+ :root[data-ui="cinematic"] .cinematicBottom{background:rgb(24 22 20 / .94);border-color:var(--c-line-hi);border-radius:22px;box-shadow:0 8px 32px #0005}
+ :root[data-ui="cinematic"] .cinematicBottom button{min-height:56px;gap:4px}
+ :root[data-ui="cinematic"] .cinematicBottom button b{font-size:10px;font-weight:500;line-height:1.3;white-space:nowrap}
+ :root[data-ui="cinematic"] .cinematicBottom button.active{background:var(--g-blue-tint);color:#f3c475}
+ :root[data-ui="cinematic"] :is(.hero,.panel,.setupHero,.browseHero){padding:18px;border-radius:20px}
+ :root[data-ui="cinematic"] :is(.watchHeroActions,.dlActions,.panelHead){flex-wrap:wrap;gap:10px}
+ :root[data-ui="cinematic"] :is(button,select,input:not([type=checkbox]):not([type=radio]):not([type=range])){min-height:48px}
+ :root[data-ui="cinematic"] .shelfCard{flex-basis:132px}
+ :root[data-ui="cinematic"] .resumeCard{flex-basis:244px}
+ :root[data-ui="cinematic"] :is(.modalbox,.modalCard){max-width:100%;padding:20px;border-radius:20px}
+}
+@media(prefers-reduced-transparency:reduce){:root[data-ui="cinematic"] :is(.topbar,.cinematicBottom,.accountMenu){background:#181614;backdrop-filter:none}}
+@media(prefers-reduced-motion:reduce){:root[data-ui="cinematic"] *{animation:none!important;transition:none!important;scroll-behavior:auto!important;transform:none!important}}
+
+/* Закреплённая шапка не занимает второе место в потоке; фоновое обновление не якорит страницу. */
+:root[data-ui="cinematic"] .topbar{position:fixed;inset:0 0 auto;z-index:80;margin:0}
+:root[data-ui="cinematic"] main{overflow-anchor:none}
+:root[data-ui="cinematic"] .searchProgress{gap:12px;flex-wrap:wrap;line-height:1.5}
+:root[data-ui="cinematic"] :is(#torrentUploadForm>p,.torrentUploadHint){font-size:14px;line-height:1.65}
+
+:root[data-ui="cinematic"] .panelHead>div:has(>button){display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:root[data-ui="cinematic"] .resumeCard .shelfFade{inset:0;background:linear-gradient(0deg,rgb(12 11 10 / .96),rgb(12 11 10 / .45) 35%,transparent 75%)}
+
+.projectSectionControl{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:20px}.projectSectionControl label{display:grid;gap:6px;font-size:12px;color:var(--muted)}.projectSectionControl select{min-width:180px;min-height:44px}.projectSectionControl [role=status]{flex-basis:100%;font-size:13px}
+
+/* «Кино» · плеер: тёплое стекло, кремовый акцент, мягкое свечение и плавные панели — как в приложении на ТВ и телефоне. */
+:root[data-ui="cinematic"] .webPlayerModal .webPlayerBox{background:#000;border:1px solid var(--c-line);box-shadow:0 30px 90px rgba(0,0,0,.6)}
+:root[data-ui="cinematic"] .webPlayerModal:fullscreen .webPlayerBox{border:0;box-shadow:none}
+:root[data-ui="cinematic"] .webPlayerModal .wpHead{background:linear-gradient(rgba(0,0,0,.8),rgba(0,0,0,.3) 55%,transparent)}
+:root[data-ui="cinematic"] .wpHeading small{font-size:11px;letter-spacing:.24em;color:var(--g-text2);text-transform:uppercase}
+:root[data-ui="cinematic"] .wpHeading b{font-weight:600;color:var(--g-text);text-shadow:0 2px 14px rgba(0,0,0,.65)}
+:root[data-ui="cinematic"] .webPlayerModal .wpBottom{background:linear-gradient(transparent,rgba(0,0,0,.35) 35%,rgba(0,0,0,.9))}
+:root[data-ui="cinematic"] .webPlayerModal .wpTimeline{height:28px}
+:root[data-ui="cinematic"] .webPlayerModal #wpSeek{height:4px;min-height:4px;border-radius:4px;background:linear-gradient(to right,var(--c-primary) 0 var(--seek,0%),rgba(255,255,255,.22) var(--seek,0%) 100%);accent-color:var(--c-primary)}
+:root[data-ui="cinematic"] .webPlayerModal #wpSeek:is(:hover,:focus-visible){height:6px;outline:none}
+:root[data-ui="cinematic"] .webPlayerModal #wpSeek::-webkit-slider-thumb{width:14px;height:14px;background:var(--c-primary);box-shadow:0 0 0 4px rgba(241,237,229,.18),0 2px 10px rgba(0,0,0,.6)}
+:root[data-ui="cinematic"] .webPlayerModal #wpSeek::-moz-range-thumb{width:14px;height:14px;background:var(--c-primary);box-shadow:0 0 0 4px rgba(241,237,229,.18),0 2px 10px rgba(0,0,0,.6)}
+:root[data-ui="cinematic"] .webPlayerModal #wpSeek:focus-visible::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 2px #fff,0 0 22px rgba(255,230,194,.5)}
+/* Группа перемотки — одна стеклянная капсула с бликом сверху; кнопки внутри без своей подложки. */
+:root[data-ui="cinematic"] .wpTransport{background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.025)),rgba(18,17,15,.62);border:1px solid var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);backdrop-filter:blur(18px) saturate(130%);-webkit-backdrop-filter:blur(18px) saturate(130%)}
+:root[data-ui="cinematic"] .webPlayerModal .wpTransport .wpIconBtn{background:transparent;border-color:transparent}
+:root[data-ui="cinematic"] .webPlayerModal .wpActions .wpIconBtn{background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.025)),rgba(18,17,15,.62);border-color:var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 28px rgba(0,0,0,.4)}
+:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn{color:var(--g-text);transition:background var(--c-hover),border-color var(--c-hover),box-shadow var(--c-hover),transform .2s var(--c-focus-ease)}
+:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:hover{background:rgba(255,255,255,.11);border-color:var(--c-line-hi);transform:translateY(-1px)}
+:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:active{transform:scale(.95)}
+:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:focus-visible{outline:none;border-color:#fff;box-shadow:0 0 0 2px #fff,0 0 24px rgba(241,237,229,.25)}
+:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn[aria-expanded=true]{background:var(--c-primary);color:var(--c-primary-ink);border-color:transparent}
+:root[data-ui="cinematic"] .webPlayerModal #wpPlay{background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 10px 28px rgba(0,0,0,.45)}
+:root[data-ui="cinematic"] .webPlayerModal #wpPlay:is(:hover,:focus-visible){background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 36px rgba(255,230,194,.45)}
+:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen):after{background:transparent;color:var(--g-text2);font-weight:700}
+:root[data-ui="cinematic"] .webPlayerModal .wpTime{color:var(--g-text)}
+:root[data-ui="cinematic"] .webPlayerModal #wpVolume{background:linear-gradient(to right,var(--c-primary) 0 var(--volume,100%),rgba(255,255,255,.22) var(--volume,100%) 100%);accent-color:var(--c-primary)}
+:root[data-ui="cinematic"] .webPlayerModal #wpVolume::-webkit-slider-thumb{background:var(--c-primary)}
+:root[data-ui="cinematic"] .webPlayerModal .wpPlaybackStatus{color:var(--g-muted)}
+/* Кнопка по центру на паузе — кремовый круг с ореолом; появляется с лёгким увеличением. */
+:root[data-ui="cinematic"] .wpCenterPlay{width:88px;height:88px;border-radius:50%;background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 0 0 10px rgba(241,237,229,.10),0 20px 60px rgba(0,0,0,.55);transform:scale(.9);transition:transform .3s var(--c-focus-ease),box-shadow .25s,background .2s}
+:root[data-ui="cinematic"] .wpPaused .wpCenterPlay{transform:scale(1)}
+:root[data-ui="cinematic"] .wpCenterPlay:is(:hover,:focus-visible){background:var(--c-primary-hi);transform:scale(1.06);outline:none;box-shadow:0 0 0 12px rgba(241,237,229,.16),0 0 48px rgba(255,230,194,.35)}
+:root[data-ui="cinematic"] .wpCenterPlay .mhIcon{width:38px;height:38px;margin-left:4px}
+/* Панели серий, настроек и глав — тёплое стекло, выезжают справа. */
+:root[data-ui="cinematic"] .webPlayerModal .wpDrawer{background:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.02)),rgba(18,17,15,.93);border:1px solid var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 90px rgba(0,0,0,.6);animation:wpDrawerIn .32s var(--c-panel-ease)}
+@keyframes wpDrawerIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+:root[data-ui="cinematic"] .wpDrawerHead small{font-size:11px;letter-spacing:.24em;color:var(--g-text2)}
+:root[data-ui="cinematic"] .wpDrawerHead h2{font-weight:600;color:var(--g-text)}
+:root[data-ui="cinematic"] .webPlayerModal .wpDrawer select{background:rgba(255,255,255,.05);border:1px solid var(--c-line-hi);border-radius:14px;color:var(--g-text)}
+:root[data-ui="cinematic"] .webPlayerModal .wpDrawer select:focus-visible{outline:none;border-color:var(--c-primary);box-shadow:0 0 0 3px rgba(241,237,229,.18)}
+:root[data-ui="cinematic"] .webPlayerModal .wpDrawer option{background:#1E1C19;color:var(--g-text)}
+:root[data-ui="cinematic"] .wpDrawer label{color:var(--g-text2)}
+:root[data-ui="cinematic"] .wpFooter input{accent-color:var(--c-primary)}
+:root[data-ui="cinematic"] .wpSettingsHint{color:var(--g-muted)}
+:root[data-ui="cinematic"] .webPlayerModal .wpSeasons{display:flex;flex-wrap:wrap;gap:6px}
+:root[data-ui="cinematic"] .webPlayerModal .wpSeasons button{min-height:38px;padding:8px 14px;border-radius:20px;border:1px solid var(--c-line-hi);background:rgba(255,255,255,.05);color:var(--g-text2)}
+:root[data-ui="cinematic"] .webPlayerModal .wpSeasons button.active{background:var(--c-primary);color:var(--c-primary-ink);border-color:transparent;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+:root[data-ui="cinematic"] .webPlayerModal .wpEpisode{background:rgba(255,255,255,.04);border:1px solid var(--c-line);border-radius:18px;transition:transform .2s var(--c-focus-ease),box-shadow .2s,border-color .2s}
+:root[data-ui="cinematic"] .webPlayerModal .wpEpisode:is(:hover,:focus-visible){transform:translateY(-2px);background:rgba(255,255,255,.07);box-shadow:0 14px 34px rgba(0,0,0,.45);outline:none}
+:root[data-ui="cinematic"] .webPlayerModal .wpEpisode:focus-visible{border-color:#fff}
+:root[data-ui="cinematic"] .webPlayerModal .wpEpisode.current{border-color:var(--c-primary);box-shadow:0 0 0 1px var(--c-line-sel),0 14px 40px rgba(241,237,229,.12)}
+:root[data-ui="cinematic"] .wpEpisodeArt{border-radius:14px}
+:root[data-ui="cinematic"] .wpEpisodeArt i{height:3px;background:var(--c-primary);border-radius:2px}
+:root[data-ui="cinematic"] .wpEpisode small{color:var(--g-muted)}
+:root[data-ui="cinematic"] .cineChapter{color:var(--g-text);transition:background var(--c-hover),border-color var(--c-hover),transform .2s var(--c-focus-ease)}
+:root[data-ui="cinematic"] .cineChapter:is(:hover,:focus-visible){background:var(--c-surface-hi);border-color:var(--c-line-hi);transform:translateX(-2px);outline:none}
+:root[data-ui="cinematic"] .cineChapter:focus-visible{border-color:#fff}
+/* «Пропустить заставку» — кремовая кнопка на тени, выезжает справа. */
+:root[data-ui="cinematic"] .wpSkip{background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 16px 40px rgba(0,0,0,.5);animation:wpSkipIn .35s var(--c-panel-ease);transition:background .2s,box-shadow .2s}
+:root[data-ui="cinematic"] .wpSkip:is(:hover,:focus-visible){background:#fff;outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 36px rgba(255,230,194,.45)}
+@keyframes wpSkipIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+:root[data-ui="cinematic"] .wpPanelOpen .wpSkip{display:none!important}
+@media (prefers-reduced-motion:reduce){:root[data-ui="cinematic"] :is(.webPlayerModal .wpDrawer,.wpSkip){animation:none}:root[data-ui="cinematic"] .wpCenterPlay{transition:none}}
+
+/* Диапазон сезонов при скачивании пака: два коротких поля и пояснение. */
+#releaseModal .seasonRange{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:0 0 14px}
+#releaseModal .seasonRange[hidden]{display:none}
+#releaseModal .seasonRange label{display:grid;gap:6px;margin:0;font-size:12px;color:var(--muted)}
+#releaseModal .seasonRange input{width:96px;min-height:42px;margin:0}
+#releaseModal .seasonRange small{display:block;flex:0 0 100%;font-size:12px;line-height:1.5;color:var(--muted)}
