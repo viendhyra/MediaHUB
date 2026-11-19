@@ -97,6 +97,19 @@ class PageImportTests(unittest.IsolatedAsyncioTestCase):
                 await self.scope['fetch_page_resource']('https://site.test/page')
         self.assertEqual(len(calls), 1)
 
+    async def test_broken_socks_proxy_falls_back_to_direct(self):
+        """Упавший SOCKS-канал страниц (socksio) не мешает прямой загрузке."""
+        class ProtocolError(Exception):pass
+        ProtocolError.__module__='socksio.exceptions'
+        calls=[]
+        async def once(url,referer,limit,extra):
+            calls.append(extra)
+            if 'proxy' in extra:raise ProtocolError('Malformed reply')
+            return 'ok'
+        with patch.dict(self.scope,_fetch_page_once=once,page_outbound_proxy=lambda:'socks5h://127.0.0.1:18090'):
+            self.assertEqual(await self.scope['fetch_page_resource']('https://site.test/img.jpg'),'ok')
+        self.assertEqual(len(calls),2)
+
     async def test_resource_size_limit(self):
         async def handler(request):
             return httpx.Response(200, content=b'x' * 100)

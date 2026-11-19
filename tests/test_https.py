@@ -77,3 +77,47 @@ class HttpsTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+class GameHttpsTests(unittest.TestCase):
+    def test_configuration_and_upload_limit(self):
+        """Игры используют другой TLS-origin; большой upload разрешён только своему маршруту."""
+        tree=ast.parse((Path(__file__).parents[1]/'system_setup.py').read_text(encoding='utf-8'))
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'https_domain','https_nginx_config','games_https_nginx_config'}]
+        scope={'re':re};exec(compile(ast.Module(body=nodes,type_ignores=[]),'system_setup.py','exec'),scope)
+        config=scope['games_https_nginx_config']('hub.example.ru',8091,8092)
+        for value in ['listen 8092 ssl','proxy_pass http://127.0.0.1:8091','/live/hub.example.ru/fullchain.pem','access_log off','TLSv1.2 TLSv1.3']:
+            self.assertIn(value,config)
+        self.assertNotIn('proxy_pass http://127.0.0.1:8090',config)
+        for bad in [80,8091,65536]:
+            with self.assertRaises(ValueError):scope['games_https_nginx_config']('hub.example.ru',8091,bad)
+        portal=scope['https_nginx_config']('hub.example.ru',8090,True)
+        self.assertIn('location = /api/games/upload {\n        client_max_body_size 4097m;',portal)
+        self.assertIn('client_max_body_size 32m;',portal)
+
+    def test_existing_certificate_and_rollback(self):
+        """Настройка использует имеющийся сертификат и возвращает рабочий nginx после ошибки."""
+        tree=ast.parse((Path(__file__).parents[1]/'system_setup.py').read_text(encoding='utf-8'))
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'https_domain','games_https_nginx_config','games_configure_https'}]
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);state=root/'state';state.mkdir()
+            (state/'https.json').write_text(json.dumps({'active':True,'domain':'hub.example.ru','listenPort':8443}))
+            main=root/'etc/nginx/sites-available/mediahub-https';main.parent.mkdir(parents=True)
+            main.write_text('server {\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n')
+            games=main.with_name('mediahub-games');games.write_text('previous game config')
+            link=root/'etc/nginx/sites-enabled/mediahub-games';link.parent.mkdir(parents=True);link.write_text('existing link')
+            cert=root/'etc/letsencrypt/live/hub.example.ru';cert.mkdir(parents=True)
+            for filename in ['fullchain.pem','privkey.pem']:(cert/filename).write_text('test certificate')
+            commands=[];fail=[False]
+            def run(args,**kwargs):
+                commands.append(args)
+                return subprocess.CompletedProcess(args,1 if fail[0] and args==['nginx','-t'] else 0,'','invalid test config' if fail[0] else '')
+            def mapped(value):
+                return root/str(value).lstrip('/') if str(value).startswith('/etc/') else Path(value)
+            scope={'Path':mapped,'STATE_DIR':state,'json':json,'re':re,'read_env_file':lambda:{},'subprocess':types.SimpleNamespace(run=run)}
+            exec(compile(ast.Module(body=nodes,type_ignores=[]),'system_setup.py','exec'),scope)
+            result=scope['games_configure_https']();self.assertTrue(result['active']);self.assertEqual(result['url'],'https://hub.example.ru:8092')
+            self.assertIn('location = /api/games/upload',main.read_text())
+            previous_main=main.read_text();previous_games=games.read_text();fail[0]=True
+            with self.assertRaises(RuntimeError):scope['games_configure_https']()
+            self.assertEqual(main.read_text(),previous_main);self.assertEqual(games.read_text(),previous_games)
+            self.assertEqual(json.loads((state/'games-https.json').read_text())['url'],result['url'])

@@ -22,11 +22,11 @@ portal.__dict__.update(dict(Path=Path,ipaddress=ipaddress,hashlib=hashlib,hmac=h
     time=time,sqlite3=sqlite3,asyncio=asyncio,FastAPI=FastAPI,Form=Form,Query=Query,HTTPException=HTTPException,
     UploadFile=UploadFile,File=File,JSONResponse=JSONResponse,Response=Response,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Request=Request,
     app=FastAPI(),CACHE_DB=Path('unused'),MEDIA_ROOT=Path('unused'),TV_ROOT=Path('unused'),MOVIES_ROOT=Path('unused'),ANIME_ROOT=Path('unused'),
-    VIDEO_EXTS={'.mp4','.mkv'},PLAYER_PROBE_CACHE={},PLAYER_TRANSCODES=set(),PLAYER_THUMB_ROOT=Path('unused'),PLAYER_THUMB_LOCK=threading.Lock(),library_files=None))
+    VIDEO_EXTS={'.mp4','.mkv'},PLAYER_PROBE_CACHE={},PLAYER_TRANSCODES=set(),PLAYER_STREAMS={},PLAYER_THUMB_ROOT=Path('unused'),PLAYER_THUMB_LOCK=threading.Lock(),library_files=None))
 tree=ast.parse((Path(__file__).parents[1]/'app.py').read_text(encoding='utf-8'))
-names={'account_access','cache_db','safe_media_path','is_media_root','_project_root_for','_check_project_file'}
+names={'account_access','cache_db','safe_media_path','is_media_root','_project_root_for','_check_project_file','season_number'}
 nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name in names or n.name.startswith(('auth_','player_','remote_')))
-    or isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id.startswith(('AUTH_','REMOTE_','FAMILY_')) for t in n.targets)]
+    or isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id.startswith(('AUTH_','REMOTE_','FAMILY_','SEASON_')) for t in n.targets)]
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'app.py','exec'),portal.__dict__)
 @portal.app.get('/api/version')
 def version():
@@ -116,6 +116,17 @@ class AccountTests(unittest.TestCase):
             self.assertEqual(self.admin.post('/api/player/watched',data={'path':str(self.video),'watched':1}).json()['played'],True)
         self.assertEqual(self.admin.get('/api/player/resume').json()['items'],[])
         self.assertEqual(self.user.get('/api/player/resume').json()['items'][0]['position'],80)
+
+    def test_player_preferences_are_personal_and_require_csrf_for_cookie(self):
+        """Обычный аккаунт сохраняет настройки, но не может изменить выбор другого аккаунта."""
+        data={'path':str(self.video),'preferences':'{"audioLabel":"Личная озвучка","textEnabled":false}'}
+        self.assertEqual(self.user.post('/api/player/preferences',data=data).status_code,200)
+        admin=self.admin.post('/api/player/preferences',data={'path':str(self.video),'preferences':'{"speed":1.25}'}).json()
+        self.assertEqual(admin['preferences'],{'speed':1.25})
+        self.assertEqual(self.user.post('/api/player/preferences',data={'path':str(self.video),'preferences':'{}'}).json()['preferences']['audioLabel'],'Личная озвучка')
+        del self.user.headers['Authorization']
+        self.assertEqual(self.user.post('/api/player/preferences',data=data).status_code,403)
+        self.assertEqual(self.user.post('/api/player/preferences',data=data,headers={'X-MediaHub-Auth':'1'}).status_code,200)
 
     def test_remote_devices_are_private(self):
         """Другой аккаунт не видит устройство и не посылает ему команду."""

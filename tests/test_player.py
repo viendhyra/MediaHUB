@@ -30,14 +30,15 @@ class PlayerTests(unittest.TestCase):
             con=sqlite3.connect(self.db,check_same_thread=False);con.row_factory=sqlite3.Row
             con.execute('create table if not exists account_playback_history(user_id integer,path text,project text,position real,duration real,completed integer,signature text,updated_at real,primary key(user_id,path))')
             con.execute('create table if not exists account_watched(user_id integer,project text,created_at real,primary key(user_id,project))')
+            con.execute('create table if not exists account_player_preferences(user_id integer,scope text,preferences text,primary key(user_id,scope))')
             con.execute('create table if not exists library_cache(path text,title text,poster text,kind text,has_file integer)');self.connections.append(con);return con
         self.scope=dict(Path=Path,re=re,time=time,asyncio=asyncio,shutil=shutil,subprocess=subprocess,json=json,os=os,hashlib=hashlib,quote=quote,
             HTTPException=HTTPException,Form=Form,Query=Query,FileResponse=FileResponse,Response=Response,StreamingResponse=StreamingResponse,
             app=FastAPI(),MEDIA_ROOT=self.media,MOVIES_ROOT=self.media/'movies',TV_ROOT=self.media/'tv',ANIME_ROOT=self.media/'anime',
-            VIDEO_EXTS={'.mp4','.mkv','.webm'},PLAYER_PROBE_CACHE={},PLAYER_AUDIO_EXTS={'.mka','.ac3','.aac'},PLAYER_EXTERNAL_CACHE={},PLAYER_TRANSCODES=set(),cache_db=db,auth_user_id=lambda:1,
-            PLAYER_THUMB_ROOT=root/'previews',PLAYER_THUMB_LOCK=threading.Lock())
+            VIDEO_EXTS={'.mp4','.mkv','.webm'},PLAYER_PROBE_CACHE={},PLAYER_AUDIO_EXTS={'.mka','.ac3','.aac'},PLAYER_EXTERNAL_CACHE={},PLAYER_TRANSCODES=set(),PLAYER_STREAMS={},cache_db=db,auth_user_id=lambda:1,
+            PLAYER_THUMB_ROOT=root/'previews',PLAYER_THUMB_LOCK=threading.Lock(),SEASON_WORDS={})
         tree=ast.parse((Path(__file__).resolve().parents[1]/'app.py').read_text(encoding='utf-8'))
-        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name.startswith('player_') or n.name in {'safe_media_path','_project_root_for','_check_project_file','_audio_episode_key'})]
+        nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and (n.name.startswith('player_') or n.name in {'safe_media_path','_project_root_for','_check_project_file','_audio_episode_key','season_number'})]
         exec(compile(ast.Module(body=nodes,type_ignores=[]),'app.py','exec'),self.scope)
         self.client=TestClient(self.scope['app'])
 
@@ -53,6 +54,47 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(r.status_code,206);self.assertEqual(r.content,self.video.read_bytes()[100:200]);self.assertEqual(r.headers['content-range'],'bytes 100-199/1024')
         self.assertEqual(self.client.head(url,params=params).content,b'')
         self.assertEqual(self.client.get(url,params=params,headers={'Range':'bytes=2000-'}).status_code,416)
+
+    def test_preferences_follow_season_and_account_after_reopen(self):
+        """Две серии делят выбор, другой сезон и аккаунт получают собственные настройки."""
+        files=[]
+        for name in ('Season 01/S01E01.mkv','Season 01/S01E02.mkv','Season 02/S02E01.mkv','Season 00/S00E01.mkv'):
+            f=self.project/name;f.parent.mkdir(exist_ok=True);f.write_bytes(b'video');files.append(f)
+        def save(f,data):return self.client.post('/api/player/preferences',data={'path':str(f),'preferences':json.dumps(data)})
+        self.assertEqual(save(files[0],{'audioLabel':'Студия','textEnabled':False,'speed':1.25}).status_code,200)
+        self.assertEqual(save(files[1],{'quality':'720','bitrate':4000}).status_code,200)
+        read=self.scope['player_preferences_read']
+        self.assertEqual(read(files[1]),{'audioLabel':'Студия','textEnabled':False,'speed':1.25,'quality':'720','bitrate':4000})
+        self.assertEqual(read(files[2]),{});self.assertEqual(read(files[3]),{})
+        self.scope['auth_user_id']=lambda:2
+        self.assertEqual(read(files[0]),{})
+        save(files[0],{'textEnabled':True,'textLabel':'Надписи'})
+        self.scope['auth_user_id']=lambda:1
+        self.assertFalse(read(files[0])['textEnabled'])
+        self.scope['library_files']=AsyncMock(return_value={'items':[{'path':str(f),'rel':f.name,'video':True} for f in files]})
+        self.scope['player_tracks']=lambda f:{'probeAvailable':False}
+        session=self.client.get('/api/player/session',params={'path':str(self.project),'file':str(files[1])}).json()
+        self.assertEqual(session['preferences'],read(files[0]));self.assertEqual(session['preferencesLabel'],'Для всего сезона 1')
+
+    def test_preferences_separate_films_and_flat_seasons(self):
+        """Сборник фильмов не смешивает выбор; плоский пак различает номера сезонов."""
+        root=self.media/'movies'/'Сборник';root.mkdir(parents=True)
+        one=root/'Фильм 1.mkv';two=root/'Фильм 2.mkv'
+        one.write_bytes(b'video');two.write_bytes(b'video')
+        self.client.post('/api/player/preferences',data={'path':str(one),'preferences':'{"audioLabel":"Дубляж"}'})
+        self.assertEqual(self.scope['player_preferences_read'](two),{})
+        scope=self.scope['player_preferences_scope']
+        self.assertNotEqual(scope(self.project/'S01E01.mkv')[0],scope(self.project/'S02E01.mkv')[0])
+        self.assertEqual(scope(self.project/'Specials'/'OVA.mkv')[1],'Для всего сезона 0')
+
+    def test_preferences_reject_invalid_fields_and_outside_paths(self):
+        """Настройки не принимают произвольные поля, опасные значения и пути вне библиотеки."""
+        for data in ('[]','null','broken','{"speed":NaN}','{"speed":3}','{"bitrate":123}','{"textEnabled":1}','{"user_id":2}','{"audioLabel":"'+'x'*257+'"}'):
+            with self.subTest(data=data):
+                r=self.client.post('/api/player/preferences',data={'path':str(self.video),'preferences':data})
+                self.assertEqual(r.status_code,400)
+        outside=Path(self.temp.name)/'private.mkv';outside.write_bytes(b'private')
+        self.assertEqual(self.client.post('/api/player/preferences',data={'path':str(outside),'preferences':'{}'}).status_code,400)
 
     def test_thumbnail_cache_invalidation_and_frame_bounds(self):
         """Повторный запрос берёт кэш, замена видео создаёт новый кадр, неверные кадры отвергаются."""
@@ -86,6 +128,14 @@ class PlayerTests(unittest.TestCase):
         for encoding in ('utf-8-sig','cp1251'):
             f.write_bytes(text.encode(encoding));r=self.client.get('/api/player/subtitle',params={'path':str(f)})
             self.assertEqual(r.status_code,200);self.assertTrue(r.text.startswith('WEBVTT\n'));self.assertIn('00:00:01.200',r.text);self.assertIn('Привет',r.text)
+
+    def test_subtitles_follow_transcoded_seek(self):
+        """После перемотки старые реплики убираются, текущая начинается с нуля потока."""
+        f=self.project/'Серия 01.srt'
+        f.write_text('1\n00:00:01,000 --> 00:00:02,000\nРаньше\n\n2\n00:00:03,000 --> 00:00:06,500\nСейчас\n\n3\n00:00:08,000 --> 00:00:09,000\nПотом\n',encoding='utf-8')
+        r=self.client.get('/api/player/subtitle',params={'path':str(f),'start':4})
+        self.assertEqual(r.status_code,200);self.assertNotIn('Раньше',r.text)
+        self.assertIn('00:00:00.000 --> 00:00:02.500',r.text);self.assertIn('00:00:04.000 --> 00:00:05.000',r.text)
 
     def test_credits_threshold_and_short_video(self):
         """Титры длинной серии учитываются, короткий ролик не завершён сразу."""
@@ -165,6 +215,19 @@ class PlayerTests(unittest.TestCase):
         with patch.dict(self.scope,player_probe=lambda f:probe,player_binary=lambda name:'ffmpeg',PLAYER_TRANSCODES={1,2}):
             self.assertEqual(self.client.get('/api/player/stream',params={'path':str(self.video)}).status_code,429)
             self.assertEqual(self.client.get('/api/player/stream',params={'path':str(self.video),'start':101}).status_code,400)
+
+    def test_seek_replaces_previous_stream_of_same_viewer(self):
+        """Перемотка не упирается в лимит: прежний поток этого зрителя и файла останавливается."""
+        async def run():
+            old=AsyncMock();proc=AsyncMock();proc.stdout.read.side_effect=[b'header',b'']
+            probe={'probeAvailable':True,'audio':[],'duration':100};stop=AsyncMock()
+            with patch.dict(self.scope,player_probe=lambda f:probe,player_binary=lambda name:'ffmpeg',player_stop_process=stop,PLAYER_TRANSCODES={'old','other'},PLAYER_STREAMS={(1,str(self.video.resolve())):('old',old)}),patch.object(asyncio,'create_subprocess_exec',return_value=proc):
+                response=await self.scope['player_stream'](str(self.video),30,0,'auto',bitrate=0,timeline='accurate')
+                stop.assert_any_await(old)
+                self.assertNotIn('old',self.scope['PLAYER_TRANSCODES'])
+                self.assertIs(self.scope['PLAYER_STREAMS'][(1,str(self.video.resolve()))][1],proc)
+                await response.body_iterator.aclose()
+        asyncio.run(run())
 
     def test_cancelled_stream_releases_slot(self):
         """Отмена очистки не должна навсегда занимать место кодировщика."""

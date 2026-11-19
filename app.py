@@ -1,13 +1,13 @@
 
 import os, re, shutil, subprocess, sqlite3, xml.etree.ElementTree as ET, json, hashlib, asyncio, sys, ipaddress, time
-import threading, secrets, hmac
+import threading, secrets, hmac, zipfile, tempfile, stat
 from contextvars import ContextVar
 from urllib.parse import quote
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from difflib import SequenceMatcher
 import httpx
-from fastapi import FastAPI, Form, Query, HTTPException, UploadFile, File
+from fastapi import FastAPI, Form, Query, HTTPException, UploadFile, File, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, Response, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
@@ -402,7 +402,7 @@ AUTH_AVATAR_PRESETS=12
 FAMILY_USER_POSTS={'/api/add','/api/torrent-upload','/api/torrent-page-preview','/api/provider-grab','/api/series/download',
     '/api/movie/collection-download','/api/library/rename','/api/library/manual-meta','/api/library/attach-page',
     '/api/library/section','/api/library/merge','/api/library/file-rename','/api/library/file-move','/api/library/split-collection',
-    '/api/download-action'}
+    '/api/download-action','/api/games/tv','/api/games/upload','/api/games/delete','/api/games/card','/api/games/page-preview','/api/games/launch','/api/games/preferences'}
 
 
 def auth_avatar_dir():
@@ -509,9 +509,13 @@ async def account_access(request:Request,call_next):
     token=bearer[7:] if bearer.startswith('Bearer ') else request.cookies.get('mh_session','')
     user=await asyncio.to_thread(auth_resolve,token)
     if not user:return JSONResponse({'detail':'Войдите в аккаунт'},status_code=401,headers={'Cache-Control':'no-store'})
+    if path=='/api/games/upload':
+        try:too_big=int(request.headers.get('content-length','0'))>games_settings()['maxUploadMb']*1024**2+1024**2
+        except ValueError:too_big=True
+        if too_big:return JSONResponse({'detail':'Пакет превышает лимит загрузки игр'},status_code=413)
     if request.method not in {'GET','HEAD','OPTIONS'} and not bearer.startswith('Bearer ') and request.headers.get('x-mediahub-auth')!='1':
         return JSONResponse({'detail':'Запрос требует подтверждения сессии'},status_code=403)
-    personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites')) or path in {'/api/player/progress','/api/player/watched','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
+    personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites')) or path in {'/api/player/progress','/api/player/watched','/api/player/preferences','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
     # «Семья»: скачивать может любой аккаунт; править — автор (проверка в самом маршруте).
     personal=personal or path.startswith('/api/recommendations') or path in FAMILY_USER_POSTS or bool(re.fullmatch(r'/api/friends/[0-9a-f]{16,64}/download|/api/friends/downloads/\d+/cancel',path))
     administrative=path.startswith(('/api/setup','/api/updates','/api/auth/accounts','/api/auth/addresses','/api/friends/me','/api/friends/add','/api/friends/remove','/api/family/summary','/api/family/owner','/api/activity','/api/service','/api/storage','/api/apps/tv-install','/api/preferences'))
@@ -1640,6 +1644,14 @@ def cache_db():
     try: con.execute("pragma journal_mode=WAL")
     except Exception: pass
     con.execute("create table if not exists meta(key text primary key,value text)")
+    con.execute("""create table if not exists games_projects(id text primary key,owner_id integer not null,
+        title text not null,metadata text not null,manifest text not null,entrypoint text not null,
+        package_hash text not null unique,package_size integer not null,created_at real not null)""")
+    con.execute("""create table if not exists games_tickets(token_hash text primary key,game_id text not null,
+        user_id integer not null,expires real not null)""")
+    con.execute("""create table if not exists games_control_rooms(id text primary key,user_id integer not null,game_id text not null,device text not null,device_name text not null,created_at real not null,expires real not null,receiver_seen real not null default 0,revoked integer not null default 0)""")
+    con.execute("""create table if not exists account_game_preferences(user_id integer not null,game_id text not null,
+        preferences text not null,primary key(user_id,game_id))""")
     con.execute("""create table if not exists playback_history(
         path text primary key, project text not null, position real not null,
         duration real not null, completed integer not null default 0,
@@ -1686,6 +1698,7 @@ def cache_db():
         primary key(user_id,path))""")
     # 22.38: тайтл просмотрен целиком (все серии досмотрены или отмечен вручную) — отметка на карточках.
     con.execute("create table if not exists account_watched(user_id integer not null,project text not null,created_at real not null,primary key(user_id,project))")
+    con.execute("create table if not exists account_player_preferences(user_id integer not null,scope text not null,preferences text not null,primary key(user_id,scope))")
     if not con.execute("select 1 from accounts limit 1").fetchone():
         con.execute("insert or ignore into accounts(login,password_hash,is_admin) values(?,?,1)",('admin',auth_password('admin')))
     if not con.execute("select 1 from meta where key='account_history_migrated'").fetchone():
@@ -5413,6 +5426,7 @@ async def library_cached(kind:str=Query("movies"),scope:str=Query("mine",pattern
     torrents=await family_torrents()
     def build():
         view=section_family_view(items,scope,owner)
+        view=reconcile_library_cards(view,{str(x.get('path') or '').rstrip('/') for x in view if x.get('diskVideos')})
         return family_with_downloads(view,family_download_cards(kind,torrents,scope,owner))
     return await asyncio.to_thread(build)
 
@@ -5465,6 +5479,27 @@ async def library_section(path:str=Form(...),section:str=Form(...)):
         con.commit()
     log_activity("library-section",row.get("title") or Path(p).name,LIBRARY_SECTIONS[section],True)
     return {"ok":True,"section":section,"kind":row["kind"],"message":"Проект перенесён в раздел «"+LIBRARY_SECTIONS[section]+"»"}
+
+
+def reconcile_library_cards(items,disk_paths):
+    """Связать устаревшую карточку с единственной реальной папкой того же тайтла и года."""
+    def names(item):
+        """Сопоставлять только полные названия, включая оригинальное."""
+        return {re.sub(r'[^\w]+','',str(item.get(k) or '').casefold()) for k in ('title','originalTitle','localizedTitle')} - {''}
+    live=[x for x in items if str(x.get('path') or '').rstrip('/') in disk_paths]
+    result=[]
+    for item in items:
+        path=str(item.get('path') or '').rstrip('/')
+        if path in disk_paths:result.append(item);continue
+        year=str(item.get('year') or '')
+        matches=[x for x in live if year and str(x.get('year') or '')==year and names(item)&names(x)]
+        if len(matches)!=1:result.append(item);continue
+        target=matches[0]
+        # Реальные пути, идентификаторы и права владельцев остаются у скачанной карточки.
+        for field in ('poster','overview','genres','rating','originalTitle','localizedTitle'):
+            if not target.get(field) or (field=='overview' and str(target[field]).startswith('Локальная медиатека')):
+                if item.get(field):target[field]=item[field]
+    return result
 
 
 async def _library_cached_source(kind):
@@ -6130,6 +6165,8 @@ async def library_files(path:str=Query(...)):
 
 PLAYER_PROBE_CACHE={}
 PLAYER_TRANSCODES=set()
+# Последний поток зрителя по файлу: (жетон, процесс ffmpeg). Завершённые записи безвредны и вытесняются следующим запуском.
+PLAYER_STREAMS={}
 
 ARTWORK_ROOT=CACHE_DB.parent/'artwork'
 ARTWORK_SLOTS=asyncio.Semaphore(3)
@@ -6479,7 +6516,49 @@ async def player_session(path:str=Query(...),file:str=''):
     for s in chosen.parent.iterdir():
         if s.is_file() and safe_media_path(s) and s.suffix.lower() in {'.srt','.vtt'} and (s.stem==chosen.stem or s.name.startswith(chosen.stem+'.')):
             subtitles.append({"path":str(s),"label":s.name})
-    return {"project":str(Path(path)),"file":str(chosen),"items":items,"subtitles":subtitles,"position":0 if saved.get('completed') else saved.get('position',0),"transcodeAvailable":bool(player_binary('ffmpeg')) and probe['probeAvailable'],**probe}
+    preferences=await asyncio.to_thread(player_preferences_read,chosen)
+    return {"project":str(Path(path)),"file":str(chosen),"items":items,"subtitles":subtitles,"preferences":preferences,"preferencesLabel":player_preferences_scope(chosen)[1],"position":0 if saved.get('completed') else saved.get('position',0),"transcodeAvailable":bool(player_binary('ffmpeg')) and probe['probeAvailable'],**probe}
+
+
+def player_preferences_scope(f):
+    """Настройки фильма либо сезона; раздел определяется по исходной папке, а не витрине."""
+    project=_project_root_for(f)
+    if project.parent==Path(MOVIES_ROOT).resolve():return str(f),'Для этого фильма'
+    rel=f.relative_to(project);parts=rel.parts[:-1]
+    special=any(re.fullmatch(r'(?:specials?|ova|sp|спецвыпуски|(?:season\s*|сезон\s*|s)0+)',p,re.I) for p in parts) or bool(re.search(r'(?i)(?:^|[^a-z0-9])s0+e\d',f.stem))
+    season=0 if special else season_number(' '.join(parts)+' '+f.stem)
+    return str(project)+'#season='+str(season),f'Для всего сезона {season}'
+
+
+def player_preferences_read(f):
+    """Прочитать личные настройки; отсутствие записи оставляет прежние значения по умолчанию."""
+    with cache_db() as con:row=con.execute('select preferences from account_player_preferences where user_id=? and scope=?',(auth_user_id(),player_preferences_scope(f)[0])).fetchone()
+    return json.loads(row['preferences']) if row else {}
+
+
+@app.post('/api/player/preferences')
+def player_preferences_save(path:str=Form(...),preferences:str=Form(...)):
+    """Сохранить только изменённые настройки в аккаунте без переноса выбора на другой сезон."""
+    f=player_file(path)
+    if len(preferences)>4096:raise HTTPException(400,'Слишком много настроек')
+    try:data=json.loads(preferences)
+    except (ValueError,TypeError):raise HTTPException(400,'Некорректные настройки')
+    strings={'audioLabel','audioLanguage','textLabel','textLanguage'};booleans={'textEnabled','autoplayNext','compatible'}
+    if not isinstance(data,dict) or set(data)-strings-booleans-{'speed','quality','bitrate','textRoleFlags'}:raise HTTPException(400,'Неизвестные настройки')
+    for key,value in data.items():
+        valid=(isinstance(value,str) and len(value)<=256) if key in strings else type(value) is bool if key in booleans else False
+        if key=='speed':valid=type(value) in (int,float) and .5<=value<=2
+        if key=='quality':valid=value in ('auto','480','720','original')
+        if key=='bitrate':valid=type(value) is int and value in (0,1000,2000,4000,8000,12000,20000)
+        if key=='textRoleFlags':valid=type(value) is int and 0<=value<=65535
+        if not valid:raise HTTPException(400,'Некорректная настройка: '+key)
+    scope,label=player_preferences_scope(f)
+    with cache_db() as con:
+        con.execute('begin immediate')
+        row=con.execute('select preferences from account_player_preferences where user_id=? and scope=?',(auth_user_id(),scope)).fetchone()
+        merged=json.loads(row['preferences']) if row else {};merged.update(data)
+        con.execute('insert or replace into account_player_preferences values(?,?,?)',(auth_user_id(),scope,json.dumps(merged,ensure_ascii=False)));con.commit()
+    return {'ok':True,'preferences':merged,'preferencesLabel':label}
 
 
 @app.get('/api/player/project')
@@ -6526,7 +6605,7 @@ async def player_audio(path:str=Query(...)):
 
 
 @app.get('/api/player/subtitle')
-async def player_subtitle(path:str=Query(...)):
+async def player_subtitle(path:str=Query(...),start:float=Query(0,ge=0,le=604800)):
     """Преобразовать внешние SRT в браузерные WebVTT."""
     f=_check_project_file(path)
     if f.suffix.lower() not in {'.srt','.vtt'} or f.stat().st_size>2*1024*1024:raise HTTPException(400,'Поддерживаются SRT/VTT до 2 МБ')
@@ -6535,7 +6614,27 @@ async def player_subtitle(path:str=Query(...)):
     except UnicodeDecodeError:body=raw.decode('cp1251')
     body=body.replace('\r\n','\n').replace('\r','\n')
     if f.suffix.lower()=='.srt':body='WEBVTT\n\n'+re.sub(r'(\d{2}:\d{2}:\d{2}),(\d{3})',r'\1.\2',body)
+    if start:body=player_subtitle_offset(body,start)
     return Response(body,media_type='text/vtt',headers={'Cache-Control':'private, max-age=60'})
+
+
+def player_subtitle_offset(body,start):
+    """Сдвинуть внешние субтитры к нулю перекодированного потока после перемотки."""
+    pattern=r'(?:(\d{2,}):)?(\d{2}):(\d{2})\.(\d{3})'
+    def milliseconds(match):return ((int(match[1] or 0)*60+int(match[2]))*60+int(match[3]))*1000+int(match[4])
+    def timestamp(value):
+        """WebVTT всегда получает неотрицательные миллисекунды."""
+        value=max(0,value);return f'{value//3600000:02d}:{value//60000%60:02d}:{value//1000%60:02d}.{value%1000:03d}'
+    blocks=[];offset=round(start*1000)
+    for block in re.split(r'\n\s*\n',body):
+        line=re.search(pattern+r'\s+-->\s+'+pattern,block)
+        if line:
+            times=list(re.finditer(pattern,line.group()))
+            if milliseconds(times[1])<=offset:continue
+            shifted=re.sub(pattern,lambda m:timestamp(milliseconds(m)-offset),line.group())
+            block=block[:line.start()]+shifted+block[line.end():]
+        blocks.append(block)
+    return '\n\n'.join(blocks)
 
 
 @app.post('/api/player/progress')
@@ -6624,14 +6723,14 @@ def remote_device(device,name='',kind='tv'):
 def remote_public(d):
     """Описание устройства для телефона, без служебных полей."""
     online=not d['away'] and (d['polls']>0 or time.time()-d['seen']<REMOTE_ONLINE_SECONDS)
-    return {'id':d['id'],'name':d['name'] or 'Телевизор','kind':d['kind'],'online':online,'state':d['state']}
+    return {'id':d['id'],'name':d['name'] or 'Телевизор','kind':d['kind'],'online':online,'state':d['state'],'games':bool(d.get('games'))}
 
 
 @app.get('/api/remote/poll')
-async def remote_poll(device:str=Query(...,pattern=r'^[A-Za-z0-9_-]{6,64}$'),name:str='',kind:str=Query('tv',pattern='^(tv|phone|tablet)$'),ack:int=0,wait:float=Query(25,ge=0,le=30)):
+async def remote_poll(device:str=Query(...,pattern=r'^[A-Za-z0-9_-]{6,64}$'),name:str='',kind:str=Query('tv',pattern='^(tv|phone|tablet)$'),ack:int=0,wait:float=Query(25,ge=0,le=30),games:int=Query(0,ge=0,le=1)):
     """Долгий опрос устройства с открытым приложением. Команда снимается с очереди только после подтверждения
     следующим опросом (ack), поэтому оборванное соединение её не теряет."""
-    d=remote_device(device,name,kind);d['seen']=time.time();d['away']=False
+    d=remote_device(device,name,kind);d['seen']=time.time();d['away']=False;d['games']=bool(games)
     d['queue']=[c for c in d['queue'] if c['id']>ack and time.time()-c['at']<REMOTE_COMMAND_TTL]
     if not d['queue'] and wait>0:
         d['event']=d['event'] or asyncio.Event();d['event'].clear();d['polls']+=1
@@ -6706,6 +6805,11 @@ async def player_stream(path:str=Query(...),start:float=Query(0,ge=0,le=604800),
     if not binary or not probe['probeAvailable']:raise HTTPException(503,'Для этого формата нужен FFmpeg и FFprobe на сервере')
     if audio>=max(1,len(probe['audio'])):raise HTTPException(400,'Звуковая дорожка не найдена')
     if probe['duration'] and start>=probe['duration']:raise HTTPException(400,'Позиция за концом видео')
+    owner=(auth_user_id(),str(f));previous=PLAYER_STREAMS.pop(owner,None)
+    if previous:
+        # Перемотка открывает новый поток раньше, чем плеер закрыл прежний: прежний поток этого зрителя и файла больше не нужен.
+        # ponytail: тот же аккаунт с тем же файлом на двух устройствах сразу — первый поток остановится.
+        PLAYER_TRANSCODES.discard(previous[0]);await asyncio.shield(player_stop_process(previous[1]))
     if len(PLAYER_TRANSCODES)>=2:raise HTTPException(429,'Два просмотра уже используют конвертацию. Повтори позже')
     if quality=='original' and not probe.get('remux'):raise HTTPException(400,'Исходный формат требует конвертации')
     if bitrate and bitrate not in {1000,2000,4000,8000,12000,20000}:raise HTTPException(400,'Неизвестная скорость потока')
@@ -6719,7 +6823,7 @@ async def player_stream(path:str=Query(...),start:float=Query(0,ge=0,le=604800),
     token=object();PLAYER_TRANSCODES.add(token);proc=None
     args=player_stream_args(binary,f,probe,anchor,audio,quality,bitrate,(probe['audio'][audio].get('path') or '') if probe['audio'] else '')
     try:
-        proc=await asyncio.create_subprocess_exec(*args,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL)
+        proc=await asyncio.create_subprocess_exec(*args,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.DEVNULL);PLAYER_STREAMS[owner]=(token,proc)
         first=await asyncio.wait_for(proc.stdout.read(65536),20)
         if not first:raise HTTPException(422,'FFmpeg не смог открыть видео или выбранную дорожку')
     except asyncio.TimeoutError:
@@ -10999,8 +11103,11 @@ async def fetch_page_resource(url,referer="",limit=4*1024*1024):
     for extra in attempts:
         try:
             return await _fetch_page_once(url,referer,limit,extra)
-        except httpx.TransportError as error:
-            last=error
+        except Exception as error:
+            # Упавший SOCKS-канал отвечает ошибкой socksio, а не httpx: это тоже повод попробовать следующий путь.
+            if isinstance(error,httpx.TransportError):last=error
+            elif type(error).__module__.startswith('socksio'):last=httpx.ProxyError(f'Канал прокси не ответил: {error}')
+            else:raise
     raise last
 
 
@@ -12146,3 +12253,715 @@ async def add(
                  f"добавлено в Sonarr по кнопке · tvdb {resolved_tvdb or external_id}",True)
     return {"ok":True,"tracked":True,"hasFile":False,
             "message":"Отслеживается в Sonarr · ждём файлы"}
+
+# Игры хранятся отдельно от видеотеки; игровой origin не содержит API портала.
+GAMES_IMPORT_LOCK=threading.Lock()
+games_app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+GAMES_CONTROL_CONNECTIONS={}
+
+
+def games_root():
+    """Каталог установленных игр переживает обновления портала."""
+    return Path(CACHE_DB).parent/'games'
+
+
+def games_https_state():
+    """Адрес отдельного HTTPS-origin, подготовленный системным установщиком."""
+    try:return json.loads(Path('/var/lib/mediahub/setup/games-https.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError):return {'active':False,'url':'','message':'HTTPS игр ещё не настроен'}
+
+
+def games_settings():
+    """Постоянные ограничения загрузки и порт изолированного игрового сервера."""
+    with cache_db() as con:row=con.execute("select value from meta where key='games_settings'").fetchone()
+    try:data=json.loads(row['value']) if row else {}
+    except (ValueError,TypeError):data={}
+    secure=games_https_state()
+    return {'maxUploadMb':max(64,min(4096,int(data.get('maxUploadMb',1024)))),
+        'port':int(os.getenv('MEDIAHUB_GAMES_PORT','8091')),'defaultProfile':data.get('defaultProfile','desktop'),
+        'httpsUrl':secure.get('url',''),'httpsReady':bool(secure.get('active')),'httpsMessage':secure.get('message','')}
+
+
+def games_project(game_id,edit=False):
+    """Найти проект и проверить автора перед изменением карточки."""
+    with cache_db() as con:row=con.execute('select * from games_projects where id=?',(game_id,)).fetchone()
+    if not row:raise HTTPException(404,'Игра не найдена')
+    user=AUTH_USER.get()
+    if edit and (not user or not (user['is_admin'] or user['id']==row['owner_id'])):raise HTTPException(403,'Изменять карточку может автор или администратор')
+    return dict(row)
+
+
+def games_card(row):
+    """Вернуть карточку без внутренних путей и игровых токенов."""
+    meta=json.loads(row['metadata']);manifest=json.loads(row['manifest']);user=AUTH_USER.get() or {}
+    return dict(meta,id=row['id'],title=row['title'],createdAt=row['created_at'],size=row['package_size'],
+        adapter=str(manifest.get('adapter_id','')),canEdit=bool(user.get('is_admin') or user.get('id')==row['owner_id']),
+        requirements=manifest.get('browser',{}),controlsVerified=False)
+
+
+def games_safe_member(name):
+    """Отклонить абсолютные, неоднозначные и выходящие из архива пути."""
+    return isinstance(name,str) and bool(name) and not name.startswith('/') and not any(c in name for c in ('\\',':','\x00','?','#','%')) and all(p not in ('','..','.') for p in name.rstrip('/').split('/'))
+
+
+def games_install(package,owner_id,size,replace_id=None):
+    """Проверить целостность и распаковать игру атомарно с лимитами времени и размера."""
+    if not GAMES_IMPORT_LOCK.acquire(blocking=False):raise HTTPException(409,'Другая игра ещё устанавливается. Повторите позже')
+    target=None;backup=None;installed=False;deadline=time.monotonic()+300
+    try:
+        digest=hashlib.sha256()
+        with open(package,'rb') as source:
+            while chunk:=source.read(1024*1024):
+                if time.monotonic()>deadline:raise ValueError('Истекло время проверки пакета')
+                digest.update(chunk)
+        package_hash=digest.hexdigest()
+        with cache_db() as con:
+            if con.execute('select id from games_projects where package_hash=? and id!=?',(package_hash,replace_id or '')).fetchone():raise HTTPException(409,'Этот пакет уже установлен; карточка есть во вкладке «Игры»')
+        root=games_root();root.mkdir(parents=True,exist_ok=True)
+        with zipfile.ZipFile(package) as archive,tempfile.TemporaryDirectory(prefix='.install-',dir=root) as temp:
+            entries=archive.infolist();names=[i.filename for i in entries]
+            if len(entries)>12000 or sum(i.file_size for i in entries)>8*1024**3:raise ValueError('Архив превышает лимит: 12000 файлов или 8 ГБ после распаковки')
+            if len(names)!=len(set(names)) or len(names)!=len({n.casefold().rstrip('/') for n in names}):raise ValueError('В архиве повторяются имена')
+            for info in entries:
+                mode=(info.external_attr>>16)&0xffff
+                if not games_safe_member(info.filename) or stat.S_ISLNK(mode) or (stat.S_IFMT(mode) not in (0,stat.S_IFREG,stat.S_IFDIR)) or info.flag_bits&1:raise ValueError('Недопустимый путь или тип файла в архиве')
+            if 'manifest.json' not in names or 'integrity.json' not in names:raise ValueError('Нужен пакет .w2w с manifest.json и integrity.json')
+            if any(archive.getinfo(n).file_size>4*1024**2 for n in ('manifest.json','integrity.json')):raise ValueError('Слишком большой манифест')
+            manifest=json.loads(archive.read('manifest.json'));integrity=json.loads(archive.read('integrity.json'))
+            if not isinstance(manifest,dict) or manifest.get('format_version')!='1.0':raise ValueError('Неизвестная версия формата .w2w')
+            entry=manifest.get('entrypoint','');hashes=integrity.get('files',{}) if isinstance(integrity,dict) else None
+            files={i.filename for i in entries if not i.is_dir()}
+            if not games_safe_member(entry) or not entry.startswith('web/') or entry not in files or not entry.lower().endswith('.html'):raise ValueError('Не найдена стартовая HTML-страница игры')
+            if not isinstance(hashes,dict) or integrity.get('algorithm')!='sha256' or set(hashes)!=files-{'integrity.json'}:raise ValueError('Неполный список SHA-256')
+            stage=Path(temp)/'payload';stage.mkdir()
+            for info in entries:
+                if info.is_dir():continue
+                out=stage/info.filename;out.parent.mkdir(parents=True,exist_ok=True);h=hashlib.sha256()
+                with archive.open(info) as source,out.open('wb') as dest:
+                    while chunk:=source.read(1024*1024):
+                        if time.monotonic()>deadline:raise ValueError('Истекло время установки пакета')
+                        h.update(chunk);dest.write(chunk)
+                if info.filename!='integrity.json' and (not isinstance(hashes[info.filename],str) or not hmac.compare_digest(h.hexdigest(),hashes[info.filename])):raise ValueError('SHA-256 не совпадает: пакет повреждён')
+            game_id=replace_id or secrets.token_hex(16)
+            if not re.fullmatch(r'[0-9a-f]{32}',game_id):raise ValueError('Неверный идентификатор игры')
+            destination=root/game_id
+            if replace_id:
+                games_project(replace_id,edit=True)
+                if destination.exists():
+                    previous=root/('.previous-'+game_id+'-'+secrets.token_hex(8));destination.rename(previous);backup=previous
+            try:stage.rename(destination);target=destination
+            except BaseException:
+                if backup:backup.rename(destination);backup=None
+                target=None;raise
+            title=str(manifest.get('title') or manifest.get('name') or 'Новая игра')[:160]
+            meta={'overview':'','poster':'','sourceUrl':'','year':'','genres':'','players':1,'profile':games_settings()['defaultProfile']}
+            with cache_db() as con:
+                if replace_id:
+                    con.execute('update games_projects set manifest=?,entrypoint=?,package_hash=?,package_size=? where id=?',(json.dumps(manifest,ensure_ascii=False),entry,package_hash,size,game_id))
+                    con.execute('delete from games_tickets where game_id=?',(game_id,))
+                    con.execute('update games_control_rooms set revoked=1 where game_id=?',(game_id,))
+                else:con.execute('insert into games_projects values(?,?,?,?,?,?,?,?,?)',
+                    (game_id,owner_id,title,json.dumps(meta,ensure_ascii=False),json.dumps(manifest,ensure_ascii=False),entry,package_hash,size,time.time()))
+            installed=True
+            return game_id
+    except HTTPException:raise
+    except (ValueError,TypeError,KeyError,zipfile.BadZipFile,RuntimeError,NotImplementedError) as error:raise HTTPException(400,str(error)[:240]) from None
+    except OSError as error:raise HTTPException(507,'Не удалось сохранить игру: проверьте свободное место и доступ к диску') from error
+    finally:
+        if target and target.exists() and not installed:shutil.rmtree(target)
+        if backup and backup.exists():
+            if installed:shutil.rmtree(backup,ignore_errors=True)
+            else:backup.rename(target)
+        GAMES_IMPORT_LOCK.release()
+
+
+@app.get('/api/games')
+def games_list():
+    """Общая игровая библиотека с правами изменения отдельных карточек."""
+    with cache_db() as con:rows=con.execute('select * from games_projects order by created_at desc').fetchall()
+    return {'items':[games_card(dict(row)) for row in rows],'settings':games_settings(),'sessions':games_room_list(auth_user_id())}
+
+
+@app.post('/api/games/upload')
+async def games_upload(file:UploadFile=File(...),game_id:str=Form('')):
+    """Принять .w2w на диск без загрузки всего архива в оперативную память."""
+    if not (file.filename or '').lower().endswith('.w2w'):raise HTTPException(400,'Выберите файл .w2w; EXE и обычные ZIP здесь не запускаются')
+    replace_id=game_id or None
+    if replace_id:games_project(replace_id,edit=True)
+    root=games_root();root.mkdir(parents=True,exist_ok=True);size=0;limit=games_settings()['maxUploadMb']*1024**2
+    handle,name=tempfile.mkstemp(prefix='.upload-',suffix='.w2w',dir=root);os.close(handle)
+    try:
+        with open(name,'wb') as dest:
+            while chunk:=await file.read(1024*1024):
+                size+=len(chunk)
+                if size>limit:raise HTTPException(413,'Пакет превышает лимит загрузки в настройках игр')
+                await asyncio.to_thread(dest.write,chunk)
+        if not size:raise HTTPException(400,'Файл пустой')
+        task=asyncio.create_task(asyncio.to_thread(games_install,name,auth_user_id(),size,replace_id))
+        try:game_id=await asyncio.shield(task)
+        except asyncio.CancelledError:
+            # Не удалять исходный архив, пока рабочий поток ещё проверяет его.
+            await task;raise
+        return {'item':games_card(games_project(game_id)),'message':'Файл игры заменён. Карточка и личные настройки сохранены; откройте игру заново' if replace_id else 'Игра загружена и проверена. Карточка создана'}
+    finally:
+        Path(name).unlink(missing_ok=True);await file.close()
+
+
+@app.post('/api/games/delete')
+def games_delete(game_id:str=Form(...)):
+    """Удалить свою игру с диска и отозвать пропуски, сохранив чужие проекты."""
+    games_project(game_id,edit=True)
+    if not re.fullmatch(r'[0-9a-f]{32}',game_id):raise HTTPException(400,'Неверный идентификатор игры')
+    if not GAMES_IMPORT_LOCK.acquire(blocking=False):raise HTTPException(409,'Идёт установка игры. Повторите позже')
+    target=games_root()/game_id;backup=None;deleted=False
+    try:
+        games_project(game_id,edit=True)
+        if target.exists():
+            previous=games_root()/('.delete-'+game_id+'-'+secrets.token_hex(8));target.rename(previous);backup=previous
+        with cache_db() as con:
+            con.execute('delete from games_tickets where game_id=?',(game_id,))
+            con.execute('delete from account_game_preferences where game_id=?',(game_id,))
+            con.execute('delete from games_control_rooms where game_id=?',(game_id,))
+            con.execute('delete from games_projects where id=?',(game_id,))
+        deleted=True
+        return {'message':'Игра и её файлы удалены с сервера. Сохранения в браузере не удаляются'}
+    except OSError as error:raise HTTPException(507,'Не удалось удалить игру: проверьте доступ к диску') from error
+    finally:
+        if backup and backup.exists():
+            if deleted:shutil.rmtree(backup,ignore_errors=True)
+            else:backup.rename(target)
+        GAMES_IMPORT_LOCK.release()
+
+
+@app.post('/api/games/card')
+def games_update_card(game_id:str=Form(...),title:str=Form(...),overview:str=Form(''),poster:str=Form(''),source_url:str=Form(''),year:str=Form(''),genres:str=Form(''),players:int=Form(1),profile:str=Form('desktop')):
+    """Сохранить пользовательское оформление и настройки отдельной игры."""
+    row=games_project(game_id,edit=True)
+    if not title.strip() or len(title)>160 or len(overview)>12000 or len(genres)>500 or players not in (1,2,3,4) or profile not in {'desktop','mobile','tv'}:raise HTTPException(400,'Проверьте название, описание, число игроков и профиль')
+    for value in (poster,source_url):
+        if value and (len(value)>2048 or not re.fullmatch(r'https?://[^\s<>"\x00-\x1f]+',value)):raise HTTPException(400,'Ссылка должна начинаться с http:// или https://')
+    if year and not re.fullmatch(r'\d{4}',year):raise HTTPException(400,'Год: четыре цифры')
+    meta={'overview':overview.strip(),'poster':poster,'sourceUrl':source_url,'year':year,'genres':genres.strip(),'players':players,'profile':profile}
+    shared=json.loads(row['metadata']).get('controls')
+    if shared:meta['controls']=shared
+    with cache_db() as con:con.execute('update games_projects set title=?,metadata=? where id=?',(title.strip(),json.dumps(meta,ensure_ascii=False),game_id))
+    return {'item':games_card(games_project(game_id)),'message':'Карточка сохранена'}
+
+
+@app.post('/api/games/page-preview')
+async def games_page_preview(url:str=Form(...)):
+    """Получить данные страницы для предпросмотра без поиска кино или загрузки игры."""
+    from bs4 import BeautifulSoup
+    if not re.match(r'^https?://',url,re.I):raise HTTPException(400,'Нужна ссылка на страницу игры')
+    try:
+        response,magnet=await asyncio.wait_for(fetch_page_resource(url),timeout=35)
+        if magnet:raise ValueError('Нужна HTML-страница, а не magnet')
+        html=decode_page_html(response);meta=page_media_metadata(BeautifulSoup(html,'html.parser'),html,str(response.url))
+        return {'title':meta.get('title',''),'overview':meta.get('overview',''),'poster':meta.get('poster',''),'year':meta.get('year',''),'genres':meta.get('genres',[]),'sourceUrl':url}
+    except (HTTPException,ValueError,TimeoutError,httpx.HTTPError) as error:raise HTTPException(400,'Не удалось прочитать страницу. Заполните карточку вручную: '+str(error)[:160]) from None
+
+
+@app.post('/api/games/settings')
+def games_save_settings(max_upload_mb:int=Form(1024),default_profile:str=Form('desktop')):
+    """Изменить лимит и исходный профиль запуска для новых игр."""
+    if not 64<=max_upload_mb<=4096 or default_profile not in {'desktop','mobile','tv'}:raise HTTPException(400,'Лимит: 64–4096 МБ; выберите профиль устройства')
+    with cache_db() as con:con.execute("insert or replace into meta values('games_settings',?)",(json.dumps({'maxUploadMb':max_upload_mb,'defaultProfile':default_profile}),))
+    return {'settings':games_settings(),'message':'Настройки игр сохранены'}
+
+
+@app.post('/api/games/launch')
+def games_launch(request:Request,game_id:str=Form(...),device:str=Form(''),room_id:str=Form('')):
+    """Выдать ограниченный игровой пропуск без передачи сессии аккаунта игре."""
+    secure=games_https_state()
+    if request.url.scheme=='https' and not secure.get('active'):raise HTTPException(409,'Откройте «Настройки и запуск» и настройте HTTPS игр с сертификатом хаба')
+    row=games_project(game_id);token=secrets.token_urlsafe(32);now=time.time()
+    room=games_room_for(auth_user_id(),room_id,game_id) if room_id else games_room_create(game_id,device) if device else None
+    if room and device and room['device']!=device:raise HTTPException(409,'Сеанс назначен другому телевизору')
+    manifest=json.loads(row['manifest']);requires_window=bool(room) or games_requires_window(manifest) or games_preferences_for(auth_user_id(),game_id).get('inputDevice')=='gamepad'
+    if requires_window and not secure.get('active'):raise HTTPException(409,'Для этой игры требуется игровой HTTPS. Подключите его в настройках игр')
+    with cache_db() as con:
+        con.execute('delete from games_tickets where expires<?',(now,))
+        con.execute('insert into games_tickets values(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),game_id,auth_user_id(),now+120))
+    host=request.url.hostname
+    if ':' in host:host='['+host+']'
+    meta=json.loads(row['metadata']);manifest=json.loads(row['manifest'])
+    query='&device='+('tv' if room else meta.get('profile','desktop'))
+    if room:query+='&room='+room['id']
+    query+='&hub='+quote(str(request.base_url).rstrip('/'),safe='')
+    if meta.get('profile')=='mobile':query+='&controls=touch'
+    if manifest.get('adapter_id')=='profile:halflife':query+='&w2w-player=1&w2w-project=HL&w2w-autostart=0'
+    origin=secure['url'] if request.url.scheme=='https' or requires_window else f'http://{host}:{games_settings()["port"]}'
+    return {'url':f'{origin}/play/{game_id}/{row["entrypoint"]}?ticket={token}'+query,'launchMode':'window' if requires_window else 'embedded','requirements':games_capabilities(manifest),'room':room['id'] if room else ''}
+
+
+@app.post('/api/games/https')
+async def games_https_setup():
+    """Обновить игровой HTTPS при уже настроенном сертификате основного хаба."""
+    from system_setup import games_configure_https
+    try:result=await asyncio.to_thread(games_configure_https)
+    except Exception as error:raise HTTPException(400,'Не удалось настроить HTTPS игр: '+str(error)[:240]) from None
+    return {'settings':games_settings(),'message':result.get('message','')}
+
+
+@games_app.get('/health')
+def games_health():
+    """Проверить доступность изолированного сервера без пользовательских данных."""
+    return {'status':'ok','version':APP_VERSION}
+
+
+@games_app.get('/play/{game_id}/web/_mediahub/resource')
+def games_resource(request:Request,game_id:str,path:str=Query(...,max_length=2048),offset:int=Query(-1,ge=-1)):
+    """Выдать размер ресурса или одну часть до 2 МиБ для сохранения и докачки на устройстве."""
+    games_cookie_user(request,game_id)
+    if not games_safe_member(path) or not path.startswith('web/') or '/_mediahub/' in path:raise HTTPException(404)
+    root=(games_root()/game_id/'web').resolve();target=(games_root()/game_id/path).resolve()
+    if not target.is_relative_to(root) or not target.is_file():raise HTTPException(404)
+    size=target.stat().st_size;project=games_project(game_id)
+    headers={'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff'}
+    if offset==-1:
+        import mimetypes
+        return JSONResponse({'size':size,'version':project['package_hash'],'chunkSize':2*1024**2,'type':mimetypes.guess_type(target.name)[0] or 'application/octet-stream'},headers=headers)
+    if offset>=size or offset%(2*1024**2):raise HTTPException(416,'Недопустимая часть файла')
+    with target.open('rb') as source:source.seek(offset);data=source.read(2*1024**2)
+    headers['X-MediaHub-Part-SHA256']=hashlib.sha256(data).hexdigest()
+    return Response(data,media_type='application/octet-stream',headers=headers)
+
+
+@games_app.get('/play/{game_id}/web/_mediahub/cover')
+async def games_cover(request:Request,game_id:str):
+    """Показать обложку карточки по игровому пропуску через безопасный кэш изображений."""
+    games_cookie_user(request,game_id)
+    poster=json.loads(games_project(game_id)['metadata']).get('poster','')
+    if not poster:raise HTTPException(404,'У игры нет обложки')
+    return await artwork(poster)
+
+
+def games_capabilities(manifest):
+    """Разделить защищённый контекст, потоки и прочие возможности движка."""
+    adapter=str(manifest.get('adapter_id','')).lower();browser=manifest.get('browser') or {};required=browser.get('requires',[]) if isinstance(browser,dict) else []
+    if not isinstance(required,list):required=[]
+    threads='heroes3' in adapter or 'vcmi' in adapter or any(x in required for x in ('threads','shared_array_buffer','cross_origin_isolated'))
+    return {'secure':games_requires_window(manifest),'threads':threads,'audioWorklet':adapter.startswith('recomp:') or 'audio_worklet' in required,'jspi':'jspi' in required,'webgl2':'webgl2' in required}
+
+
+def games_exchange_ticket(request,game_id,user_id,headers):
+    """Обменять пропуск на ограниченную cookie, сохранив комнату и удалив секрет из URL."""
+    from starlette.responses import RedirectResponse
+    ticket=request.query_params.get('ticket','');cookie_token=secrets.token_urlsafe(32)
+    with cache_db() as con:
+        changed=con.execute('delete from games_tickets where token_hash=? and game_id=? and expires>?',(hashlib.sha256(ticket.encode()).hexdigest(),game_id,time.time())).rowcount
+        if not changed:raise HTTPException(401,'Пропуск уже использован. Откройте игру заново из хаба')
+        con.execute('insert into games_tickets values(?,?,?,?)',(hashlib.sha256(cookie_token.encode()).hexdigest(),game_id,user_id,time.time()+8*3600))
+    profile=request.query_params.get('device','desktop')
+    if profile not in {'desktop','mobile','tv'}:profile='desktop'
+    query='?device='+profile
+    if request.query_params.get('controls')=='touch':query+='&controls=touch'
+    if request.query_params.get('w2w-player')=='1':query+='&w2w-player=1&w2w-project=HL&w2w-autostart=0'
+    if request.query_params.get('hub'):query+='&hub='+quote(request.query_params['hub'][:300],safe='')
+    room_id=request.query_params.get('room','')
+    if room_id:
+        games_room_for(user_id,room_id,game_id);query+='&room='+room_id
+    response=RedirectResponse(request.url.path+query,status_code=303,headers=headers)
+    isolated=games_requires_window(json.loads(games_project(game_id)['manifest'])) or games_preferences_for(user_id,game_id).get('inputDevice')=='gamepad' or bool(room_id) or '/_mediahub/controller/' in request.url.path
+    response.set_cookie('mh_game_'+game_id,cookie_token,max_age=8*3600,httponly=True,samesite='lax' if isolated else 'strict',secure=request.url.scheme=='https',path='/play/'+game_id+'/')
+    return response
+
+
+def games_room_for(user_id,room_id,game_id=''):
+    """Комната доступна только своему аккаунту, своей игре и до истечения срока."""
+    with cache_db() as con:row=con.execute('select * from games_control_rooms where id=? and user_id=? and revoked=0 and expires>?',(room_id,user_id,time.time())).fetchone()
+    if not row or game_id and row['game_id']!=game_id:raise HTTPException(404,'Игровой сеанс закрыт или принадлежит другому аккаунту')
+    return dict(row)
+
+
+def games_room_create(game_id,device):
+    """Создать один действующий игровой сеанс выбранного ТВ своего аккаунта."""
+    games_project(game_id);target=REMOTE_DEVICES.get((auth_user_id(),device))
+    if not target or target['kind']!='tv' or not remote_public(target)['online']:raise HTTPException(404,'Откройте MediaHub на телевизоре под тем же аккаунтом')
+    if not target.get('games'):raise HTTPException(409,'Обновите MediaHub на телевизоре до версии с игровым пультом')
+    if not games_https_state().get('active'):raise HTTPException(409,'Сначала подключите HTTPS игр в настройках хаба')
+    now=time.time();ident=secrets.token_hex(16)
+    with cache_db() as con:
+        con.execute('delete from games_control_rooms where expires<?',(now,))
+        con.execute('update games_control_rooms set revoked=1 where user_id=? and device=?',(auth_user_id(),device))
+        con.execute('insert into games_control_rooms(id,user_id,game_id,device,device_name,created_at,expires) values(?,?,?,?,?,?,?)',(ident,auth_user_id(),game_id,device,target['name'] or 'Телевизор',now,now+8*3600))
+    return games_room_for(auth_user_id(),ident,game_id)
+
+
+def games_room_list(user_id):
+    """Показать свои запущенные или ещё запускающиеся игры на ТВ."""
+    now=time.time()
+    with cache_db() as con:rows=con.execute('select r.*,g.title from games_control_rooms r join games_projects g on g.id=r.game_id where r.user_id=? and r.revoked=0 and r.expires>? and (r.receiver_seen>? or r.created_at>?) order by r.created_at desc',(user_id,now,now-30,now-90)).fetchall()
+    return [{'id':r['id'],'gameId':r['game_id'],'title':r['title'],'device':r['device'],'deviceName':r['device_name'],'online':r['receiver_seen']>now-15} for r in rows]
+
+
+@app.post('/api/games/tv')
+async def games_tv(request:Request,game_id:str=Form(...),device:str=Form(''),room_id:str=Form('')):
+    """Запустить игру на своём ТВ или открыть пульт уже работающего сеанса."""
+    room=games_room_for(auth_user_id(),room_id,game_id) if room_id else games_room_create(game_id,device)
+    if not room_id:
+        target=REMOTE_DEVICES.get((auth_user_id(),room['device']));REMOTE_SEQ[0]=max(REMOTE_SEQ[0]+1,int(time.time()*1000))
+        command={'id':REMOTE_SEQ[0],'action':'game','at':time.time(),'gameId':game_id,'room':room['id'],'title':games_project(game_id)['title']}
+        target['queue']=[c for c in target['queue'] if c['action'] not in {'game','play'}][-19:]+[command]
+        if target['event']:target['event'].set()
+    secure=games_https_state()
+    if not secure.get('active'):raise HTTPException(409,'Для пульта нужен HTTPS игр')
+    token=secrets.token_urlsafe(32)
+    with cache_db() as con:con.execute('insert into games_tickets values(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),game_id,auth_user_id(),time.time()+120))
+    origin=quote(str(request.base_url).rstrip('/'),safe='')
+    return {'url':f'{secure["url"]}/play/{game_id}/web/_mediahub/controller/{room["id"]}?ticket={token}&hub={origin}','room':room['id'],'title':games_project(game_id)['title'],'requirements':{},'controller':True,'message':'Игра отправлена на ТВ. Смартфон — ваш контроллер'}
+
+
+@games_app.get('/play/{game_id}/web/_mediahub/controller/{room_id}')
+def games_controller_page(request:Request,game_id:str,room_id:str):
+    """Открыть лёгкий контроллер без загрузки движка и игровых ресурсов на телефон."""
+    ticket=request.query_params.get('ticket')
+    if ticket:
+        with cache_db() as con:row=con.execute('select user_id from games_tickets where token_hash=? and game_id=? and expires>?',(hashlib.sha256(ticket.encode()).hexdigest(),game_id,time.time())).fetchone()
+        if not row:raise HTTPException(401,'Откройте пульт заново из хаба')
+        games_room_for(row['user_id'],room_id,game_id)
+        return games_exchange_ticket(request,game_id,row['user_id'],{'Cache-Control':'private, no-store'})
+    user_id=games_cookie_user(request,game_id);games_room_for(user_id,room_id,game_id)
+    page='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MediaHub · Пульт игры</title></head><body style="margin:0;background:#111214"><canvas id="canvas" width="16" height="9"></canvas></body></html>'
+    return HTMLResponse(games_runtime_html(page,request,game_id,user_id,room_id),headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'"})
+
+
+def games_validate_control(value):
+    """Принять ограниченный снимок ввода, без команд движка и произвольного кода."""
+    import math
+    if not isinstance(value,dict) or type(value.get('seq')) is not int or not 0<=value['seq']<=9007199254740991:raise ValueError('Неверный номер ввода')
+    actions=value.get('actions',[])
+    if not isinstance(actions,list) or len(actions)>64 or any(not isinstance(a,str) or not re.fullmatch(r'(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-2]|Backquote|Space|Enter|Escape|Tab|Backspace|ShiftLeft|ControlLeft|AltLeft|Arrow(?:Up|Down|Left|Right)|mouse:[012]|pad:(?:[0-9]|1[0-5]))',a) for a in actions):raise ValueError('Неверные кнопки')
+    result={'type':'input','seq':value['seq'],'actions':list(dict.fromkeys(actions)),'lookActive':value.get('lookActive') is True}
+    sent=value.get('sentAt',time.time()*1000)
+    if type(sent) not in (int,float) or not math.isfinite(sent):raise ValueError('Неверное время ввода')
+    result['serverTime']=sent
+    for name,count,limit in [('axes',4,3),('padAxes',4,1),('look',2,200)]:
+        vector=value.get(name,[0]*count)
+        if not isinstance(vector,list) or len(vector)!=count or any(type(n) not in (int,float) or not math.isfinite(n) or abs(n)>limit for n in vector):raise ValueError('Неверные оси')
+        result[name]=vector
+    return result
+
+
+async def games_control_send(entry,role,payload):
+    """Не накапливать очередь ввода для зависшего получателя."""
+    peer=entry.get(role)
+    if not peer:return
+    try:
+        async with entry[role+'_lock']:await asyncio.wait_for(peer.send_json(payload),.3)
+    except (Exception,asyncio.TimeoutError):
+        if entry.get(role) is peer:entry.pop(role,None)
+        try:await peer.close(code=1013)
+        except Exception:pass
+
+
+@games_app.websocket('/play/{game_id}/web/_mediahub/control/{room_id}/socket')
+async def games_control_socket(socket:WebSocket,game_id:str,room_id:str):
+    """Соединить один пульт и один ТВ своего аккаунта с отпусканием при обрыве."""
+    role=socket.query_params.get('role','');entry=None;valid=False
+    try:
+        if role not in {'controller','receiver'}:raise ValueError('Неверная роль')
+        expected=str(socket.base_url).replace('wss://','https://').replace('ws://','http://').rstrip('/')
+        if socket.headers.get('origin','').rstrip('/')!=expected:raise ValueError('Неверный Origin')
+        user_id=await asyncio.to_thread(games_cookie_user,socket,game_id);room=await asyncio.to_thread(games_room_for,user_id,room_id,game_id)
+        await socket.accept()
+        entry=GAMES_CONTROL_CONNECTIONS.setdefault(room_id,{'controller_lock':asyncio.Lock(),'receiver_lock':asyncio.Lock()})
+        previous=entry.get(role);entry[role]=socket;valid=True
+        if previous and previous is not socket:
+            try:await previous.close(code=4001)
+            except Exception:pass
+        peer='receiver' if role=='controller' else 'controller'
+        await games_control_send(entry,role,{'type':'hello','serverTime':time.time()*1000})
+        await games_control_send(entry,role,{'type':'peer','connected':bool(entry.get(peer))})
+        await games_control_send(entry,peer,{'type':'peer','connected':True})
+        last_seq=-1;window=time.monotonic();count=0;checked=0
+        while entry.get(role) is socket:
+            now=time.monotonic()
+            if now-checked>5:
+                room=await asyncio.to_thread(games_room_for,user_id,room_id,game_id);checked=now
+                if role=='receiver':
+                    with cache_db() as con:con.execute('update games_control_rooms set receiver_seen=? where id=?',(time.time(),room_id))
+            try:raw=await asyncio.wait_for(socket.receive_text(),2)
+            except asyncio.TimeoutError:
+                await games_control_send(entry,role,{'type':'ping'});continue
+            if len(raw)>131072:raise ValueError('Слишком большой пакет')
+            if now-window>1:window=now;count=0
+            count+=1
+            if count>120:raise ValueError('Слишком частый ввод')
+            message=json.loads(raw)
+            if not isinstance(message,dict):raise ValueError('Неверное сообщение')
+            if message.get('type')=='ping':continue
+            if role=='receiver' and message.get('type')=='status':
+                await games_control_send(entry,'controller',{'type':'status','ready':message.get('ready') is True});continue
+            if role!='controller':raise ValueError('ТВ не передаёт команды пульта')
+            if message.get('type')=='input':
+                state=games_validate_control(message)
+                if state['seq']<=last_seq:continue
+                last_seq=state['seq'];age=time.time()*1000-state['serverTime']
+                if age>500 or age< -1000:await games_control_send(entry,'receiver',{'type':'release'});continue
+                await games_control_send(entry,'receiver',state)
+            elif message.get('type')=='config':
+                preferences=games_validate_preferences(message.get('preferences'));await asyncio.to_thread(games_store_preferences,user_id,game_id,preferences)
+                await games_control_send(entry,'receiver',{'type':'config','preferences':preferences})
+            elif message.get('type')=='command' and message.get('action') in {'menu','exit'}:await games_control_send(entry,'receiver',{'type':'command','action':message['action']})
+            else:raise ValueError('Неизвестная команда')
+    except (Exception,WebSocketDisconnect):
+        try:await socket.close(code=1008)
+        except Exception:pass
+    finally:
+        if valid and entry and entry.get(role) is socket:
+            entry.pop(role,None);peer='receiver' if role=='controller' else 'controller'
+            await games_control_send(entry,peer,{'type':'release'});await games_control_send(entry,peer,{'type':'peer','connected':False})
+            if role=='receiver':
+                with cache_db() as con:con.execute('update games_control_rooms set receiver_seen=0 where id=?',(room_id,))
+            if not entry.get('receiver') and not entry.get('controller'):GAMES_CONTROL_CONNECTIONS.pop(room_id,None)
+
+
+@games_app.get('/play/{game_id}/{asset:path}')
+def games_asset(request:Request,game_id:str,asset:str):
+    """Раздать только файлы web выбранной игры по отдельному игровому пропуску."""
+    if not re.fullmatch(r'[0-9a-f]{32}',game_id) or not games_safe_member(asset) or not asset.startswith('web/'):raise HTTPException(404)
+    ticket=request.query_params.get('ticket') or request.cookies.get('mh_game_'+game_id,'')
+    with cache_db() as con:
+        row=con.execute('select user_id from games_tickets where token_hash=? and game_id=? and expires>?',(hashlib.sha256(ticket.encode()).hexdigest(),game_id,time.time())).fetchone()
+    if not row:raise HTTPException(401,'Откройте игру заново из вкладки «Игры» в MediaHub')
+    root=(games_root()/game_id/'web').resolve();target=(games_root()/game_id/asset).resolve()
+    if not target.is_relative_to(root) or not target.is_file():raise HTTPException(404)
+    headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'private, no-store',
+        'Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp',
+        'Content-Security-Policy':"default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' blob:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"}
+    if request.query_params.get('ticket'):return games_exchange_ticket(request,game_id,row['user_id'],headers)
+    if target.suffix.lower() in {'.html','.htm'} and target.stat().st_size<=8*1024**2:
+        project=games_project(game_id)
+        if asset==project['entrypoint']:
+            content=games_runtime_html(target.read_text(encoding='utf-8',errors='replace'),request,game_id,row['user_id'])
+            return HTMLResponse(content,headers=headers)
+    if target.suffix.lower()=='.js' and target.stat().st_size<=12*1024**2:
+        project=games_project(game_id)
+        if 'halflife' in str(json.loads(project['manifest']).get('adapter_id','')):
+            content=target.read_text(encoding='utf-8',errors='replace')
+            if 'async onAfterLoad(t){' in content or '()=>window.innerWidth' in content:return Response(games_xash_script(content),media_type='application/javascript',headers=headers)
+        if 'heroes3' in str(json.loads(project['manifest']).get('adapter_id','')) and target.name=='heroes3-launcher.js':
+            content=target.read_text(encoding='utf-8',errors='replace')
+            content=content.replace("'/win2web/heroes3/'","'/mediahub/'+window.MediaHubGameRuntime.saveScope+'/heroes3/'")
+            original="await fetch(item.url).then(response=>{if(!response.ok)throw Error(item.path+': '+response.status);return response.arrayBuffer()}).then(buffer=>new Uint8Array(buffer))"
+            content=content.replace(original,'await window.MediaHubGameRuntime.fetchGameFile(item.url)')
+            original_loop="const bytes=item.file?new Uint8Array(await item.file.arrayBuffer()):await window.MediaHubGameRuntime.fetchGameFile(item.url);\n      const target=ROOT+'/'+item.path;engine.FS.mkdirTree(target.slice(0,target.lastIndexOf('/')));engine.FS.writeFile(target,bytes);"
+            content=content.replace(original_loop,'await window.MediaHubGameRuntime.installGameFile(engine,ROOT,item);')
+            content=content.replace("await new Promise((resolve,reject)=>engine.FS.syncfs(false,error=>error?reject(error):resolve()));","engine.FS.writeFile(ROOT+'/.mediahub-package',window.MediaHubGameRuntime.packageVersion);await new Promise((resolve,reject)=>engine.FS.syncfs(false,error=>error?reject(error):resolve()));")
+            return Response(content,media_type='application/javascript',headers=headers)
+    return FileResponse(target,headers=headers)
+
+
+def games_validate_preferences(value):
+    """Принять только безопасные параметры запуска и ограниченную раскладку кнопок."""
+    if not isinstance(value,dict):raise HTTPException(400,'Настройки должны быть объектом')
+    result={'quality':'balanced','fps':60,'volume':70,'muted':False,'controls':'auto','touch':'auto','opacity':0.28,'scale':1.0,'sensitivity':1.0,'leftSensitivity':value.get('sensitivity',1.0),'rightSensitivity':value.get('sensitivity',1.0),'touchpadSensitivity':value.get('sensitivity',1.0),'inputDevice':'auto','leftMode':'stick','leftRadius':70,'racingKeys':'arrows','rightMode':'auto','lookSpeed':500,'lookJitter':0.35,'lookFilter':0.0,'lookMaxStep':48,'gamepadDeadzone':0.18,'gamepadSensitivity':1.0,'movementSpeed':1.0,'moveThreshold':0.25,'leftDeadzone':0.12,'rightDeadzone':0.12,'leftCurve':1.0,'rightCurve':1.0,'leftScale':1.0,'rightScale':1.0,'touchpadScale':1.0,'invertLookY':False,'orientation':'auto','fit':'auto','autoFullscreen':True,'buttons':[],'customLayout':False}
+    choices={'inputDevice':{'auto','touch','gamepad','keyboard'},'leftMode':{'stick','panel','buttons'},'racingKeys':{'arrows','wasd'},'rightMode':{'auto','stick','touchpad','area','buttons'},'quality':{'performance','balanced','quality'},'controls':{'auto','shooter','cursor','gamepad','racing','custom','pc'},'touch':{'auto','on','off'},'orientation':{'auto','landscape','portrait'},'fit':{'auto','fill','contain','cover'},'moveKeys':{'wasd','arrows'},'rightStick':{'mouse','arrows','off'}}
+    for key,allowed in choices.items():
+        if key in value:
+            if not isinstance(value[key],str) or value[key] not in allowed:raise HTTPException(400,'Неизвестный параметр: '+key)
+            result[key]=value[key]
+    for key,low,high in [('volume',0,100),('opacity',0.1,0.9),('scale',0.6,1.6),('sensitivity',0.2,3),('leftSensitivity',0.2,3),('rightSensitivity',0.2,3),('touchpadSensitivity',0.2,3),('movementSpeed',0.1,3),('moveThreshold',0.05,0.9),('leftDeadzone',0,0.5),('rightDeadzone',0,0.5),('leftCurve',0.25,3),('rightCurve',0.25,3),('leftScale',0.5,2),('rightScale',0.5,2),('touchpadScale',0.5,2),('lookSpeed',100,2000),('lookJitter',0,3),('lookFilter',0,0.8),('lookMaxStep',4,200),('gamepadDeadzone',0,0.5),('gamepadSensitivity',0.2,3),('leftRadius',30,160)]:
+        if key in value:
+            number=value[key]
+            if type(number) not in (int,float) or not low<=number<=high:raise HTTPException(400,'Недопустимое значение: '+key)
+            result[key]=number
+    if 'fps' in value:
+        if type(value['fps']) is not int or value['fps'] not in (30,60,120):raise HTTPException(400,'Лимит FPS: 30, 60 или 120')
+        result['fps']=value['fps']
+    for key in ('muted','autoFullscreen','padMouse','customLayout','invertLookY','leftEnabled','rightEnabled','touchpadEnabled'):
+        if key in value:
+            if type(value[key]) is not bool:raise HTTPException(400,'Неверный переключатель: '+key)
+            result[key]=value[key]
+    for key in ('leftX','leftY','rightX','rightY','touchpadX','touchpadY'):
+        if key in value:
+            if type(value[key]) not in (int,float) or not 3<=value[key]<=97:raise HTTPException(400,'Стик должен находиться внутри экрана')
+            result[key]=value[key]
+    action_re=r'(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-2]|Backquote|Space|Enter|Escape|Tab|Backspace|ShiftLeft|ControlLeft|AltLeft|Arrow(?:Up|Down|Left|Right)|mouse:[012]|wheel:(?:up|down)|pad:(?:[0-9]|1[0-5]))'
+    for name in ('padMap','mouseMap'):
+        if name not in value:continue
+        pad=value[name]
+        if not isinstance(pad,list) or len(pad)!=16 or any(not isinstance(x,str) or (x and not re.fullmatch(action_re,x)) for x in pad):raise HTTPException(400,'Неверная раскладка геймпада')
+        result[name]=pad
+    if 'roleKeys' in value:
+        keys=value['roleKeys']
+        if not isinstance(keys,dict) or any(k not in {'jump','crouch','fire','alt','use','reload','sprint','weapon','map','menu'} or not isinstance(v,str) or not re.fullmatch(action_re,v) for k,v in keys.items()):raise HTTPException(400,'Неверные клавиши действий игры')
+        result['roleKeys']=dict(keys)
+    buttons=value.get('buttons',[])
+    if not isinstance(buttons,list) or len(buttons)>100:raise HTTPException(400,'В раскладке допускается до 100 кнопок')
+    ids=set()
+    for button in buttons:
+        if not isinstance(button,dict):raise HTTPException(400,'Неверная кнопка')
+        ident=button.get('id','');action=button.get('action','');label=button.get('label','')
+        if not isinstance(ident,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,32}',ident) or ident in ids:raise HTTPException(400,'Неверный идентификатор кнопки')
+        if not isinstance(label,str) or not 1<=len(label)<=18:raise HTTPException(400,'Подпись кнопки: до 18 символов')
+        if not isinstance(action,str) or not re.fullmatch(r'(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-2]|Backquote|Space|Enter|Escape|Tab|Backspace|ShiftLeft|ControlLeft|AltLeft|Arrow(?:Up|Down|Left|Right)|mouse:[012]|wheel:(?:up|down)|pad:(?:[0-9]|1[0-5]))',action):raise HTTPException(400,'Выберите клавишу, кнопку мыши или геймпада')
+        for key in ('x','y'):
+            if type(button.get(key)) not in (int,float) or not 3<=button[key]<=97:raise HTTPException(400,'Кнопка должна находиться внутри экрана')
+        result['buttons'].append({'id':ident,'label':label,'action':action,'x':button['x'],'y':button['y']});ids.add(ident)
+    layouts=value.get('layouts',{})
+    layout_keys={'buttons','customLayout','leftMode','rightMode','racingKeys'}|{kind+suffix for kind in ('left','right','touchpad') for suffix in ('X','Y','Scale','Enabled')}
+    if not isinstance(layouts,dict) or len(layouts)>5 or set(layouts)-{'shooter','cursor','gamepad','racing','custom'}:raise HTTPException(400,'Неизвестная схема управления')
+    result['layouts']={}
+    for name,layout in layouts.items():
+        if not isinstance(layout,dict) or set(layout)-layout_keys:raise HTTPException(400,'Неверное содержимое схемы')
+        checked=games_validate_preferences(layout)
+        result['layouts'][name]={key:checked[key] for key in layout_keys if key in layout}
+    return result
+
+
+def games_controls(value):
+    """Оставить из раскладки только клавиши действий, кнопки геймпада и стики, проверив их."""
+    if not isinstance(value,dict):raise HTTPException(400,'Раскладка должна быть объектом')
+    present={k:value[k] for k in ('roleKeys','padMap','mouseMap','moveKeys','rightStick') if k in value}
+    checked=games_validate_preferences(present)
+    return {k:checked[k] for k in present}
+
+
+def games_shared_controls(row):
+    """Общая раскладка игры: из пакета (mediahub_controls), поверх — сохранённая автором или администратором."""
+    result={}
+    for source in (json.loads(row['manifest']).get('mediahub_controls'),json.loads(row['metadata']).get('controls')):
+        try:controls=games_controls(source) if source else {}
+        except HTTPException:continue
+        keys={**result.get('roleKeys',{}),**controls.get('roleKeys',{})}
+        result.update(controls)
+        if keys:result['roleKeys']=keys
+    return result
+
+
+def games_preferences_for(user_id,game_id):
+    """Личные настройки игрока поверх общей раскладки игры и безопасных значений по умолчанию."""
+    with cache_db() as con:
+        row=con.execute('select preferences from account_game_preferences where user_id=? and game_id=?',(user_id,game_id)).fetchone()
+        project=con.execute('select manifest,metadata from games_projects where id=?',(game_id,)).fetchone()
+    shared=games_shared_controls(project) if project else {}
+    try:own=json.loads(row['preferences']) if row else {}
+    except ValueError:own={}
+    if not isinstance(own,dict):own={}
+    merged={**shared,**own}
+    if shared.get('roleKeys') or own.get('roleKeys'):merged['roleKeys']={**shared.get('roleKeys',{}),**(own.get('roleKeys') if isinstance(own.get('roleKeys'),dict) else {})}
+    try:return games_validate_preferences(merged)
+    except HTTPException:
+        try:return games_validate_preferences(shared)
+        except HTTPException:return games_validate_preferences({})
+
+
+def games_store_preferences(user_id,game_id,value):
+    """Сохранить настройки одного аккаунта, не изменяя общую карточку игры."""
+    settings=games_validate_preferences(value)
+    with cache_db() as con:con.execute('insert or replace into account_game_preferences values(?,?,?)',(user_id,game_id,json.dumps(settings,ensure_ascii=False)))
+    return settings
+
+
+@app.get('/api/games/preferences')
+def games_get_preferences(game_id:str=Query(...)):
+    """Вернуть настройки текущего игрока для выбранной игры."""
+    games_project(game_id)
+    return {'preferences':games_preferences_for(auth_user_id(),game_id)}
+
+
+@app.post('/api/games/preferences')
+def games_save_preferences(game_id:str=Form(...),preferences:str=Form(...)):
+    """Сохранить персональное качество и сенсорную раскладку из портала."""
+    games_project(game_id)
+    if len(preferences)>131072:raise HTTPException(400,'Слишком большая раскладка')
+    try:value=json.loads(preferences)
+    except ValueError:raise HTTPException(400,'Не удалось прочитать настройки') from None
+    return {'preferences':games_store_preferences(auth_user_id(),game_id,value),'message':'Настройки игры сохранены'}
+
+
+def games_cookie_user(request,game_id):
+    """Проверить игровую cookie без доступа к сессиям и API основного портала."""
+    if not re.fullmatch(r'[0-9a-f]{32}',game_id):raise HTTPException(404)
+    ticket=request.cookies.get('mh_game_'+game_id,'')
+    with cache_db() as con:row=con.execute('select user_id from games_tickets where token_hash=? and game_id=? and expires>?',(hashlib.sha256(ticket.encode()).hexdigest(),game_id,time.time())).fetchone()
+    if not row:raise HTTPException(401,'Откройте игру заново из хаба')
+    return row['user_id']
+
+
+@games_app.post('/play/{game_id}/web/_mediahub/preferences')
+async def games_runtime_preferences(request:Request,game_id:str):
+    """Сохранить настройки из изолированной игры только для владельца её пропуска."""
+    user_id=games_cookie_user(request,game_id)
+    if request.headers.get('x-mediahub-game')!='1' or (request.headers.get('origin') and request.headers['origin'].rstrip('/')!=str(request.base_url).rstrip('/')):raise HTTPException(403,'Настройки сохраняются только из игрового экрана')
+    if request.headers.get('x-mediahub-player')!=games_player_scope(user_id,game_id):raise HTTPException(409,'В этом браузере сменился аккаунт. Откройте игру заново из своего аккаунта')
+    if len(await request.body())>131072:raise HTTPException(400,'Слишком большая раскладка')
+    try:value=await request.json()
+    except ValueError:raise HTTPException(400,'Не удалось прочитать настройки') from None
+    return {'preferences':games_store_preferences(user_id,game_id,value)}
+
+
+@games_app.post('/play/{game_id}/web/_mediahub/controls')
+async def games_runtime_controls(request:Request,game_id:str):
+    """Сохранить раскладку игры по умолчанию для всех аккаунтов: только автор игры или администратор."""
+    user_id=games_cookie_user(request,game_id)
+    if request.headers.get('x-mediahub-game')!='1' or (request.headers.get('origin') and request.headers['origin'].rstrip('/')!=str(request.base_url).rstrip('/')):raise HTTPException(403,'Раскладка сохраняется только из игрового экрана')
+    with cache_db() as con:
+        user=con.execute('select is_admin from accounts where id=?',(user_id,)).fetchone()
+        row=con.execute('select owner_id,metadata from games_projects where id=?',(game_id,)).fetchone()
+    if not row or not user or not (user['is_admin'] or row['owner_id']==user_id):raise HTTPException(403,'Раскладку для всех сохраняет автор игры или администратор')
+    if len(await request.body())>65536:raise HTTPException(400,'Слишком большая раскладка')
+    try:value=await request.json()
+    except ValueError:raise HTTPException(400,'Не удалось прочитать раскладку') from None
+    controls=games_controls(value);meta=json.loads(row['metadata']);meta['controls']=controls
+    with cache_db() as con:con.execute('update games_projects set metadata=? where id=?',(json.dumps(meta,ensure_ascii=False),game_id))
+    return {'controls':controls,'message':'Раскладка сохранена для всех игроков'}
+
+
+@games_app.get('/mediahub-runtime.js')
+def games_runtime_source():
+    """Выдать единый клиент управления из основного frontend-файла без сторонних библиотек."""
+    source=(BASE_DIR/'templates'/'index.html').read_text(encoding='utf-8')
+    try:source=source.split('<script id="gamesRuntimeSource" type="text/plain">',1)[1].split('</script>',1)[0]
+    except IndexError:raise HTTPException(503,'Игровой интерфейс недоступен') from None
+    return Response(source,media_type='application/javascript',headers={'Cache-Control':'no-cache','Cross-Origin-Resource-Policy':'same-origin','X-Content-Type-Options':'nosniff'})
+
+
+def games_player_scope(user_id,game_id):
+    """Постоянное отдельное пространство сохранений аккаунта и игры без раскрытия ID игрока."""
+    return hashlib.sha256(('mediahub-game-player-v1:'+str(user_id)+':'+game_id).encode()).hexdigest()[:32]
+
+
+def games_runtime_html(content,request,game_id,user_id,controller_room=''):
+    """Подключить общий запуск к игре, сохранив исходный пакет на диске без изменений."""
+    row=games_project(game_id);manifest=json.loads(row['manifest']);adapter=str(manifest.get('adapter_id',''))
+    controls='shooter' if 'halflife' in adapter or adapter.startswith('recomp:') else 'cursor' if any(x in adapter for x in ('heroes','vcmi','strategy')) else 'gamepad'
+    origin=request.query_params.get('hub','')
+    if not re.fullmatch(r'https?://(?:[A-Za-z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?',origin):origin=''
+    with cache_db() as con:owner=con.execute('select is_admin from accounts where id=?',(user_id,)).fetchone()
+    boot={'canShareControls':bool(owner and (owner['is_admin'] or row['owner_id']==user_id)),'controlsUrl':f'/play/{game_id}/web/_mediahub/controls','gameId':game_id,'saveScope':games_player_scope(user_id,game_id),'title':row['title'],'adapter':adapter,'detectedControls':controls,'preferences':games_preferences_for(user_id,game_id),
+        'resourceUrl':f'/play/{game_id}/web/_mediahub/resource','packageVersion':row['package_hash'],
+        'coverUrl':f'/play/{game_id}/web/_mediahub/cover' if json.loads(row['metadata']).get('poster') else '',
+        'preferencesUrl':f'/play/{game_id}/web/_mediahub/preferences','portalOrigin':origin,'requiresWindow':games_requires_window(manifest),'requirements':games_capabilities(manifest)}
+    room_id=controller_room or request.query_params.get('room','')
+    if room_id:
+        room=games_room_for(user_id,room_id,game_id)
+        boot['remote']={'room':room_id,'role':'controller' if controller_room else 'receiver','device':room['device_name'],'socket':f'/play/{game_id}/web/_mediahub/control/{room_id}/socket'}
+        boot['controller']=bool(controller_room)
+        if controller_room:boot['requirements']={};boot['requiresWindow']=False
+    data=json.dumps(boot,ensure_ascii=False).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+    injection='<script id="mediahub-game-boot" type="application/json">'+data+'</script><script src="/mediahub-runtime.js?v='+APP_VERSION+'"></script>'
+    if adapter.startswith('recomp:'):
+        hook='<script>window.MediaHubGameRuntime.attachRecompiled(Module);</script>'
+        content=re.sub(r'(?=<script\b[^>]*\bsrc=[\"\'](?:\./)?game\.js[\"\'])',lambda match:hook,content,count=1,flags=re.I)
+    match=re.search(r'<head\b[^>]*>',content,re.I)
+    return content[:match.end()]+injection+content[match.end():] if match else injection+content
+
+
+def games_xash_script(content):
+    """Подключить настройки и команды к известному интерфейсу WebXash, не меняя пакет."""
+    content=content.replace('async downloadZip(t,n,s){if(t)return await Dc(t,n,s)}',"async downloadZip(t,n,s){if(t){const bytes=await window.MediaHubGameRuntime.fetchGameFile('./'+n+t);s?.(100);return bytes.buffer}}",1)
+    content=content.replace('async initXash(t){','async initXash(t){t.launchArgs=window.MediaHubGameRuntime?.xashArgs(t.launchArgs)||t.launchArgs;',1)
+    content=content.replace('()=>window.innerWidth','()=>window.MediaHubGameRuntime?.renderSize()[0]??window.innerWidth')
+    content=content.replace('()=>window.innerHeight','()=>window.MediaHubGameRuntime?.renderSize()[1]??window.innerHeight')
+    return content.replace('async onAfterLoad(t){','async onAfterLoad(t){window.MediaHubGameRuntime?.attachXash(t.xash);',1)
+
+
+def games_requires_window(manifest):
+    """Определить движки, которым нужен защищённый отдельный контекст потоков."""
+    adapter=str(manifest.get('adapter_id','')).lower()
+    browser=manifest.get('browser') or {};required=browser.get('requires',[]) if isinstance(browser,dict) else []
+    if not isinstance(required,list):required=[]
+    return adapter.startswith('recomp:') or 'heroes3' in adapter or 'vcmi' in adapter or any(x in required for x in ('shared_array_buffer','threads','cross_origin_isolated','jspi','audio_worklet'))

@@ -207,7 +207,31 @@ if ! "$APPDIR/venv/bin/python" -m compileall -q "$APPDIR/app.py" "$APPDIR/cache_
   exit 1
 fi
 
+cat > /etc/systemd/system/mediahub-games.service <<EOF
+[Unit]
+Description=MediaHub isolated browser games
+After=network-online.target mediahub.service
+RequiresMountsFor=$MEDIA_ROOT_VALUE
+
+[Service]
+Type=simple
+WorkingDirectory=$APPDIR
+EnvironmentFile=/etc/mediahub.env
+ExecStart=$APPDIR/venv/bin/python -m uvicorn app:games_app --host 0.0.0.0 --port \${MEDIAHUB_GAMES_PORT}
+Environment=MEDIAHUB_GAMES_PORT=8091
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 systemctl daemon-reload
+systemctl enable mediahub-games.service >/dev/null
+systemctl restart mediahub-games.service
+PYTHONPATH="$APPDIR" "$APPDIR/venv/bin/python" -c 'from system_setup import games_configure_https; print(games_configure_https().get("message",""))'
 systemctl enable mediahub.service >/dev/null
 systemctl stop mediahub.service 2>/dev/null || true
 # Remove a stale MediaHub uvicorn from an older manual/systemd launch if it survived the stop.

@@ -124,10 +124,19 @@ SONARR_KEY=os.getenv("SONARR_API_KEY") or xml_key([
 PROWLARR_KEY=os.getenv("PROWLARR_API_KEY") or xml_key([
     "/var/lib/prowlarr/.config/Prowlarr/config.xml","/var/lib/prowlarr/config.xml"])
 
+_CONNECTIONS=[]
+_HTTP_SEND=httpx.Client.send
+def _send_after_commit(self,*args,**kwargs):
+    """Не держать запись в базу во время сетевого запроса: портал ждёт блокировку не дольше 8 секунд."""
+    for con in _CONNECTIONS:
+        if con.in_transaction:con.commit()
+    return _HTTP_SEND(self,*args,**kwargs)
+httpx.Client.send=_send_after_commit
+
 def db():
     CACHE_DB.parent.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(CACHE_DB,timeout=8)
-    con.row_factory=sqlite3.Row
+    con.row_factory=sqlite3.Row;_CONNECTIONS.append(con)
     con.execute("pragma busy_timeout=8000")
     try: con.execute("pragma journal_mode=WAL")
     except Exception: pass
@@ -358,12 +367,13 @@ def merge_filesystem_library(con):
     manual_index=manual_meta_index(con)
     for kind,root in (("movies",MOVIES_ROOT),("tv",TV_ROOT),("anime",ANIME_ROOT)):
         started=time.monotonic()
+        con.commit()  # обход диска может быть долгим — без открытой записи
         try:
             entries=scan_media_root(root,kind)
             arr_paths={
                 str(r["path"] or "").rstrip("/")
                 for r in con.execute(
-                    "select path from library_cache where kind=? and path is not null",(kind,)
+                    "select path from library_cache where kind=? and path is not null and catalog_source!='filesystem'",(kind,)
                 ).fetchall()
             }
             for x in entries:
@@ -383,16 +393,17 @@ def merge_filesystem_library(con):
                 # раздача была скачана.
                 page=manual_index.get(p) or download_meta_for(meta_index,p,x["title"])
                 extra={
-                    "genres":[],
-                    "runtime":0,
-                    "rating":None,
-                    "status":"local",
-                    "studio":"",
-                    "network":"",
+                    "genres":prev_extra.get("genres",[]),
+                    "runtime":prev_extra.get("runtime",0),
+                    "rating":prev_extra.get("rating"),
+                    "status":prev_extra.get("status") or "local",
+                    "studio":prev_extra.get("studio", ""),
+                    "network":prev_extra.get("network", ""),
                     "catalog":"filesystem",
                     "videoCount":x["count"],
-                    "needsMetadata":not bool(page)
+                    "needsMetadata":not bool(page or (prev and prev["poster"]))
                 }
+                extra={**prev_extra,**extra}
                 if page:
                     extra["sourceUrl"]=page.get("sourceUrl") or ""
                     extra["fromPage"]=True
@@ -404,10 +415,10 @@ def merge_filesystem_library(con):
                     (kind,item_key,title,year,overview,poster,path,added_at,has_file,
                      catalog_source,external_id,extra_json)
                     values(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (kind,key,(page or {}).get("title") or x["title"],
-                     (page or {}).get("year") or x["year"],
-                     (page or {}).get("overview") or f"Локальная медиатека · {x['count']} видео",
-                     (page or {}).get("poster") or None,
+                    (kind,key,(page or {}).get("title") or (prev["title"] if prev else "") or x["title"],
+                     (page or {}).get("year") or (prev["year"] if prev else "") or x["year"],
+                     (page or {}).get("overview") or (prev["overview"] if prev else "") or f"Локальная медиатека · {x['count']} видео",
+                     (page or {}).get("poster") or (prev["poster"] if prev else None),
                      p,x["added"],1,"filesystem","",
                      json.dumps(extra,ensure_ascii=False)))
             state(con,f"Filesystem {kind}",True,len(entries),started=started)
@@ -547,7 +558,7 @@ def refresh_tmdb_library_localization(con):
     with external_client(20) as client:
         for row in rows:
             current=row["title"] or ""
-            if has_cyrillic(current):continue
+            if has_cyrillic(current) and row["poster"] and row["overview"] and not str(row["overview"]).startswith("Локальная медиатека"):continue
             try:extra=json.loads(row["extra_json"] or "{}")
             except Exception:extra={}
             # Данные, подставленные пользователем со страницы-источника, не трогаем.

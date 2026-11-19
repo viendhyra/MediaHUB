@@ -1056,8 +1056,9 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
     }}'''
+    upload=proxy.replace('location / {','location = /api/games/upload {\n        client_max_body_size 4097m;')
     http=f'server {{ listen 80; listen [::]:80; server_name {domain}; {challenge} '
-    if not tls:return http+f'client_max_body_size 32m; {proxy} }}\n'
+    if not tls:return http+f'client_max_body_size 32m; {upload} {proxy} }}\n'
     return http+f'location / {{ return 301 {public_url}$request_uri; }} }}\n'+f'''server {{
     listen {tls_port} ssl; listen [::]:{tls_port} ssl; server_name {domain};
     ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;
@@ -1065,9 +1066,88 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
     ssl_protocols TLSv1.2 TLSv1.3;
     error_page 497 =307 {public_url}$request_uri;
     client_max_body_size 32m;
+    {upload}
     {proxy}
 }}
 '''
+
+
+def games_https_nginx_config(domain,backend_port=8091,tls_port=8092):
+    """Отдельный HTTPS-origin игр с существующим сертификатом хаба."""
+    domain=https_domain(domain);backend_port=int(backend_port);tls_port=int(tls_port)
+    if not 1024<=backend_port<=65535 or not 1024<=tls_port<=65535 or backend_port==tls_port:raise ValueError('Неверные порты игрового сервера')
+    return f'''server {{
+    listen {tls_port} ssl; listen [::]:{tls_port} ssl; server_name {domain};
+    ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{domain}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_comp_level 2;
+    gzip_types application/wasm application/octet-stream;
+    location / {{
+        proxy_pass http://127.0.0.1:{backend_port};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }}
+}}
+'''
+
+
+def games_configure_https():
+    """Подключить сертификат хаба к играм и увеличить лимит только для загрузки .w2w."""
+    state_file=STATE_DIR/'games-https.json';main=Path('/etc/nginx/sites-available/mediahub-https')
+    try:state=json.loads((STATE_DIR/'https.json').read_text())
+    except (OSError,ValueError):return {'active':False,'message':'Сначала настройте HTTPS хаба'}
+    if not state.get('active') or not main.is_file():return {'active':False,'message':'Сначала настройте HTTPS хаба'}
+    domain=https_domain(state.get('domain',''));env=read_env_file()
+    backend=int(env.get('MEDIAHUB_GAMES_PORT') or 8091);tls_port=int(env.get('MEDIAHUB_GAMES_HTTPS_PORT') or 8092)
+    hub_port=int(env.get('MEDIAHUB_PORT') or 8090)
+    if tls_port in {hub_port,int(state.get('listenPort') or 443)}:raise ValueError('HTTPS-порт игр должен отличаться от портов хаба')
+    for name in ('fullchain.pem','privkey.pem'):
+        if not (Path('/etc/letsencrypt/live')/domain/name).is_file():raise ValueError('Не найден действующий сертификат хаба')
+    conf=Path('/etc/nginx/sites-available/mediahub-games');link=Path('/etc/nginx/sites-enabled/mediahub-games')
+    previous=conf.read_text() if conf.exists() else None;original=main.read_text();linked=link.is_symlink()
+    try:
+        conf.write_text(games_https_nginx_config(domain,backend,tls_port))
+        if not link.exists():link.symlink_to(conf)
+        if 'location = /api/games/upload' not in original:
+            upload=f'''    location = /api/games/upload {{
+        client_max_body_size 4097m;
+        proxy_pass http://127.0.0.1:{hub_port};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_request_buffering off;
+        proxy_read_timeout 900s;
+        proxy_send_timeout 900s;
+    }}
+'''
+            if '    location / {' not in original:raise ValueError('Не удалось определить HTTPS-конфигурацию портала')
+            main.write_text(original.replace('    location / {',upload+'    location / {',1))
+        for args in (['nginx','-t'],['systemctl','reload','nginx']):
+            result=subprocess.run(args,capture_output=True,text=True,timeout=30)
+            if result.returncode:raise RuntimeError((result.stderr or result.stdout)[-400:])
+        result={'active':True,'url':'https://'+domain+(':'+str(tls_port) if tls_port!=443 else ''),'port':tls_port,
+            'message':'HTTPS игр настроен. Для доступа через интернет пробросьте TCP '+str(tls_port)+' на этот же порт сервера'}
+        state_file.write_text(json.dumps(result,ensure_ascii=False));return result
+    except Exception:
+        main.write_text(original)
+        if previous is None:
+            if not linked and link.is_symlink():link.unlink()
+            conf.unlink(missing_ok=True)
+        else:conf.write_text(previous)
+        subprocess.run(['nginx','-t'],capture_output=True,timeout=30)
+        subprocess.run(['systemctl','reload','nginx'],capture_output=True,timeout=30)
+        raise
 
 
 def https_nextcloud_certificate(domain,container,command):
