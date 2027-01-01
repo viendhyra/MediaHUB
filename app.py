@@ -2882,6 +2882,16 @@ async def _warm_setup_versions():
     task=asyncio.create_task(asyncio.to_thread(__import__("system_setup").warm_versions))
     SETUP_WARM_TASKS.add(task);task.add_done_callback(SETUP_WARM_TASKS.discard)
 
+@app.on_event("startup")
+async def _workspace_https_upgrade():
+    """Донастроить HTTPS после обычного обновления хаба без задержки запуска портала."""
+    async def apply():
+        """Сохранить доступность портала при ошибке проверки конфигурации nginx."""
+        try:await asyncio.to_thread(__import__("system_setup").workspace_configure_https)
+        except Exception as exc:print(f"Workspace HTTPS: {exc}",file=sys.stderr)
+    task=asyncio.create_task(apply())
+    SETUP_WARM_TASKS.add(task);task.add_done_callback(SETUP_WARM_TASKS.discard)
+
 UPDATE_REPO="viendhyra/MediaHUB"
 UPDATE_CACHE={}
 UPDATE_CHECK_LOCK=asyncio.Lock()

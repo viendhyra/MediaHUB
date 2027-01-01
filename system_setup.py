@@ -1321,6 +1321,51 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
 '''
 
 
+def workspace_configure_https():
+    """После штатного обновления добавить потоковую загрузку файлов в действующий HTTPS-сайт."""
+    state = _load_json(STATE_DIR / 'https.json', {})
+    main = Path('/etc/nginx/sites-available/mediahub-https')
+    if not isinstance(state, dict) or not state.get('active') or not main.is_file():
+        return {'active': False, 'message': 'HTTPS хаба не настроен'}
+    original = main.read_text(encoding='utf-8')
+    if 'location = /api/workspace/upload' in original:
+        return {'active': True, 'message': 'Загрузка Workspace через HTTPS уже настроена'}
+    if '    location / {' not in original:
+        raise RuntimeError('Не найдена точка вставки в HTTPS-конфигурации MediaHUB')
+    port = int(read_env_file().get('MEDIAHUB_PORT') or 8090)
+    if not 1 <= port <= 65535:
+        raise ValueError('Неверный порт MediaHUB')
+    upload = f'''    location = /api/workspace/upload {{
+        client_max_body_size 2049m;
+        proxy_pass http://127.0.0.1:{port};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }}
+'''
+    updated = original.replace('    location / {', upload + '    location / {', 1)
+    backup = main.with_name('mediahub-https.workspace-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.bak')
+    shutil.copy2(main, backup)
+    temporary = main.with_name('mediahub-https.workspace-tmp')
+    try:
+        temporary.write_text(updated, encoding='utf-8')
+        temporary.replace(main)
+        for args in (['nginx', '-t'], ['systemctl', 'reload', 'nginx']):
+            result = subprocess.run(args, text=True, capture_output=True, timeout=30)
+            if result.returncode:
+                raise RuntimeError((result.stderr or result.stdout)[-400:])
+    except Exception:
+        temporary.write_text(original, encoding='utf-8')
+        temporary.replace(main)
+        subprocess.run(['nginx', '-t'], capture_output=True, timeout=30)
+        subprocess.run(['systemctl', 'reload', 'nginx'], capture_output=True, timeout=30)
+        raise
+    return {'active': True, 'message': 'Загрузка Workspace через HTTPS настроена'}
+
+
 def games_https_nginx_config(domain,backend_port=8091,tls_port=8092):
     """Отдельный HTTPS-origin игр с существующим сертификатом хаба."""
     domain=https_domain(domain);backend_port=int(backend_port);tls_port=int(tls_port)

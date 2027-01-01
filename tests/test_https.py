@@ -3,6 +3,7 @@ import ast
 import hashlib
 import json
 import re
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -10,6 +11,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from datetime import datetime
 from unittest.mock import patch
 
 
@@ -75,6 +77,38 @@ class HttpsTests(unittest.TestCase):
             self.assertTrue(result['active']);self.assertFalse(result['running']);self.assertEqual(result['domain'],'old.example.ru')
             self.assertIn('ACME unavailable',result['message'])
             self.assertFalse(list((root/'var/lib/mediahub/acme/.well-known/acme-challenge').iterdir()))
+
+
+class WorkspaceHttpsUpgradeTests(unittest.TestCase):
+    def test_existing_https_upgrade_and_rollback(self):
+        """Обычное обновление дополняет сайт один раз и возвращает его при ошибке nginx."""
+        tree=ast.parse((Path(__file__).parents[1]/'system_setup.py').read_text(encoding='utf-8'))
+        nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='workspace_configure_https']
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary);state=root/'state';state.mkdir()
+            (state/'https.json').write_text(json.dumps({'active':True}))
+            main=root/'etc/nginx/sites-available/mediahub-https';main.parent.mkdir(parents=True)
+            original='server {\n    client_max_body_size 32m;\n    location / { proxy_pass http://127.0.0.1:8090; }\n}\n'
+            main.write_text(original)
+            calls=[];fail=[False]
+            def run(args,**kwargs):
+                calls.append(args)
+                return subprocess.CompletedProcess(args,1 if fail[0] and args==['nginx','-t'] else 0,'','invalid config' if fail[0] else '')
+            scope={'Path':lambda value:root/str(value).lstrip('/') if str(value).startswith('/etc/') else Path(value),
+                   'STATE_DIR':state,'_load_json':lambda path,default:json.loads(path.read_text()),
+                   'read_env_file':lambda:{'MEDIAHUB_PORT':'8090'},'datetime':datetime,'shutil':shutil,
+                   'subprocess':types.SimpleNamespace(run=run)}
+            exec(compile(ast.Module(body=nodes,type_ignores=[]),'system_setup.py','exec'),scope)
+            upgrade=scope['workspace_configure_https']
+            self.assertTrue(upgrade()['active'])
+            self.assertIn('location = /api/workspace/upload',main.read_text())
+            self.assertEqual(main.read_text().count('location = /api/workspace/upload'),1)
+            self.assertTrue(upgrade()['active'])
+            self.assertEqual(calls.count(['nginx','-t']),1)
+            main.write_text(original);fail[0]=True
+            with self.assertRaisesRegex(RuntimeError,'invalid config'):upgrade()
+            self.assertEqual(main.read_text(),original)
+            self.assertTrue(list(main.parent.glob('mediahub-https.workspace-*.bak')))
 
 
 if __name__=='__main__':unittest.main()
