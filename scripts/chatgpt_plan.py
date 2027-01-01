@@ -154,3 +154,37 @@ if __name__=='__main__':
         else:raise ValueError()
         print('Готово.')
     except Exception:sys.exit('Не удалось выполнить привязку. Проверьте порт, разрешение на использование плана и доступ к OpenAI.')
+
+
+def prepare_mobile(uid,port):
+    """Сформировать одноразовый запрос для локального обработчика в Android."""
+    with locked():
+        host=read('host') or {'id':uuid.uuid4().urn}
+        write('host',host)
+        old=read('profile')
+        if old and (old.get('uid')!=uid or old.get('access_token')):raise PermissionError()
+    state,nonce,verifier=[secrets.token_urlsafe(40) for _ in range(3)]
+    redirect=f'http://127.0.0.1:{port}/auth/callback'
+    args=dict(client_id=old.get('client_id',DYNAMIC),ext_agent_host_id=host['id'],
+              response_type='code',redirect_uri=redirect,resource=API,
+              scope='openid profile email offline_access resource.invoke '+SCOPE,
+              state=state,nonce=nonce,code_challenge_method='S256',
+              code_challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('='))
+    if not old:args['agent_name_hint']='MediaHUB'
+    return dict(url=BASE+'/authorize?'+urlencode(args),state=state),dict(
+        old=old,uid=uid,redirect=redirect,nonce=nonce,verifier=verifier,port=port)
+
+
+def complete_mobile(pending,code,client_id):
+    """Обменять код на сервере; вернуть клиенту только итог привязки."""
+    uid=pending['uid'];old=pending['old']
+    cid=client_id or old.get('client_id')
+    if not cid or cid==DYNAMIC or (old and cid!=old['client_id']):raise ValueError()
+    with httpx.Client(timeout=15,trust_env=False) as c:
+        data=c.post(BASE+'/oauth/token',data=dict(client_id=cid,code=code,code_verifier=pending['verifier'],
+            grant_type='authorization_code',redirect_uri=pending['redirect'],resource=API)).raise_for_status().json()
+        sub=validate(c,data,cid,pending['nonce'],old)
+    new=credentials(data,dict(uid=uid,subject=sub,client_id=cid))
+    with locked():
+        if read('profile')!=old:raise PermissionError()
+        write('profile',new)

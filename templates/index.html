@@ -627,7 +627,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <div id="gamesEditor" class="hidden"><form id="gamesCardForm" class="gamesForm"><h2>Карточка проекта</h2><input id="gamesEditId" name="game_id" type="hidden"><div class="gamesSourceRow"><label>Страница игры<input id="gamesSource" name="source_url" type="url" placeholder="https://…"></label><button id="gamesReadPage" type="button">Получить данные</button></div><p id="gamesPageStatus" role="status"></p><label>Название<input id="gamesTitle" name="title" required maxlength="160"></label><label>Обложка — ссылка<input id="gamesPoster" name="poster" type="url" maxlength="2048"></label><label>Описание<textarea id="gamesOverview" name="overview" rows="5" maxlength="12000"></textarea></label><div class="gamesFields"><label>Год<input id="gamesYear" name="year" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label><label>Жанры<input id="gamesGenres" name="genres" maxlength="500"></label><label>Игроков<select id="gamesPlayers" name="players"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Профиль запуска<select id="gamesProfile" name="profile"><option value="desktop">ПК</option><option value="mobile">Телефон</option><option value="tv">Телевизор</option></select></label></div><div class="gamesActions"><button type="submit" class="primary">Сохранить карточку</button><button id="gamesEditCancel" type="button">Закрыть</button></div><p id="gamesCardStatus" role="status"></p></form></div>
 </div></section>
 <div id="gamesPlayer" class="gamesPlayer hidden" role="dialog" aria-modal="true" aria-label="Игра"><button id="gamesMenuToggle" type="button" aria-label="Меню игры" aria-expanded="false"><svg class="mhIcon" aria-hidden="true"><use href="#ic-menu"/></svg></button><header><b id="gamesPlayerTitle"></b><span id="gamesPlayerStatus" role="status">Загрузка игры…</span><a id="gamesExternal" class="linkbtn" target="_blank" rel="noopener noreferrer">Открыть отдельно</a><button id="gamesPlayerSettings" type="button">Настройки игры</button><button id="gamesMoveControls" type="button">Двигать кнопки</button><button id="gamesKeyboard" type="button">Клавиатура</button><button id="gamesFullscreen" type="button">Полный экран</button><button id="gamesStop" type="button">Закрыть игру</button></header><div id="gamesFrameHost"></div></div>
-<section id="settingsPage" class="page hidden"><div class="panel"><div class="panelHead"><div><h1>Источники поиска</h1><p>Один плохой источник больше не тормозит остальные.</p></div><div><button id="networkTest">Диагностика сети</button><button id="testProviders">Проверить Prowlarr</button><button id="cacheRefresh">Обновить внешний кэш</button></div></div><div id="networkDiag" class="networkDiag hidden"></div><div class="discoverySettings"><h2>Источники новинок и метаданных</h2><div id="discoverySources" class="discoveryGrid"></div><p class="discoveryHint">TMDB — основной внешний каталог новинок и популярного для фильмов и сериалов, всегда с локализацией ru-RU. TVmaze — резерв для сериалов, AniLiberty — резерв новинок аниме. Необязательный источник не считается поломкой всей системы.</p></div><div class="bindingTabs"><button class="bindKind active" data-kind="movies">Фильмы</button><button class="bindKind" data-kind="tv">Сериалы</button><button class="bindKind" data-kind="anime">Аниме</button><button class="bindKind" data-kind="games">Игры</button></div><div id="bindings"></div><button id="saveBindings" class="primary wide">Сохранить привязки</button></div></section>
+<section id="settingsPage" class="page hidden"><div class="panel"><div class="panelHead"><div><h1>Источники поиска</h1><p>Один плохой источник больше не тормозит остальные.</p></div><div><button id="networkTest">Диагностика сети</button><button id="testProviders">Проверить Prowlarr</button><button id="cacheRefresh">Обновить внешний кэш</button></div></div><details class="sites35"><summary>Прямой поиск · торрент-сайты</summary><p>Сначала хаб проверяет включённые сайты подходящего раздела. Если совпадений нет, продолжает поиск в интернете. Статус показывает последнюю проверку с момента запуска хаба.</p><div id="siteRows35"></div><button id="save35" type="button" class="primary">Сохранить выбор</button> <button id="reload35" type="button">Обновить статус</button><p id="msg35" role="status"></p></details><div id="networkDiag" class="networkDiag hidden"></div><div class="discoverySettings"><h2>Источники новинок и метаданных</h2><div id="discoverySources" class="discoveryGrid"></div><p class="discoveryHint">TMDB — основной внешний каталог новинок и популярного для фильмов и сериалов, всегда с локализацией ru-RU. TVmaze — резерв для сериалов, AniLiberty — резерв новинок аниме. Необязательный источник не считается поломкой всей системы.</p></div><div class="bindingTabs"><button class="bindKind active" data-kind="movies">Фильмы</button><button class="bindKind" data-kind="tv">Сериалы</button><button class="bindKind" data-kind="anime">Аниме</button><button class="bindKind" data-kind="games">Игры</button></div><div id="bindings"></div><button id="saveBindings" class="primary wide">Сохранить привязки</button></div></section>
 </main>
 
 <div id="mobileNavBackdrop" class="mobileNavBackdrop"></div>
@@ -855,12 +855,31 @@ function assistant32(value="",section="movies"){
  if(!window.mediahubAccount?.isAdmin)det.hidden=true;
  else{
   web.disabled=true;
-  const state=document.createElement("p");det.insertBefore(state,web);
-  det.ontoggle=async()=>{if(!det.open)return;try{
-   const status=await read32("/api/assistant/plan");web.disabled=!status.linked;
-   state.textContent=status.linked?"ChatGPT привязан к вашему профилю.":"Для входа выполните команду на ПК, заменив USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же ПК.";
-   if(!status.linked){let pre=document.createElement("code");pre.style.display="block";pre.style.overflowWrap="anywhere";pre.textContent="ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:1455:127.0.0.1:1455 -t USER@HOST 'sudo /opt/mediahub/venv/bin/python -I /opt/mediahub/scripts/chatgpt_plan.py login "+status.uid+"'";state.append(pre)}
-  }catch(e){state.textContent=e.message}};
+  const state=document.createElement("section");state.className="link35";det.insertBefore(state,web);
+  let timer=0,waiting=0,checking=false;
+  async function check35(){
+   clearTimeout(timer);
+   if(!d.open||!det.open||checking)return;
+   checking=true;
+   try{
+    const status=await read32("/api/assistant/plan");web.disabled=!status.linked;
+    if(status.linked){waiting=0;state.textContent="✓ ChatGPT подключён к вашему профилю";return}
+    if(!state.querySelector("a")){
+     state.innerHTML='<a class="connect35" href="mediahub://chatgpt/connect" rel="noreferrer">Подключить ChatGPT</a><small>На Android откройте MediaHUB 0.32.3 или новее с тем же профилем администратора. Подтвердите адрес хаба и войдите на странице OpenAI. Нужен HTTPS или защищённое подключение по VPN.</small><span role="status"></span><button type="button">Проверить подключение</button><details><summary>Другой способ · компьютер</summary><p>Замените USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же компьютере.</p><code></code></details>';
+     state.querySelector("code").textContent="ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:1455:127.0.0.1:1455 -t USER@HOST 'sudo /opt/mediahub/venv/bin/python -I /opt/mediahub/scripts/chatgpt_plan.py login "+status.uid+"'";
+     const a=state.querySelector("a");
+     if(/Android/i.test(navigator.userAgent))a.href="intent://chatgpt/connect#Intent;scheme=mediahub;package=ru.mediahub.app;end";
+     else{a.removeAttribute("href");a.textContent="Подключение с телефона Android";a.className=""}
+     a.onclick=()=>{waiting=Date.now()+300000;state.querySelector("span").textContent="После входа вернитесь сюда. Если приложение не открылось, выберите ChatGPT в поиске APK.";timer=setTimeout(check35,4000)};
+     state.querySelector("button").onclick=()=>{state.querySelector("span").textContent="Проверяю…";check35()};
+    }else if(waiting<Date.now())state.querySelector("span").textContent="Аккаунт пока не подключён.";
+   }catch(e){state.textContent=e.message;web.disabled=true}
+   finally{checking=false;if(d.open&&det.open&&waiting>Date.now()&&!document.hidden)timer=setTimeout(check35,4000)}
+  }
+  det.ontoggle=check35;
+  const resume=()=>{if(!document.hidden&&det.open&&d.open)check35()};
+  document.addEventListener("visibilitychange",resume);
+  d.addEventListener("close",()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",resume)},{once:true})
  }
  web.onclick=async()=>{
   if(!f.reportValidity())return;let n=start();
@@ -1809,7 +1828,7 @@ function renderDetailReleases(items,note=""){
   let isPack=(inf.pt==="series-pack"||inf.pt==="multi-season");
   let pack=isPack?`<span class="packBadge">${inf.nums.length?`S${String(Math.min(...inf.nums)).padStart(2,"0")}–S${String(Math.max(...inf.nums)).padStart(2,"0")}`:"ВСЕ СЕЗОНЫ"}</span>`:"";
   if(!isPack&&inf.nums.length===1)pack=`<span class="seasonBadge">S${String(inf.nums[0]).padStart(2,"0")}</span>`;
-  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
+  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}${y.sourcePage&&y.sourcePage.startsWith("https://")?'<a target="_blank" rel="noopener noreferrer" href="'+esc(y.sourcePage)+'">Страница раздачи ↗</a>':""}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
  box.innerHTML=`<div class="detailReleaseHead"><h2>Доступные релизы</h2>${note?`<span class="releaseCacheNote">${esc(note)}</span>`:""}</div>`+groups.map(g=>`<div class="releaseGroup"><h3>${esc(g[0])}<small>${g[1].length}</small></h3><div class="releaseGrid detailList">${g[1].map(([y,i])=>card(y,i)).join("")}</div></div>`).join("");
  box.querySelectorAll(".detailGrab").forEach(b=>b.onclick=()=>openRelease(detailReleaseResults[+b.dataset.i]));
  const prior=box.filters33||{};
@@ -1827,10 +1846,10 @@ function preview33(x,token){
  if(lastReleases.token===token&&lastReleases.items.length){renderDetailReleases(lastReleases.items,lastReleases.note);return}
  box.innerHTML='<button class="primary" type="button" id="find33">Искать раздачи</button><p role="status">Проверьте название, год и описание. Затем выберите качество и озвучку.</p>';
  const btn=box.querySelector("button"),status=box.querySelector("p");
- if(pendingRelease33===token){btn.disabled=true;status.textContent="Ищу у подключённых поставщиков…"}
+ if(pendingRelease33===token){btn.disabled=true;status.textContent="Ищу открытые страницы раздач…"}
  btn.onclick=async()=>{
   if(pendingRelease33===token||!mediaCardAlive(token))return;
-  pendingRelease33=token;btn.disabled=true;status.textContent="Ищу у подключённых поставщиков…";
+  pendingRelease33=token;btn.disabled=true;status.textContent="Ищу открытые страницы раздач…";
   const args=new URLSearchParams({q:x.title,kind:x.kind||kind,year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
   const provider=$("searchProvider").value;if(provider)args.set("provider",provider);
   try{
@@ -2462,7 +2481,27 @@ async function loadDiscoverySources(){
   }).join("");
  }catch(e){$("discoverySources").innerHTML=""}
 }
-async function loadBindings(){let r=await fetch("/api/provider-bindings");bindingData=await r.json();renderBindings();refreshProviderSelect()}
+async function sites35(save=false){
+ const box=$("siteRows35"),btn=$("save35"),msg=$("msg35");
+ if(!window.mediahubAccount?.isAdmin){box.closest("details").hidden=true;return}
+ box.closest("details").hidden=false;
+ btn.disabled=true;msg.textContent="Проверяю…";
+ try{
+  const args=save?{off:[...box.querySelectorAll("input:not(:checked)")].map(z=>z.value).join(" ")}:null;
+  const data=await read32("/api/assistant/sites",args);
+  box.replaceChildren();
+  for(let x of data.items){
+   let row=document.createElement("label");
+   row.innerHTML='<input type="checkbox"><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.kinds.map(browseKindLabel).join(" · ")+" / "+x.mode)+'</small></span><small>'+esc(x.status)+'</small>';
+   row.firstChild.value=x.host;row.firstChild.checked=x.enabled;box.append(row)
+  }
+  msg.textContent=(save?"Сохранено. ":"")+"Включено: "+data.items.filter(x=>x.enabled).length+" из "+data.items.length;
+  btn.disabled=false
+ }catch(e){msg.textContent=e.message}
+}
+$("save35").onclick=()=>sites35(true);
+$("reload35").onclick=()=>sites35();
+async function loadBindings(){sites35();let r=await fetch("/api/provider-bindings");bindingData=await r.json();renderBindings();refreshProviderSelect()}
 function renderBindings(){$("bindings").innerHTML=bindingData.map(x=>{let mode=x.bindingMode?.[bindKind]||"auto",supports=(x.supportedKinds||[]).includes(bindKind);return `<label class="providerRow"><div><b>${esc(x.name)}</b><small>${esc(x.protocol||"")} · priority ${x.priority??"-"}${mode==="auto"?` · авто ${supports?"✓":"—"}`:" · вручную"}${x.enable?"":" · отключён"}</small></div><input type="checkbox" class="providerCheck" value="${x.id}" ${x.bindings?.[bindKind]?"checked":""} ${x.enable?"":"disabled"}></label>`}).join("")}
 document.querySelectorAll(".bindKind").forEach(b=>b.onclick=()=>{document.querySelectorAll(".bindKind").forEach(x=>x.classList.remove("active"));b.classList.add("active");bindKind=b.dataset.kind;renderBindings()});
 $("saveBindings").onclick=async()=>{let ids=[...document.querySelectorAll(".providerCheck:checked")].map(x=>x.value).join(",");let fd=new FormData();fd.append("kind",bindKind);fd.append("indexer_ids",ids);let r=await fetch("/api/provider-bindings",{method:"POST",body:fd}),j=await r.json();toast(j.ok?"Привязки сохранены":"Ошибка",!j.ok);loadBindings()};

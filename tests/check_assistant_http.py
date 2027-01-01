@@ -10,6 +10,7 @@ async def main():
         os.environ.update(MEDIAHUB_CACHE_DB=td+'/test.db',MEDIA_ROOT=td)
         sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
         import app as a
+        a.direct34=AsyncMock(return_value=([],0))
         token='offline-test'
         with a.cache_db() as db:
             uid=db.execute("select id from accounts where login='admin'").fetchone()[0]

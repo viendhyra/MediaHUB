@@ -1921,3 +1921,12 @@ dialog.meta31{width:min(650px,95vw);max-height:90dvh;padding:0;color:#f5f3ed;bac
 .choose33 label{min-width:0;font-size:13px;text-align:left}
 .choose33 select{display:block;width:100%;margin-top:5px;padding:8px;min-height:44px;background:#201f1d;color:#fff4db;border:1px solid #605345;border-radius:12px}
 @media(max-width:440px){.choose33{grid-template-columns:1fr}}
+.assistant32 .link35{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-block:10px;overflow-wrap:anywhere}
+.assistant32 a.connect35{background:#f9f7f1;color:#171614;padding:13px;border-radius:22px;text-align:center;font-weight:650;text-decoration:none;margin:0}
+.assistant32 .link35 code{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.sites35{margin:14px 0;padding:16px;border:1px solid #73624866;border-radius:16px}
+.sites35 summary{cursor:pointer;font-weight:650}
+#siteRows35 label{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #82828240;cursor:pointer}
+#siteRows35 small{display:block;color:inherit;opacity:.8;overflow-wrap:anywhere}
+#siteRows35 input{width:19px;height:19px}
+@media(max-width:600px){#siteRows35 label{grid-template-columns:24px minmax(0,1fr)}#siteRows35 label>small{grid-column:2}}

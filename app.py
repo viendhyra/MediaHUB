@@ -8165,8 +8165,6 @@ def cancel_foreign_prefetch(keep_key):
 def schedule_release_prefetch(card,force=False,priority=False):
     # Не искать по торрентам из автоподборок и при открытии превью.
     if not (priority or force):return None
-    if not PROWLARR_KEY:
-        return None
     kind=card.get("kind") or "movies"
     catalog=card.get("catalog") or card.get("catalog_source") or ""
     ext=str(card.get("externalId") or card.get("external_id") or "")
@@ -8500,10 +8498,11 @@ def _format_release_items(all_rels,kind,catalog_hint,q,used_terms):
             "indexer":x.get("indexer"),
             "indexerId":x.get("indexerId"),
             "size":x.get("size",0),
-            "sizeHuman":human(x.get("size",0)),
+            "sizeHuman":"Размер не указан" if x.get("directWeb34") and not x.get("size") else human(x.get("size",0)),
             "seeders":x.get("seeders"),"peers":x.get("peers"),
             "publishDate":x.get("publishDate"),"protocol":x.get("protocol"),
             "quality":release_quality(x.get("title")),
+            "sourcePage":x.get("sourcePage","") if x.get("directWeb34") else "",
             "smartScore":smart["score"],"smartLabel":" · ".join(filter(None,[voice33(x.get("title"),kind,x.get("indexer"))[1],smart["label"]])),
             "audioOptions":audio_options33(x,kind),
             "audioLabel":voice33(x.get("title"),kind,x.get("indexer"))[1],
@@ -8522,7 +8521,11 @@ def _format_release_items(all_rels,kind,catalog_hint,q,used_terms):
 
 async def provider_search_live(q,kind,provider=None,catalog_hint=None,max_terms=4,max_seconds=35.0,on_partial=None,search_ids=None):
     ids=search_ids if search_ids is not None else ([provider] if provider else bound_indexers(kind))
-    if search_ids is None and not provider and kind in ('movies','tv','anime') and PROWLARR_KEY:
+    if search_ids is None and not provider and kind in ('movies','tv','anime'):
+        selected=dict(title=q,kind=kind,year=str((catalog_hint or {}).get('year') or '')[:4],originalTitle=(catalog_hint or {}).get('originalTitle') or '')
+        try:rows,_=await asyncio.wait_for(direct34(selected),18)
+        except (ValueError,asyncio.TimeoutError,httpx.HTTPError,OSError):rows=[]
+        if rows:return _format_release_items(rows,kind,selected,q,[q])
         ids=await torrent_ids33(kind)
         if not ids:return []
     if search_ids is not None and not ids:return []
@@ -8612,6 +8615,8 @@ async def release_availability(
     key,row=_release_prefetch_row(kind,catalog,external_id,title)
     age=_prefetch_age(row)
     items=_prefetch_items(row)
+    if row and age is not None and age>=timedelta(minutes=25):
+        items=[];age=None
     fresh=bool(row and row.get("status")=="ready" and age is not None and age<RELEASE_PREFETCH_TTL)
     card={"kind":kind,"catalog":catalog,"externalId":external_id,"title":title,
           "year":(year or "").strip(),"originalTitle":(original_title or "").strip()}
@@ -9893,6 +9898,9 @@ async def provider_grab(
         raise HTTPException(409,f"Раздача не будет воспроизводиться — {play['reason']}. "
                                 "Скачать всё равно можно в настройках, сняв запрет неподдерживаемых форматов.")
 
+    if row['payload'].get('directWeb34'):
+        if category!=row['kind']:raise HTTPException(400,'Раздел не совпадает с карточкой')
+        return await web_grab34(row['payload'],category,season,season_to)
     before=set()
     qclient=await qbit_login()
     if qclient:
@@ -12235,7 +12243,7 @@ async def torrent_upload(
                 continue
             for x in items:
                 h=str(x.get("hash") or "").lower()
-                if (want_hash and h==want_hash) or (h not in before):
+                if (h==want_hash if want_hash else h not in before):
                     detected=x; break
             if detected:
                 break
@@ -14318,20 +14326,362 @@ async def assistant_search32(q:str=Query(...,min_length=1,max_length=160),kind:s
     return dict(query=q,kind=kind,library=rank32(q,lib),catalog=cards,sources=sources)
 
 
+def web_url34(raw):
+    """Только публичные HTTPS-страницы, без паролей, нестандартных портов и адресов сети."""
+    from urllib.parse import urlsplit
+    try:
+        if not raw or len(raw)>2048 or re.search(r'[\x00-\x20\\]',raw):return ''
+        p=urlsplit(raw)
+        if p.scheme!='https' or p.port not in (443,None) or p.username is not None or not p.hostname:return ''
+        if '.' not in p.hostname or p.hostname.endswith(('.local','.lan','.internal','.home','.localhost')) or _blocked_fetch_host(raw):return ''
+        if re.search(r'(?i)(?:token|passkey|password|api_key|authkey)=',p.query):return ''
+        return p._replace(fragment='').geturl()
+    except ValueError:return ''
+
+
+async def web_get34(url,limit=1600000):
+    """Проверить DNS каждого перехода и соединиться с проверенным IP с исходным TLS-именем."""
+    import socket
+    from urllib.parse import urljoin
+    for _ in range(4):
+        safe=web_url34(url)
+        if not safe:raise ValueError()
+        uri=httpx.URL(safe);host=uri.raw_host.decode('ascii')
+        if any(host.removeprefix('www.')==h.removeprefix('www.') for h in disabled35()):raise ValueError()
+        found=await asyncio.get_running_loop().getaddrinfo(host,443,type=socket.SOCK_STREAM)
+        ips=[ipaddress.ip_address(row[4][0]) for row in found]
+        if not ips or any(not x.is_global or x.is_multicast or getattr(x,'ipv4_mapped',None) for x in ips):raise ValueError()
+        ip=min(ips,key=lambda x:x.version)
+        async with httpx.AsyncClient(timeout=6,trust_env=False) as c:
+            async with c.stream('GET',uri.copy_with(host=str(ip)),headers={'Host':host,'User-Agent':'MediaHub/23.13','Accept-Encoding':'identity'},
+                                extensions={'sni_hostname':host}) as r:
+                if r.is_redirect:
+                    url=urljoin(safe,r.headers['location']);continue
+                r.raise_for_status()
+                if r.headers.get('content-encoding','identity')!='identity':raise ValueError()
+                buf=bytearray()
+                async for part in r.aiter_raw():
+                    if len(buf)+len(part)>limit:raise ValueError()
+                    buf.extend(part)
+                return httpx.Response(200,headers=r.headers,content=bytes(buf),request=httpx.Request('GET',safe))
+    raise ValueError()
+
+
+async def web_hits34(term,engine):
+    """Из публичной выдачи брать только адреса страниц, не команды или готовые загрузки."""
+    from bs4 import BeautifulSoup
+    from urllib.parse import urlencode,urlsplit,parse_qs,urljoin
+    if engine=='ddg':
+        base='https://html.duckduckgo.com/html/'
+        r=await web_get34(base+'?'+urlencode({'q':term}))
+        links=[a['href'] for a in BeautifulSoup(r.content,'html.parser').select('a.result__a[href]')]
+    else:
+        base='https://www.bing.com/search'
+        r=await web_get34(base+'?'+urlencode({'q':term,'format':'rss'}))
+        links=re.findall(r'<item[ >].*?<link>(https://[^<]+)</link>',r.text,re.S)[:8]
+    out=[]
+    for href in links:
+        link=urljoin(base,href.replace('&amp;','&'))
+        if urlsplit(link).hostname in ('duckduckgo.com','html.duckduckgo.com'):
+            link=parse_qs(urlsplit(link).query).get('uddg',[''])[0]
+        if web_url34(link):out.append(web_url34(link))
+    return out[:8]
+
+
+def magnet34(link):
+    """Сохранить только BTIH: без произвольных адресов трекеров, веб-сидов и пиров."""
+    from urllib.parse import parse_qs,urlsplit
+    import base64
+    parts=urlsplit(link)
+    if parts.scheme!='magnet':return ''
+    for urn in parse_qs(parts.query).get('xt',[]):
+        if not urn.lower().startswith('urn:btih:'):continue
+        h=urn[9:].lower()
+        if re.fullmatch('[a-z2-7]{32}',h):h=base64.b32decode(h.upper()).hex()
+        if re.fullmatch('[a-f0-9]{40}',h):return 'magnet:?xt=urn:btih:'+h
+    return ''
+
+
+async def web_page34(page,hint):
+    """Извлекать варианты лишь со страниц с совпадением тайтла и открытой раздачей."""
+    from bs4 import BeautifulSoup
+    from urllib.parse import urlsplit
+    resp=await web_get34(page)
+    url=str(resp.url);host=urlsplit(url).hostname
+    html=decode_page_html(resp)
+    soup=BeautifulSoup(html,'html.parser')
+    if _page_needs_login(url,soup) and not soup.select_one('a[href^="magnet:"]'):return []
+    meta=page_media_metadata(soup,html,url)
+    links,_=page_link_candidates(soup,html,url)
+    found=[];expected=_expected_title_sets(hint)
+    if not expected:return []
+    for x in rank_page_links(links,url,meta)[:24]:
+        title=x.get('title','')
+        if host=='archive.org' and x['url'].endswith('_archive.torrent'):
+            node=soup.find('meta',property='og:title')
+            title=(node.get('content','') if node else meta.get('title','')).split(' : ')[0]
+        if re.search(r'(?i)\b(?:3ds|cia|apk|exe|crack|repack game|iso|installer|dmg|msi)\b',title):continue
+        if not release_relevance(title,expected,hint['year'],hint['kind'])['ok']:continue
+        if not any(wanted<=part for part in _release_title_chunks(title) for wanted in expected):continue
+        if hint['kind']=='movies' and re.search(r'(?i)\b(?:S\d{1,2}E?\d*|сезон|серия|серии)\b',title):continue
+        link=magnet34(x['url'])
+        if not link:
+            link=web_url34(x['url'])
+            if not link or urlsplit(link).hostname!=host or not urlsplit(link).path.lower().endswith('.torrent'):continue
+        found.append(dict(title=title,indexer=host,protocol='torrent',guid=link,directWeb34=True,
+                          sourcePage=url,cardTitle=hint['title'],cardYear=hint['year'],originalTitle=hint['originalTitle'],
+                          checkedAt=int(time.time()),size=0,seeders=None))
+    return found
+
+
+async def archive34(hint):
+    """Искать общедоступные видеоархивы; наличие самой раздачи сверяется на странице."""
+    from urllib.parse import urlencode
+    title=' '.join(re.findall(r'[^\W_]+',hint['originalTitle'] or hint['title']))[:160]
+    if not title:return []
+    params={'q':'mediatype:movies AND title:"'+title+'"','fl[]':'identifier,title,year','rows':5,'output':'json'}
+    r=await web_get34('https://archive.org/advancedsearch.php?'+urlencode(params))
+    return ['https://archive.org/details/'+x['identifier'] for x in r.json()['response']['docs']
+            if re.fullmatch(r'[A-Za-z0-9._-]{3,150}',x.get('identifier','')) and
+            (not x.get('year') or not hint['year'] or str(x['year'])==hint['year'])]
+
+
+# Только публичные поисковые страницы; не использовать учётные записи трекеров.
+SITES35={
+ 'anilibria.top':('AniLibria / AniLiberty','anime','API'),
+ 'rutor.info':('RuTor','movies tv anime','HTML'),
+ 'nyaa.si':('Nyaa','anime','RSS'),
+ 'subsplease.org':('SubsPlease','anime','RSS · последние релизы'),
+ 'archive.org':('Internet Archive','movies','Каталог видео'),
+ 'www.shanaproject.com':('Shana Project','anime','HTML'),
+ 'feed.animetosho.org':('AnimeTosho','anime','RSS'),
+ 'rutracker.org':('RuTracker','movies tv anime','Форум'),
+ 'nnmclub.to':('NNM-Club','movies tv anime','Форум'),
+ 'kinozal.tv':('Кинозал','movies tv','HTML'),
+ 'www.publicdomaintorrents.info':('Public Domain Torrents','movies','Архив кино')
+}
+_SITE_STATE35={}
+
+
+def disabled35():
+    """Исключённые владельцем сайты."""
+    return set(get_setting('off35','').split())&set(SITES35)
+
+
+@app.get('/api/assistant/sites')
+def sites35():
+    """Состояние последнего опроса без истории названий."""
+    off=disabled35()
+    return {'items':[dict(host=h,name=x[0],kinds=x[1].split(),mode=x[2],enabled=h not in off,
+                          status=_SITE_STATE35.get(h,'Не проверялся')) for h,x in SITES35.items()]}
+
+
+@app.post('/api/assistant/sites')
+def change_sites35(off:str=Form('')):
+    """Менять список может только администратор."""
+    if not AUTH_USER.get()['is_admin']:raise HTTPException(403)
+    if set(off.split())-set(SITES35):raise HTTPException(400,'Неизвестный источник')
+    set_setting('off35',' '.join(sorted(set(off.split()))))
+    return sites35()
+
+
+def source_item35(hint,host,title,page,link,seeds=None,size=0):
+    """Проверить предложение до выдачи, не передавать ссылки автоматически клиенту загрузок."""
+    page=web_url34(page)
+    title=' '.join(str(title).split())[:320]
+    if not page or not title or re.search(r'(?i)\b(?:3ds|cia|apk|exe|crack|iso|installer|dmg|msi)\b',title):return
+    if hint['kind']=='movies' and re.search(r'(?i)\b(?:S\d{1,2}E?\d*|сезон|серия|серии)\b',title):return
+    names=_expected_title_sets(hint)
+    if not names or not release_relevance(title,names,hint['year'],hint['kind'])['ok']:return
+    if not any(wanted<=part for part in _release_title_chunks(title) for wanted in names):return
+    mag=magnet34(link)
+    if not mag:
+        if not web_url34(link) or host!='www.shanaproject.com' or not re.fullmatch(r'https://www\.shanaproject\.com/download/\d+/',link):return
+    return dict(title=title,indexer=SITES35[host][0],protocol='torrent',guid=mag or link,directWeb34=True,
+        sourcePage=page,cardTitle=hint['title'],cardYear=hint['year'],originalTitle=hint['originalTitle'],
+        checkedAt=int(time.time()),size=int(size or 0),seeders=int(seeds) if str(seeds).isdigit() else None)
+
+
+async def site35(host,hint):
+    """Первый проход: профильный API, RSS либо список результатов, не произвольные поисковые ссылки."""
+    from urllib.parse import quote_plus,urljoin,urlsplit
+    from bs4 import BeautifulSoup
+    import html
+    name=hint['title'];other=hint['originalTitle'] or name
+    base='https://'+host
+    rows=[]
+    def add(*parts):
+        """Отбрасывать неподходящие версии сразу."""
+        x=source_item35(hint,host,*parts)
+        if x:rows.append(x)
+    if host=='anilibria.top':
+        results=(await web_get34(base+'/api/v1/app/search/releases?query='+quote_plus(name))).json()
+        for x in results[:3]:
+            if x.get('is_blocked_by_geo') or x.get('is_blocked_by_copyrights'):continue
+            label=x['name']['main']+' / '+(x['name'].get('english') or '')
+            if not release_relevance(label,_expected_title_sets(hint),hint['year'],'anime')['ok']:continue
+            data=(await web_get34(base+'/api/v1/anime/releases/'+str(int(x['id'])),4000000)).json()
+            if data.get('is_blocked_by_geo') or data.get('is_blocked_by_copyrights'):continue
+            for t in data.get('torrents') or []:
+                title=label+' / '+str(x.get('year') or '')+' AniLibria '+str(t.get('label') or '')+' '+str((t.get('quality') or {}).get('value') or '')
+                add(title,base+'/anime/releases/release/'+quote(x['alias'],safe=''),t.get('magnet') or '',t.get('seeders'),t.get('size'))
+        return rows
+    if host=='archive.org':
+        pages=(await archive34(hint))[:3]
+        for group in await asyncio.gather(*(web_page34(p,hint) for p in pages),return_exceptions=True):
+            if isinstance(group,list):rows.extend(group)
+        return rows
+    if host in ('nyaa.si','subsplease.org','feed.animetosho.org'):
+        path={'nyaa.si':'/?page=rss&c=1_0&q='+quote_plus(other),'subsplease.org':'/rss/?r=1080',
+              'feed.animetosho.org':'/rss2?q='+quote_plus(other)}[host]
+        xml=(await web_get34(base+path)).text
+        if '<rss' not in xml:raise ValueError()
+        for node in re.findall(r'<item\b[^>]*>(.*?)</item>',xml,re.S)[:100]:
+            def field(k):
+                """Читать только текст известного поля, без XML-сущностей."""
+                match=re.search(r'<(?:\w+:)?'+k+r'\b[^>]*>(.*?)</(?:\w+:)?'+k+'>',node,re.I|re.S)
+                return html.unescape(match[1].strip().removeprefix('<![CDATA[').removesuffix(']]>')) if match else ''
+            raw=field('infoHash') or field('torrent_info_hash')
+            mag='magnet:?xt=urn:btih:'+raw if raw else field('magneturi') or field('link')
+            page=field('guid') if field('guid').startswith('https://') else base+path
+            if host=='nyaa.si' and not field('categoryId').startswith('1_'):continue
+            add(field('title'),page,mag,field('seeders'))
+        return rows
+    query=quote_plus(name)
+    path={'rutor.info':'/search/0/0/000/0/'+quote(name,safe=''),
+          'www.shanaproject.com':'/search/?title='+quote_plus(other),
+          'rutracker.org':'/forum/tracker.php?nm='+query,
+          'nnmclub.to':'/forum/tracker.php?nm='+query,'kinozal.tv':'/browse.php?s='+query,
+          'www.publicdomaintorrents.info':'/nshowcat.html?category=ALL'}[host]
+    resp=await web_get34(base+path)
+    soup=BeautifulSoup(decode_page_html(resp),'html.parser')
+    if 'captcha' in str(soup.title).lower() or 'just a moment' in str(soup.title).lower():raise ValueError()
+    for a in soup.select('a[href^="magnet:"]')[:120]:
+        tr=a.find_parent('tr')
+        if not tr:continue
+        ref=tr.select_one('a[href*="/torrent/"],a[href*="viewtopic"],a[href*="details.php"]')
+        if not ref:continue
+        title=ref.get_text(' ',strip=True)
+        seed=tr.select_one('.green,.seedmed,.seeders,.seed')
+        add(title,urljoin(base,ref['href']),a['href'],seed.get_text(strip=True) if seed else None)
+    if host=='www.shanaproject.com':
+        for row in soup.select('.release_row_first')[:60]:
+            a=row.select_one('a[href^="/download/"]');title=row.select_one('.release_title')
+            if a and title:add(title.get_text(' ',strip=True),base+path,urljoin(base,a['href']))
+    if not rows:
+        pages=[]
+        for a in soup.select('a[href*="viewtopic"],a[href*="nshowmovie"],a[href*="details.php"],a[href*="/torrent/"]'):
+            title=a.get_text(' ',strip=True);url=web_url34(urljoin(base,a['href']))
+            if not url or urlsplit(url).hostname!=host or not rank32(other,[{'title':title}]) or url in pages:continue
+            pages.append(url)
+            if len(pages)>=2:break
+        for group in await asyncio.gather(*(web_page34(p,hint) for p in pages),return_exceptions=True):
+            if isinstance(group,list):rows.extend(group)
+    return rows
+
+
+async def priority35(hint):
+    """Проверить только подходящие источники; не ждать отказавшие сайты бесконечно."""
+    off=disabled35();sem=asyncio.Semaphore(5)
+    async def probe(host):
+        """Показать причину отсутствия выдачи отдельно от нулевого результата."""
+        async with sem:
+            try:
+                rows=await asyncio.wait_for(site35(host,hint),6)
+                _SITE_STATE35[host]=f'Совпадений: {len(rows)}'
+                return rows
+            except httpx.HTTPStatusError as err:_SITE_STATE35[host]='Ответ HTTP '+str(err.response.status_code)
+            except asyncio.TimeoutError:_SITE_STATE35[host]='Не ответил вовремя'
+            except Exception:_SITE_STATE35[host]='Нет доступа или формат изменился'
+            return None
+    hosts=[h for h,x in SITES35.items() if h not in off and hint['kind'] in x[1].split()]
+    groups=await asyncio.gather(*(probe(h) for h in hosts))
+    found={}
+    for group in groups:
+        for x in group or []:found.setdefault(x['guid'],x)
+    return list(found.values()),sum(g is not None for g in groups)
+
+
+async def direct34(hint):
+    """Искать по названию в интернете и в ленте хаба, ограничить число сайтов."""
+    first,checked=await priority35(hint)
+    if first:return first,checked
+    off=disabled35()
+    term=' '.join(filter(None,['"'+hint['title'].replace('"','')+'"',hint['year'],
+        {'tv':'сериал','movies':'фильм','anime':'аниме AniLibria'}[hint['kind']],'торрент']))
+    with cache_db() as db:
+        rows=[dict(x) for x in db.execute('select title,url from feed_items where has_torrent=1 order by checked_at desc limit 2000')]
+    pages=[x['url'] for x in rank32(hint['title'],rows)[:3] if web_url34(x['url'])]
+    lookups=[web_hits34(term,e) for e in ('ddg','bing')]
+    results=await asyncio.gather(*(asyncio.wait_for(job,7) for job in lookups),return_exceptions=True)
+    for result in results:
+        if isinstance(result,list):pages+=result
+    candidates=[];counts={}
+    for page in dict.fromkeys(pages):
+        host=urlparse_host(page)
+        if any(host==x.removeprefix('www.') or host.endswith('.'+x.removeprefix('www.')) for x in off):continue
+        if counts.get(host,0)>=2:continue
+        counts[host]=counts.get(host,0)+1;candidates.append(page)
+        if len(candidates)>=10:break
+    sem=asyncio.Semaphore(5)
+    async def check(page):
+        """Сбой одной страницы не мешает остальным."""
+        async with sem:return await asyncio.wait_for(web_page34(page,hint),5)
+    groups=await asyncio.gather(*(check(page) for page in candidates),return_exceptions=True)
+    unique={}
+    for group in groups:
+        if isinstance(group,list):
+            for item in group:unique.setdefault(item['guid'],item)
+    return list(unique.values()),checked+sum(isinstance(group,list) for group in groups)
+
+
+async def web_grab34(payload,category,season,season_to):
+    """После выбора проверить публичный торрент и передать его хеш штатному клиенту."""
+    from bencode2 import bdecode,bencode
+    if time.time()-payload['checkedAt']>1800:raise HTTPException(409,'Откройте свежий список раздач')
+    link=payload['guid'];magnet=magnet34(link)
+    if not magnet:
+        try:
+            resp=await asyncio.wait_for(web_get34(link,4000000),12)
+            if urlparse_host(str(resp.url))!=urlparse_host(link):raise ValueError()
+            info=bdecode(resp.content)[b'info']
+            if info.get(b'private') or not info.get(b'pieces'):raise ValueError()
+            name=info.get(b'name.utf-8',info.get(b'name',b'')).decode('utf-8')
+            files=[f[b'path'][-1].decode('utf-8') for f in info.get(b'files',[])] or [name]
+            if not any(Path(f).suffix.lower() in {'.mp4','.mkv','.avi','.mov','.webm','.m4v','.ts','.mpeg','.ogv'} for f in files):raise ValueError()
+            if any(Path(f).suffix.lower() in {'.exe','.scr','.bat','.cmd','.msi','.apk','.js','.ps1','.sh','.lnk','.com','.dmg','.vbs'} for f in files):raise ValueError()
+            card=dict(title=payload['cardTitle'],originalTitle=payload['originalTitle'])
+            if not release_relevance(name,_expected_title_sets(card),payload['cardYear'],category)['ok']:raise ValueError()
+            magnet='magnet:?xt=urn:btih:'+hashlib.sha1(bencode(info)).hexdigest()
+        except Exception:raise HTTPException(422,'Публичный торрент не прошёл проверку. Выберите другой вариант.')
+    return await torrent_upload(file=None,magnet=magnet,page_url='',category=category,
+        media_title=payload['cardTitle'],season=season,season_to=season_to,paused='0',
+        selected_url='',page_token='',media_year=payload['cardYear'])
+
+
 @app.get('/api/assistant/releases')
 async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind:str='movies',provider:int|None=None,year:str='',original_title:str=''):
     """Поиск без скачивания у подключённых индексаторов."""
     if kind not in ('movies','tv','anime'):raise HTTPException(400,'Неизвестный тип')
     q=' '.join(q.split())
-    hint=dict(title=q,kind=kind,year=year[:4],originalTitle=original_title[:200])
+    if not re.fullmatch(r'(?:19|20)\d{2}',year):year=''
+    hint=dict(title=q,kind=kind,year=year,originalTitle=' '.join(original_title.split())[:200])
     if not q:raise HTTPException(400,'Укажите название')
+    checked=0
+    if not provider:
+        try:direct,checked=await asyncio.wait_for(direct34(hint),30)
+        except (ValueError,asyncio.TimeoutError,httpx.HTTPError,OSError):direct=[]
+        if direct:
+            items=_format_release_items(direct,kind,hint,q,[q])
+            if items:
+                return dict(kind=kind,items=items,message=f'Прямой поиск · источников и страниц с ответом: {checked} · звук по маркировке')
     ids=await torrent_ids33(kind)
     if provider:
         if provider not in ids:raise HTTPException(400,'Источник не подключён к разделу')
         ids=[provider]
-    try:items=await asyncio.wait_for(provider_search_live(q,kind,provider,catalog_hint=hint,search_ids=ids),45)
+    try:items=await asyncio.wait_for(provider_search_live(q,kind,provider,catalog_hint=hint,search_ids=ids),22)
     except asyncio.TimeoutError:raise HTTPException(504,'Поставщики не ответили вовремя')
-    if not items:
+    if not items and ids:
         with cache_db() as db:
             rows=[dict(x) for x in db.execute('select * from provider_feed where kind=? order by published_at desc limit 1000',(kind,)) if x['indexer_id'] in ids]
         cached=[]
@@ -14344,7 +14694,7 @@ async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind
         if cached:
             items=_format_release_items(cached,kind,hint,q,[q])
             for item in items:item['smartLabel']='Из кэша · '+str(item.get('smartLabel') or '')
-    return dict(kind=kind,items=items,message=('Приоритет: '+('AniLibria, затем дубляж' if kind=='anime' else 'русский дубляж')+' · по маркировке') if items else ('Нет совпадений' if ids else 'Нет доступных источников. Проверьте Prowlarr и привязки.'))
+    return dict(kind=kind,items=items,message=('Prowlarr · приоритет: '+('AniLibria, затем дубляж' if kind=='anime' else 'русский дубляж')+' · по маркировке') if items else ('Нет совпадений' if ids else 'Открытых раздач не найдено или поиск недоступен. Попробуйте другое название либо ссылку.'))
 
 
 def assistant_owner32():
@@ -14416,3 +14766,44 @@ async def assistant_web32(q:str=Form(...,min_length=2,max_length=180)):
         if exc.response.status_code==429:raise HTTPException(429,'Достигнут лимит запросов ChatGPT')
         raise HTTPException(502,'ChatGPT отклонил запрос. Проверьте разрешение на использование подписки и веб-поиск.')
     except Exception:raise HTTPException(502,'Не получен полный ответ ChatGPT. Попробуйте позже.')
+
+
+# Никаких OAuth-данных в URL хаба. Пять минут, одна попытка на сессию.
+_MOBILE_CONNECT35={}
+_MOBILE_LOCK35=threading.Lock()
+
+
+@app.post('/api/assistant/connect/start')
+def mobile_connect_start35(request:Request,port:int=Form(...,ge=1024,le=65535)):
+    """Запуск подтверждён владельцем внутри APK, не ссылкой из чужого сайта."""
+    from scripts import chatgpt_plan as plan
+    auth_same_origin(request)
+    uid=assistant_owner32()
+    try:reply,pending=plan.prepare_mobile(uid,port)
+    except PermissionError:raise HTTPException(409,'Профиль уже подключён или принадлежит другому пользователю')
+    except Exception:raise HTTPException(503,'Хаб не смог подготовить вход')
+    now=time.monotonic()
+    with _MOBILE_LOCK35:
+        for key,p in list(_MOBILE_CONNECT35.items()):
+            if p['until']<=now or p['session']==AUTH_TOKEN.get():_MOBILE_CONNECT35.pop(key,None)
+        if len(_MOBILE_CONNECT35)>=12:raise HTTPException(429,'Слишком много попыток. Повторите через пять минут.')
+        _MOBILE_CONNECT35[reply['state']]=dict(pending,session=AUTH_TOKEN.get(),until=now+300)
+    return reply
+
+
+@app.post('/api/assistant/connect/finish')
+def mobile_connect_finish35(request:Request,port:int=Form(...,ge=1024,le=65535),
+    state:str=Form(...,min_length=32,max_length=128),code:str=Form(...,min_length=1,max_length=8192),
+    client_id:str=Form('',max_length=512)):
+    """Однократно завершить привязку в той же сессии, не выдавая токены на телефон."""
+    from scripts import chatgpt_plan as plan
+    auth_same_origin(request)
+    uid=assistant_owner32()
+    with _MOBILE_LOCK35:
+        p=_MOBILE_CONNECT35.get(state)
+        if not p or p['uid']!=uid or p['session']!=AUTH_TOKEN.get() or p['port']!=port or p['until']<=time.monotonic():
+            raise HTTPException(400,'Ссылка устарела или относится к другой сессии. Начните заново.')
+        del _MOBILE_CONNECT35[state]
+    try:plan.complete_mobile(p,code,client_id)
+    except Exception:raise HTTPException(400,'Привязка не подтверждена. Проверьте разрешение на использование подписки и повторите вход.')
+    return {'linked':True}
