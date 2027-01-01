@@ -7,6 +7,7 @@ be installed alone; optional media-stack components are installed later from the
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import platform
@@ -1213,6 +1214,29 @@ def _servarr_url(app: str, arch: str) -> str:
     return f"https://{app}.servarr.com/v1/update/master/updatefile?os=linux&runtime=netcore&arch={arch}"
 
 
+def _download_prowlarr(arch: str, archive: Path) -> None:
+    """Скачать подходящий стабильный выпуск из официального GitHub и проверить SHA-256."""
+    request = urllib.request.Request("https://api.github.com/repos/Prowlarr/Prowlarr/releases/latest",
+                                     headers={"User-Agent": "MediaHUB"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        release = json.load(response)
+    tag = release["tag_name"]
+    if not re.fullmatch(r"v?[0-9]+(?:[.][0-9]+)+", tag):
+        raise RuntimeError("Неизвестный формат версии Prowlarr")
+    name = f"Prowlarr.master.{tag.lstrip('v')}.linux-core-{arch}.tar.gz"
+    digest = next((a.get("digest") for a in release["assets"] if a["name"] == name), None)
+    if not digest or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+        raise RuntimeError(f"Нет проверяемого архива Prowlarr для {arch}")
+    url = f"https://github.com/Prowlarr/Prowlarr/releases/download/{tag}/{name}"
+    run(["curl", "-fL", "--proto", "=https", "--retry", "2", "--max-time", "300", "-o", str(archive), url])
+    with archive.open("rb") as stream:
+        checksum = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(block)
+    if "sha256:" + checksum.hexdigest() != digest:
+        raise RuntimeError("Контрольная сумма Prowlarr не совпадает. Установка отменена.")
+
+
 def install_servarr(app: str) -> None:
     if app not in {"radarr", "sonarr", "prowlarr"}:
         raise RuntimeError("Unknown Servarr application")
@@ -1224,16 +1248,24 @@ def install_servarr(app: str) -> None:
     url = _servarr_url(app, arch)
     dest = Path("/opt") / proper
     data = Path("/var/lib") / app
-    if unit_exists(f"{app}.service"):
-        run(["systemctl","stop",f"{app}.service"],check=False)
     with tempfile.TemporaryDirectory(prefix=f"mediahub-{app}-") as td:
         archive = Path(td) / f"{app}.tar.gz"
         extract = Path(td) / "extract"
         extract.mkdir()
-        run(["curl", "-fL", "--retry", "3", "--retry-delay", "2", "-o", str(archive), url])
+        result = run(["curl", "-fL", "--proto", "=https", "--retry", "3", "--retry-delay", "2",
+                      "--max-time", "300", "-o", str(archive), url], check=False)
+        if result.returncode:
+            if app != "prowlarr":
+                raise RuntimeError(f"Не удалось скачать {proper}: curl {result.returncode}")
+            log(f"Servarr недоступен (curl {result.returncode}). Проверяю выпуск Prowlarr на GitHub.")
+            _download_prowlarr(arch, archive)
         run(["tar", "-xzf", str(archive), "-C", str(extract)])
         candidates = [p for p in extract.iterdir() if p.is_dir() and (p / proper).exists()]
         source = candidates[0] if candidates else extract
+        if not (source / proper).is_file():
+            raise RuntimeError(f"В архиве отсутствует {proper}")
+        if unit_exists(f"{app}.service"):
+            run(["systemctl", "stop", f"{app}.service"], check=False)
         if dest.exists():
             backup = Path(f"/opt/{proper}.mediahub-backup")
             if backup.exists():

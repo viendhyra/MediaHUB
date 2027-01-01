@@ -113,9 +113,53 @@ ExecStart=/opt/mediahub/venv/bin/python -m uvicorn app:app --host 0.0.0.0 --port
 EOF
 systemctl daemon-reload
 systemctl start mediahub.service
+# Только слушающие TCP-сокеты процесса MediaHUB, без внешнего прокси.
+check_version() {
+  python3 - "$1" "$PORT" "$VERSION" <<'PY'
+import http.client, ipaddress, json, os, pathlib, socket, struct, sys
+pid, port, expected = sys.argv[1:]
+if not pid.isdecimal() or int(pid) < 1:
+    sys.exit("Нет активного процесса mediahub.service")
+proc = pathlib.Path("/proc") / pid
+sockets = set()
+for fd in (proc/"fd").iterdir():
+    try:
+        sockets.add(os.readlink(fd))
+    except FileNotFoundError:
+        pass
+for table, family, local in (("tcp", socket.AF_INET, "127.0.0.1"), ("tcp6", socket.AF_INET6, "::1")):
+    path = proc/"net"/table
+    if not path.exists():
+        continue
+    for line in path.read_text().splitlines()[1:]:
+        fields = line.split()
+        if fields[3] != "0A" or f"socket:[{fields[9]}]" not in sockets:
+            continue
+        raw, number = fields[1].split(":")
+        if int(number, 16) != int(port):
+            continue
+        packed = b"".join(struct.pack("=I", int(raw[i:i+8], 16)) for i in range(0,len(raw),8))
+        address = ipaddress.ip_address(socket.inet_ntop(family, packed))
+        host = local if address.is_unspecified else str(address)
+        conn = http.client.HTTPConnection(host, int(port), timeout=2)
+        try:
+            conn.request("GET", "/api/version")
+            response = conn.getresponse()
+            data = json.loads(response.read(4096))
+            if response.status == 200 and isinstance(data, dict) and data.get("name") == "MediaHub" and data.get("version") == expected:
+                print(f"MediaHUB {expected}: проверен адрес {host}, порт {port}")
+                sys.exit(0)
+            print(f"Не совпала версия или ответ MediaHUB ({host}, HTTP {response.status})", file=sys.stderr)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            print(f"Проверка {host}: {type(exc).__name__}", file=sys.stderr)
+        finally:
+            conn.close()
+sys.exit(f"Нет подтверждения версии {expected} на порту {port}, PID {pid}")
+PY
+}
 for ((i=0;i<40;i++)); do
-  ACTIVE=$(curl -fsS --max-time 2 "http://127.0.0.1:$PORT/api/version" 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["version"])' 2>/dev/null || true)
-  if [[ "$ACTIVE" == "$VERSION" ]]; then
+  pid=$(systemctl show -p MainPID --value mediahub.service || true)
+  if check_version "$pid" 2>"$WORK/probe.log"; then
     resume_units
     state complete "Установлена версия $VERSION. Резервная копия: $BACKUP"
     echo "MediaHUB $VERSION готов; резервная копия: $BACKUP"
@@ -123,4 +167,5 @@ for ((i=0;i<40;i++)); do
   fi
   sleep 2
 done
+cat "$WORK/probe.log"
 echo 'Новая версия не прошла проверку запуска'; false
