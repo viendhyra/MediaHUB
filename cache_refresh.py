@@ -866,7 +866,7 @@ def tmdb_rows(client,kind,mode):
                 title=x.get("title") or x.get("name") or "";mid=x.get("id")
                 if not title or not mid or mid in seen:continue
                 seen.add(mid);rank+=1
-                extra={"rating":x.get("vote_average"),"genres":[],"catalog":"tmdb","localizedTitle":title,
+                extra={"releaseDate":x.get("release_date") or x.get("first_air_date") or "","rating":x.get("vote_average"),"genres":[],"catalog":"tmdb","localizedTitle":title,
                        "originalTitle":x.get("original_title") or x.get("original_name") or "","feed":mode,"locale":"ru-RU"}
                 out.append((kind,mode,rank,title,(x.get("release_date") or x.get("first_air_date") or "")[:4],x.get("overview") or "",
                             "https://image.tmdb.org/t/p/w500"+x["poster_path"] if x.get("poster_path") else None,mid,"tmdb",json.dumps(extra,ensure_ascii=False)))
@@ -904,7 +904,7 @@ def tmdb_anime_rows(client,mode):
                 title=x.get("name") or "";mid=x.get("id")
                 if not title or not mid or mid in seen:continue
                 seen.add(mid);rank+=1
-                extra={"rating":x.get("vote_average"),"genres":[],"catalog":"tmdb","localizedTitle":title,
+                extra={"releaseDate":x.get("release_date") or x.get("first_air_date") or "","rating":x.get("vote_average"),"genres":[],"catalog":"tmdb","localizedTitle":title,
                        "originalTitle":x.get("original_name") or "","anime":True,"locale":"ru-RU","feed":mode}
                 out.append(("anime",mode,rank,title,(x.get("first_air_date") or "")[:4],x.get("overview") or "",
                             "https://image.tmdb.org/t/p/w500"+x["poster_path"] if x.get("poster_path") else None,mid,"tmdb",json.dumps(extra,ensure_ascii=False)))
@@ -1226,6 +1226,15 @@ mode="local" if "--local" in sys.argv else "full"
 
 with db() as con:
     refresh_local(con)
+    if mode=="full" and "--force" not in sys.argv:
+        con.commit()
+        con.execute("begin immediate")
+        previous=con.execute("select value from meta where key='last_external36'").fetchone()
+        if previous and time.time()-float(previous[0])<86400:
+            mode='local'
+        else:
+            con.execute("insert or replace into meta values('last_external36',?)",(str(time.time()),))
+        con.commit()
     if mode=="full":
         # Remove stale diagnostic cards left by older MediaHub versions.
         con.execute("delete from source_state where source in ('AniList new','AniList popular','AniList upcoming','TMDB movies trending','TMDB tv trending','TMDB anime trending','TMDB anime upcoming')")

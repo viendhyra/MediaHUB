@@ -28,6 +28,8 @@ async def main():
         a.change_sites35('anilibria.top rutor.info')
         rows,count=await a.direct34(hint)
         assert len(rows)==1 and rows[0]['indexer']=='Nyaa'
+        assert a.web_hits34.await_count==2
+        a.web_hits34.reset_mock()
         a.change_sites35(' '.join(a.SITES35))
         assert not (await a.direct34(hint))[0]
         assert a.web_hits34.await_count==2

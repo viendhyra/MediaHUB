@@ -108,7 +108,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <header class="topbar">
   <button id="logoHome" class="logoButton"><span>Media</span><em>Hub</em><small>v{{ app_version }}</small></button>
   <nav class="cinematicTop" aria-label="Основные разделы"><button data-page="home">Главная</button><button data-page="library">Библиотека</button><button data-page="browse">Каталог</button><button data-page="favorites">Избранное</button><button id="cineMore" aria-haspopup="dialog" aria-expanded="false">Ещё</button></nav>
-  <button class="iconBtn cinemaSearch" data-page="search" aria-label="Поиск"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg></button>
+  <button title="Поиск и задачи · Ctrl/⌘ K" class="iconBtn cinemaSearch" data-page="search" aria-label="Поиск"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg></button>
   <div class="desktopSearch">
     <form id="quickSearchForm"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg><input id="quickQ" placeholder="Быстрый поиск"><button>Найти</button></form>
   </div>
@@ -143,7 +143,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <button id="refreshHome" class="softBtn">↻ Обновить</button>
     </div>
     <div id="cinematicHome" class="cinematicHome"></div>
-    <button class="agent32" type="button" id="agentHome32">Умный поиск · Мои серии</button>
+    <button class="agent32" type="button" id="agentHome32">Поиск · Мои серии</button>
     <div id="homeSkeleton" class="homeSkeleton"></div>
     <div id="homeSections"></div>
   </div>
@@ -166,7 +166,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
         <select id="searchProvider"><option value="">Все мои источники</option></select>
         <button type="submit" class="primary">Найти</button>
       </form>
-      <button class="agent32" type="button" id="agentSearch32">Умный поиск · Мои серии</button>
+      <button class="agent32" type="button" id="agentSearch32">Поиск · Мои серии</button>
     <div id="searchProgress" class="searchProgress hidden"><span class="spinner"></span><div><b>Ищем</b><small id="searchStep">Сначала карточки, затем поставщики</small></div></div>
       <div class="tools">
         <button id="newBtn">✦ Новинки</button><button id="popularBtn">◉ Популярное</button><button id="trendingBtn">↗ В тренде</button>
@@ -191,10 +191,10 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
     </div>
     <form id="browseSearch" class="browseSearch">
       <div class="browseSearchField"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg><input id="browseQ" autocomplete="off" placeholder="Например: мрачное фэнтези или лёгкая комедия на вечер"></div>
-      <select id="browseSort"><option value="popular">По популярности</option><option value="rating">По рейтингу</option><option value="new">Сначала новые</option><option value="old">Сначала старые</option></select>
+      <select id="browseSort"><option value="released">Уже вышло</option><option value="popular">По популярности</option><option value="rating">По рейтингу</option><option value="new">Сначала новые</option><option value="old">Сначала старые</option></select>
       <button class="primary">Подобрать</button><button id="browseClear" type="button">Сбросить</button>
     </form>
-    <button class="agent32" type="button" id="agentBrowse32">Умный поиск · Мои серии</button>
+    <button class="agent32" type="button" id="agentBrowse32">Поиск · Мои серии</button>
     <div class="browseBlock"><div class="browseBlockHead"><h2>По настроению</h2><small>Можно выбрать настроение и дополнить его жанрами</small></div><div id="browseMoods" class="browseChips moodChips"></div></div>
     <div class="browseBlock"><div class="browseBlockHead"><h2>Жанры</h2><small>Можно отметить несколько</small></div><div id="browseGenres" class="browseChips genreChips"></div></div>
     <div id="browseUnderstood" class="browseUnderstood hidden"></div>
@@ -556,7 +556,8 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
   <div id="friendsAdd" class="friendsBlock hidden"><h2>Добавить друга</h2>
    <form id="friendsAddForm" class="friendsForm"><label>Адрес хаба друга<input name="address" required placeholder="друг.ddns.net:18090" spellcheck="false"></label><label>Код друга<input name="code" required placeholder="MH-XXXX-XXXX-XXXX" spellcheck="false" autocomplete="off"></label><label>Ваш адрес для друга<input name="my_address" id="friendsAddMine" spellcheck="false"></label><button class="primary">Добавить</button></form></div>
   <p id="friendsSetupMessage" role="status"></p></section>
-<section class="panel" id="hubAccount"><h2>Аккаунт</h2><div class="accountHead"><span id="accountAvatarNow"></span><p id="accountName"></p></div><label class="activityToggle"><input id="activityShow" type="checkbox"> Показывать семье, что я сейчас смотрю</label><div class="avatarEditor"><h3>Аватарка</h3><div id="avatarPresets" class="avatarPresets" role="group" aria-label="Готовые аватарки"></div><div class="accountActions"><label class="avatarUpload"><input id="avatarFile" type="file" accept="image/*" hidden>Загрузить фото</label><button id="avatarLetter" type="button">Буква вместо аватарки</button></div></div><form id="accountPasswordForm"><label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сменить пароль</button></form><div id="accountApiKeys"><h3>API-ключи</h3><p class="familySummaryHint">Ключ даёт внешней программе (Home Assistant, скрипт, бот) те же права, что у этого аккаунта. Заголовок <code>X-Api-Key: ключ</code> или <code>Authorization: Bearer ключ</code>. Список всех команд — <a href="/docs" target="_blank" rel="noopener">/docs</a>, описание — <a href="/openapi.json" target="_blank" rel="noopener">/openapi.json</a>.</p><div id="apiKeyList" class="friendsList"></div><form id="apiKeyForm"><label>Название ключа<input name="name" autocomplete="off" required maxlength="64" placeholder="Home Assistant"></label><button>Создать ключ</button></form><p id="apiKeyNew" class="hidden" role="status"></p></div><div class="accountActions"><button id="accountSwitch" type="button">Сменить аккаунт</button><button id="accountLogout" type="button">Выйти</button></div><div id="accountAdmin" class="hidden"><h3>Аккаунты</h3><form id="accountCreateForm"><label>Новый логин<input name="login" autocomplete="off" required maxlength="64"></label><label>Пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Создать аккаунт</button></form><form id="accountResetForm"><label>Аккаунт<select name="user_id" id="accountList"></select></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сбросить пароль</button></form></div><div id="familySummary" class="hidden"><h3>Семья: сводка</h3><div id="familySummaryUsers" class="familySummaryUsers"></div><h4>Нет ни в чьей библиотеке</h4><p class="familySummaryHint">Эти тайтлы все убрали из своих библиотек. Их можно отдать другому участнику или удалить с диска, чтобы освободить место.</p><div id="familyOrphans" class="friendsList"></div><button id="familySummaryRefresh" type="button" class="softBtn">Пересчитать место</button></div><div id="accountAddresses" class="hidden"><h3>Адреса подключения</h3><p>Дома приложение подключается по домашнему адресу, вне дома — по внешнему. Выбор происходит само.</p><p>В домашней сети: <span id="accountLanAddresses"></span></p><form id="accountAddressForm"><label>Внешние адреса — IP или домен с портом, по одному в строке<textarea name="external" rows="3" maxlength="1200" placeholder="http://мой-дом.ddns.net:18090" spellcheck="false"></textarea></label><button>Сохранить адреса</button></form><p id="accountAddressWarn" class="accountWarn hidden" role="alert"></p><details><summary>Как открыть доступ из интернета</summary><ol><li>На роутере пробросьте внешний порт, например 18090, на адрес сервера в домашней сети и порт 8090.</li><li>Если внешний IP роутера меняется, включите на роутере DDNS (KeenDNS, No-IP и т. п.) и впишите сюда полученное имя с портом.</li><li>Задайте всем аккаунтам надёжные пароли: по http пароль передаётся без шифрования. Вход снаружи с паролем admin запрещён.</li><li>В приложении внешний адрес добавится сам после входа дома. Вне дома его можно ввести на экране подключения.</li></ol></details></div><p id="accountMessage" role="status"></p></section>
+<section class="panel" id="hubAccount"><h2>Аккаунт</h2><div class="accountHead"><span id="accountAvatarNow"></span><p id="accountName"></p></div><section id="assistantReport36" hidden><div class="head36"><h3>Помощник медиатеки</h3><span id="state36" role="status">Загрузка…</span></div><div class="head36"><strong id="plan36">ChatGPT</strong><button type="button" class="primary" id="connect36">Подключить ChatGPT</button></div><div id="stats36"></div><p id="times36"></p><small>Автопроверка раз в сутки. Подбор новинок не расходует лимит ChatGPT. Найденная карточка не означает, что файл скачан.</small><button type="button" id="status36">Обновить статус</button></section><label class="activityToggle"><input id="activityShow" type="checkbox"> Показывать семье, что я сейчас смотрю</label><div class="avatarEditor"><h3>Аватарка</h3><div id="avatarPresets" class="avatarPresets" role="group" aria-label="Готовые аватарки"></div><div class="accountActions"><label class="avatarUpload"><input id="avatarFile" type="file" accept="image/*" hidden>Загрузить фото</label><button id="avatarLetter" type="button">Буква вместо аватарки</button></div></div><form id="accountPasswordForm"><label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сменить пароль</button></form><div id="accountApiKeys"><h3>API-ключи</h3><p class="familySummaryHint">Ключ даёт внешней программе (Home Assistant, скрипт, бот) те же права, что у этого аккаунта. Заголовок <code>X-Api-Key: ключ</code> или <code>Authorization: Bearer ключ</code>. Список всех команд — <a href="/docs" target="_blank" rel="noopener">/docs</a>, описание — <a href="/openapi.json" target="_blank" rel="noopener">/openapi.json</a>.</p><div id="apiKeyList" class="friendsList"></div><form id="apiKeyForm"><label>Название ключа<input name="name" autocomplete="off" required maxlength="64" placeholder="Home Assistant"></label><button>Создать ключ</button></form><p id="apiKeyNew" class="hidden" role="status"></p></div><div class="accountActions"><button id="accountSwitch" type="button">Сменить аккаунт</button><button id="accountLogout" type="button">Выйти</button></div><div id="accountAdmin" class="hidden"><h3>Аккаунты</h3><form id="accountCreateForm"><label>Новый логин<input name="login" autocomplete="off" required maxlength="64"></label><label>Пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Создать аккаунт</button></form><form id="accountResetForm"><label>Аккаунт<select name="user_id" id="accountList"></select></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сбросить пароль</button></form></div><div id="familySummary" class="hidden"><h3>Семья: сводка</h3><div id="familySummaryUsers" class="familySummaryUsers"></div><h4>Нет ни в чьей библиотеке</h4><p class="familySummaryHint">Эти тайтлы все убрали из своих библиотек. Их можно отдать другому участнику или удалить с диска, чтобы освободить место.</p><div id="familyOrphans" class="friendsList"></div><button id="familySummaryRefresh" type="button" class="softBtn">Пересчитать место</button></div><div id="accountAddresses" class="hidden"><h3>Адреса подключения</h3><p>Дома приложение подключается по домашнему адресу, вне дома — по внешнему. Выбор происходит само.</p><p>В домашней сети: <span id="accountLanAddresses"></span></p><form id="accountAddressForm"><label>Внешние адреса — IP или домен с портом, по одному в строке<textarea name="external" rows="3" maxlength="1200" placeholder="http://мой-дом.ddns.net:18090" spellcheck="false"></textarea></label><button>Сохранить адреса</button></form><p id="accountAddressWarn" class="accountWarn hidden" role="alert"></p><details><summary>Как открыть доступ из интернета</summary><ol><li>На роутере пробросьте внешний порт, например 18090, на адрес сервера в домашней сети и порт 8090.</li><li>Если внешний IP роутера меняется, включите на роутере DDNS (KeenDNS, No-IP и т. п.) и впишите сюда полученное имя с портом.</li><li>Задайте всем аккаунтам надёжные пароли: по http пароль передаётся без шифрования. Вход снаружи с паролем admin запрещён.</li><li>В приложении внешний адрес добавится сам после входа дома. Вне дома его можно ввести на экране подключения.</li></ol></details></div><p id="accountMessage" role="status"></p></section>
+
     <section class="uiSkinCard" id="hubInterface" aria-labelledby="uiSkinTitle"><div><span class="hubEyebrow">ЭТО УСТРОЙСТВО</span><h2 id="uiSkinTitle">Интерфейс</h2><p>«Кино» — тёплый тёмный интерфейс с прозрачными панелями и крупными обложками. Выбор действует только на этом устройстве.</p></div><div class="uiSkinOptions" role="radiogroup" aria-label="Интерфейс"><button type="button" class="uiSkinOption" data-skin="classic" role="radio"><span class="uiSkinSwatch classic"></span><span><b>Классический</b><small>Как раньше</small></span></button><button type="button" class="uiSkinOption" data-skin="cinematic" role="radio"><span class="uiSkinSwatch cinematic"></span><span><b>Кино</b><small>Тёплый кинозал</small></span></button></div></section>
     <div class="hubSettingsGrid">
       <article class="hubSettingsCard" id="hubApps"><span class="hubEyebrow">ТВ · ТЕЛЕФОН · ПЛАНШЕТ</span><h2>MediaHUB с вами</h2><p>Одно приложение для Android и Android TV. Подключите устройство к той же сети, что и сервер.</p><div id="hubApkInfo">Проверяю приложение…</div><a id="hubApkDownload" class="primary hidden" download>Скачать APK</a><div class="hubAddress"><small>Адрес вашего хаба</small><code id="hubDeviceAddress"></code><button id="hubCopyAddress" type="button">Копировать</button></div><section class="hubTvInstall" aria-labelledby="hubTvTitle"><h3 id="hubTvTitle">Установить на телевизор</h3><p>Сервер сам поставит приложение на Android TV по сети — как через компьютер, но без программ и кабелей. Введите IP телевизора, например 192.168.1.50.</p><div class="hubTvRow"><input id="hubTvAddress" inputmode="decimal" autocomplete="off" placeholder="IP телевизора" aria-label="IP-адрес телевизора"><button id="hubTvInstall" class="primary" type="button">Установить на ТВ</button></div><details><summary>Android 11+ и Google TV: подключение с кодом</summary><p>Если в «Для разработчиков» есть только «Беспроводная отладка»: включите её и впишите в поле выше IP:порт с её экрана. В первый раз нажмите «Подключение с кодом» и перепишите сюда адрес и код с этого окна.</p><div class="hubTvRow"><input id="hubTvPairAddress" inputmode="decimal" autocomplete="off" placeholder="IP:порт сопряжения" aria-label="Адрес сопряжения"><input id="hubTvPairCode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Код из 6 цифр" aria-label="Код сопряжения"></div></details><div id="hubTvState" class="hubTvState" role="status" aria-live="polite"></div><details><summary>Как включить отладку на телевизоре</summary><ol><li>Подключите ТВ к той же сети, что и сервер. IP телевизора: Настройки → Сеть и Интернет → ваша сеть.</li><li>Включите режим разработчика: Настройки → Об устройстве (или Система → О системе) → 7 раз нажмите «Сборка».</li><li>Настройки → Для разработчиков: включите «Отладка по USB» и, если есть, «Отладка по сети» или «ADB по сети».</li><li>На Google TV и Android 11+ вместо этого включите «Беспроводная отладка» и используйте подключение с кодом выше.</li><li>Нажмите «Установить на ТВ». На экране ТВ появится «Разрешить отладку?» — отметьте «Всегда разрешать с этого компьютера» и нажмите OK.</li><li>После установки отладку можно выключить. Для следующих обновлений включите её снова и повторите.</li></ol></details><details><summary>Установить вручную через файл</summary><ol><li>Скачайте APK на телефон или компьютер и перенесите на ТВ через USB или Send Files to TV.</li><li>На Android TV / Google TV разрешите установку из выбранного файлового менеджера и откройте APK.</li><li>Запустите MediaHUB и введите адрес хаба выше. Управляйте пультом: стрелки и OK.</li></ol><p>На Samsung Tizen и LG webOS APK не устанавливается. Используйте браузер ТВ, если он поддерживает воспроизведение, либо Android TV приставку.</p></details></section><details><summary>Телефон и планшет</summary><ol><li>Нажмите «Скачать APK» на Android 7.0 или новее.</li><li>Разрешите браузеру установку этого приложения, откройте скачанный APK.</li><li>Введите адрес хаба. На iPhone / iPad откройте хаб в Safari и добавьте на домашний экран.</li></ol></details></article>
@@ -817,31 +818,154 @@ function note32(x){
 }
 function season32(item,season=1){
  const [d,m]=panel32(item.title);
- m.innerHTML='<form><label>Сезон<input name="season" type="number" min="1" max="999" required></label><p role="status"></p><label>Всего серий (0 — по карточке)<input name="total" type="number" min="0" max="9999" required></label><label><input name="auto" type="checkbox"> Искать и загружать недостающие через Sonarr</label><small>Только для этой папки в Sonarr. Проверка каждые 30 минут. При неоднозначной нумерации загрузка приостанавливается.</small><div class="mrow"><button class="primary">Отслеживать</button><button type="button">Отключить</button></div></form>';
+ m.innerHTML='<form><label>Сезон<input name="season" type="number" min="1" max="999" required></label><p role="status"></p><label>Всего серий (0 — по карточке)<input name="total" type="number" min="0" max="9999" required></label><label><input name="auto" type="checkbox"> Докачивать недостающие через Sonarr</label><label><input name="replace" type="checkbox"> Заменять совпадающие серии при импорте обновлённого сезона</label><small>Без этой галочки старые серии остаются на месте. Замена действует только для выбранного сезона.</small><small>Для автодобора нужен Sonarr с этой же папкой. Проверка раз в сутки. При неоднозначной нумерации загрузка приостанавливается.</small><div class="mrow"><button class="primary">Отслеживать</button><button type="button">Отключить</button></div></form>';
  const f=m.querySelector("form"),s=f.elements.season,t=f.elements.total,a=f.elements.auto,p=f.querySelector("p"),off=f.querySelector('[type=button]');
  s.value=season;let seq=0;
  async function refresh(save=false,enable=true){
   const n=++seq,params={path:item.path,season:s.value};
   f.querySelectorAll("button").forEach(b=>b.disabled=true);p.textContent="Проверяю…";
   try{
-   let x=await read32("/api/episodes"+(save?"":"?"+new URLSearchParams(params)),save?{...params,total:t.value,auto:a.checked,enabled:enable}:null);
+   let x=await read32("/api/episodes"+(save?"":"?"+new URLSearchParams(params)),save?{...params,total:t.value,auto:a.checked,replace:f.elements.namedItem("replace").checked,enabled:enable}:null);
    if(n!==seq)return;
    if(save&&!enable){toast(x.message);d.close();return}
-   t.value=x.total;a.checked=x.auto;p.textContent=note32(x);off.hidden=!x.enabled;
+   t.value=x.total;a.checked=x.auto;f.elements.namedItem("replace").checked=!!x.replace;p.textContent=note32(x);off.hidden=!x.enabled;
    f.querySelector("button").textContent=x.enabled?"Сохранить":"Отслеживать";
    if(save)toast("Настройки сохранены")
   }catch(e){if(n===seq)p.textContent=e.message}
   finally{if(n===seq)f.querySelectorAll("button").forEach(b=>b.disabled=false)}
  }
- s.oninput=()=>{seq++;a.checked=false;t.value=0;f.querySelectorAll("button").forEach(b=>b.disabled=true)};
+ s.oninput=()=>{seq++;a.checked=false;f.elements.namedItem("replace").checked=false;t.value=0;f.querySelectorAll("button").forEach(b=>b.disabled=true)};
  s.onchange=()=>refresh();off.onclick=()=>refresh(true,false);f.onsubmit=e=>{e.preventDefault();refresh(true)};refresh()
 }
-function assistant32(value="",section="movies"){
+/** Подсказки на сервере хаба. Не запрашивать внешние сайты до подтверждения. */
+function suggest36(input,scope,onPick,inside=false){
+ let timer,controller,revision=0,index=-1,items=[];
+ let box=document.createElement("div");box.className="suggest36";box.hidden=true;
+ box.id="suggest36-"+Math.random().toString(36).slice(2);box.setAttribute("role","listbox");
+ input.setAttribute("aria-controls",box.id);input.setAttribute("aria-autocomplete","list");input.setAttribute("aria-expanded","false");input.autocomplete="off";
+ if(inside)input.after(box);else{input.parentElement.classList.add("hintHost36");input.parentElement.append(box)}
+ function close(){clearTimeout(timer);controller?.abort();revision++;index=-1;box.hidden=true;input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant")}
+ function choose(i){let item=items[i];if(!item)return;close();input.value=item.title;onPick(item)}
+ input.addEventListener("input",()=>{
+  close();let q=input.value.trim(),rev=revision;
+  if(q.length<2||q.length>160)return;
+  timer=setTimeout(async()=>{
+   if(!input.isConnected||rev!==revision)return;
+   controller=new AbortController();
+   try{
+    let res=await fetch("/api/assistant/suggest?"+new URLSearchParams({q,kind:scope()}),{signal:controller.signal,cache:"no-store"});
+    if(!res.ok)return;const data=await res.json();
+    if(rev!==revision||input.value.trim()!==q||!input.isConnected||!data.items?.length)return;
+    items=data.items;box.replaceChildren();
+    items.forEach((v,i)=>{
+     let b=document.createElement("button");b.type="button";b.id=box.id+"-"+i;b.setAttribute("role","option");b.setAttribute("aria-selected","false");b.tabIndex=-1;
+     const title=document.createElement("strong"),sub=document.createElement("small");title.textContent=v.title;sub.textContent=[browseKindLabel(v.kind),v.year].filter(Boolean).join(" · ");b.append(title,sub);
+     b.onmousedown=e=>e.preventDefault();b.onclick=()=>choose(i);box.append(b)
+    });
+    input.setAttribute("aria-expanded","true");box.hidden=false
+   }catch(e){if(rev===revision)close()}
+  },145)
+ });
+ input.addEventListener("keydown",e=>{
+  if(box.hidden||e.isComposing)return;
+  if(e.key==="Escape"){e.preventDefault();e.stopPropagation();close();return}
+  if(e.key==="Enter"&&index>=0){e.preventDefault();choose(index);return}
+  if(!["ArrowUp","ArrowDown"].includes(e.key))return;
+  e.preventDefault();e.stopPropagation();index=(index<0?(e.key==="ArrowUp"?items.length-1:0):(index+(e.key==="ArrowUp"?-1:1)+items.length)%items.length);
+  [...box.children].forEach((b,i)=>b.setAttribute("aria-selected",String(index===i)));
+  input.setAttribute("aria-activedescendant",box.children[index].id);box.children[index].scrollIntoView({block:"nearest"})
+ });
+ input.addEventListener("blur",()=>setTimeout(()=>{if(!box.contains(document.activeElement))close()},200));
+ input.form?.addEventListener("submit",close);return close
+}
+
+/** Изображение с подстраховкой: отдельный фон → локальные кадры → постер. */
+async function visuals37(box,x){
+ if(!box||!x.title||!["movies","anime","tv"].includes(x.kind||kind))return;
+ const hero=box.querySelector(".watchBackdrop,.hero37"),poster=box.querySelector(".watchPoster,.detailPoster");
+ if(!hero)return;
+ const args=new URLSearchParams({kind:x.kind||kind,path:x.path||"",title:x.title,year:String(x.year||"").slice(0,4)});
+ let shown="",stamp=0;
+ function display(data){
+  if(!hero.isConnected)return;
+  if(data.poster&&poster&&(!x.poster||poster.querySelector(".posterStub"))){poster.innerHTML=posterImg(data.poster,x.title)}
+  let pictures=[...new Set([data.backdrop,...(data.images||[]),x.backdrop].filter(Boolean))];
+  if(!pictures.length||pictures[0]===shown)return;
+  const tick=++stamp;
+  function paint(i){
+   if(tick!==stamp||!hero.isConnected||!pictures[i])return;
+   let img=new Image();img.alt="";img.decoding="async";
+   img.onerror=()=>paint(i+1);
+   img.onload=()=>{
+    if(tick!==stamp||!hero.isConnected)return;
+    if(img.naturalWidth/img.naturalHeight<1.22){paint(i+1);return}
+    shown=pictures[i];hero.replaceChildren(img);hero.classList.add("ready37");
+    if(pictures.length>1){
+     let next=document.createElement("button");next.className="frame37";next.type="button";next.textContent="Другой кадр";next.onclick=()=>paint((i+1)%pictures.length);
+     hero.append(next)
+    }
+   };
+   img.src=/^https?:\/\//i.test(pictures[i])?"/api/artwork?url="+encodeURIComponent(pictures[i]):pictures[i]
+  }
+  paint(0)
+ }
+ if(x.backdrop)display({backdrop:x.backdrop});
+ if(x.path){try{display(await read32("/api/assistant/art?quick=1&"+args))}catch(e){}}
+ if(hero.isConnected){try{display(await read32("/api/assistant/art?"+args))}catch(e){}}
+}
+/** Только предварительно определённые действия, текст не исполняется как код. */
+function tasks37(d,m,q){
+ const host=document.createElement("details");host.className="tasks37";
+ host.innerHTML='<summary>Задачи помощника</summary><small>Проверка ищет изображения и описания по названию и году. Заполненные поля не заменяются. Спорные совпадения проверяешь ты.</small><div class="mrow"><button>Проверить карточки фильмов</button><button>Проверить все обложки</button><button>Собрать коллекции</button><button>Отключить автоколлекции</button></div><div role="status"></div><div class="review37"></div>';
+ m.querySelector("form").after(host);
+ const status=host.querySelector('[role=status]'),list=host.querySelector(".review37");let timer=0,seq=0,refreshAfter=false;
+ async function run(cmd){
+  if(cmd)refreshAfter=true;
+  clearTimeout(timer);const ticket=++seq;host.open=true;status.textContent="Проверяю…";
+  try{
+   const data=await read32("/api/assistant/task",cmd?{q:cmd}:null);
+   if(!d.open||seq!==ticket)return;
+   status.textContent=data.message;list.replaceChildren();
+   if(data.titles?.length){let p=document.createElement("p");p.textContent=data.titles.join(" · ");list.append(p)}
+   for(let x of data.review||[]){
+    let b=document.createElement("button");b.type="button";b.textContent=x.title+" · "+x.reason;
+    b.onclick=async()=>{b.disabled=true;try{
+     const rows=await read32("/api/library-cached?kind="+encodeURIComponent(x.kind));
+     const card=rows.find(y=>y.path===x.path&&y.canEdit!==false);
+     if(!card)throw Error("Карточка недоступна");
+     d.close();cardPicker31(card)
+    }catch(e){b.disabled=false;status.textContent=e.message}};list.append(b)
+   }
+   if(data.running)timer=setTimeout(()=>{if(host.open&&d.open)run()},2400);
+   else if(refreshAfter&&libraryMode){refreshAfter=false;loadLibraryCached()}
+  }catch(e){if(seq===ticket)status.textContent=e.message}
+ }
+ host.querySelectorAll("button").forEach(b=>b.onclick=()=>run(b.textContent));
+ host.ontoggle=()=>{if(host.open&&(!status.textContent||status.textContent.includes("Проверено:")))run()};
+ d.addEventListener("close",()=>clearTimeout(timer),{once:true});
+ return text=>{if(!/^(проверь|проверить|найди|найти|собери|собрать|отключить|обновить|обнови)\s/i.test(text)||!/(карточ|облож|постер|коллекци[июяй]|картинк|тайл)/i.test(text))return false;
+ run(text);return true}
+}
+document.addEventListener("keydown",e=>{
+ if(e.key.toLowerCase()==="k"&&(e.ctrlKey||e.metaKey)&&!e.altKey&&window.mediahubAccount){
+  e.preventDefault();if(!document.querySelector("dialog[open]"))assistant32()
+ }
+});
+
+function assistant32(value="",section="all",provider=""){
  const [d,m]=panel32("Помощник медиатеки");
- m.innerHTML='<form><input type="search" maxlength="160" placeholder="Например, Гарри Поттер сериал" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
+ m.innerHTML='<form><input type="search" maxlength="160" placeholder="Название или задача помощнику" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="all">Все разделы</option><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
  const f=m.querySelector("form"),q=f.querySelector("input"),k=f.querySelector("select"),h=m.querySelector(".hits32"),r=m.querySelector(".releases32"),p=m.querySelector('[role=status]');
- q.value=value;k.value=["tv","anime"].includes(section)?section:"movies";q.focus();let seq=0;
- function start(){h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
+ q.value=value;k.value=["movies","tv","anime"].includes(section)?section:"all";q.focus();let seq=0;
+ const doTask=tasks37(d,m,q);
+ const samples=document.createElement("div");samples.className="samples38";
+ for(const text of ["Новые корейские сериалы","Старый фильм про путешествия во времени"]){
+  const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=()=>{q.value=text;k.value="all";f.requestSubmit()};samples.append(b)
+ }
+ f.after(samples);
+ const stopHints=suggest36(q,()=>k.value,y=>{k.value=y.kind;f.requestSubmit()},true);
+ d.addEventListener("close",()=>{seq++;stopHints()},{once:true});
+ function start(){samples.hidden=true;h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
  function card(x,label,click){
   let row=document.createElement("article");row.innerHTML='<div>'+posterImg(x.poster,x.title)+'</div><div><b>'+esc(x.title)+'</b><p>'+esc(label)+'</p></div><button>Открыть</button>';
   row.querySelector("button").onclick=click;h.append(row)
@@ -888,16 +1012,16 @@ function assistant32(value="",section="movies"){
   }catch(e){if(n===seq)p.textContent=e.message}
  };
  f.onsubmit=e=>{
-  e.preventDefault();let n=start(),args=new URLSearchParams({q:q.value,kind:k.value});
+  e.preventDefault();if(doTask(q.value.trim())){h.replaceChildren();r.replaceChildren();p.textContent="";return}let n=start(),args=new URLSearchParams({q:q.value,kind:k.value});
   r.textContent="Выберите тайтл. Поиск раздач начнётся только по кнопке в карточке.";
   read32("/api/assistant/search?"+args).then(x=>{
-   if(n!==seq)return;k.value=x.kind;p.textContent=browseKindLabel(x.kind)+" · В библиотеке: "+x.library.length+" · В каталоге: "+x.catalog.length;
-   x.library.forEach(y=>card(y,"Уже есть · "+(y.year||""),()=>{d.close();openWatchProject({...y,kind:x.kind})}));
-   x.catalog.forEach(y=>card(y,[browseKindLabel(x.kind),y.year,y.source||y.catalog,y.inLibrary?"Уже есть":"",String(y.overview||"").slice(0,120)].filter(Boolean).join(" · "),()=>{d.close();setKind(x.kind);openMediaCard(y)}));
+   if(n!==seq)return;k.value=x.kind;p.textContent=(x.message?x.message+" · ":"")+browseKindLabel(x.kind)+" · В библиотеке: "+x.library.length+" · В каталоге: "+x.catalog.length;
+   x.library.forEach(y=>card(y,"Уже есть · "+(y.year||""),()=>{d.close();openWatchProject({...y,kind:y.kind||x.kind})}));
+   x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year,y.source||y.catalog,y.inLibrary?"Уже есть":"",String(y.overview||"").slice(0,120)].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider})}));
   }).catch(e=>{if(n===seq)p.textContent=e.message});
  };
- q.oninput=k.onchange=()=>{seq++;h.replaceChildren();r.replaceChildren();p.textContent=""};
- if(value)f.requestSubmit()
+ k.addEventListener("change",stopHints);q.oninput=k.onchange=()=>{samples.hidden=!!q.value;seq++;h.replaceChildren();r.replaceChildren();p.textContent=""};
+ if(value)f.requestSubmit();return d
 }
 $("agentHome32").onclick=()=>assistant32();
 $("agentBrowse32").onclick=()=>assistant32($("browseQ").value,browseKind);
@@ -1038,10 +1162,14 @@ function applyModeUI(){
 function enterCatalog(){libraryMode=false;if(kind==="cartoons")setKind("movies");libraryShownKey="";saveUI();applyModeUI();clearResults();$("searchCorrection").classList.add("hidden");if(activePage==="library"){activePage="search";markNav("search")}}
 function enterLibrary(){libraryMode=true;if(kind==="games")kind="movies";saveUI();applyModeUI();showSearch();loadLibraryCached();if(activePage==="search"||activePage==="home"){activePage="library";markNav("library")}}
 function showSearch(q=""){$("homeDashboard").classList.add("hidden");$("searchWorkspace").classList.remove("hidden");applyModeUI();if(q){$("q").value=q;$("searchForm").requestSubmit()}else if(libraryMode)loadLibraryCached();else setTimeout(()=>$("q").focus(),50)}
-if($("mobileSearch"))$("mobileSearch").onclick=()=>showPage("search");
+document.querySelectorAll('[data-page="search"]').forEach(b=>b.onclick=()=>{closeMobileNav();assistant32()});
+if($("mobileSearch"))$("mobileSearch").onclick=()=>assistant32();
 $("catalogMode").onclick=()=>enterCatalog();
 $("libraryModeBtn").onclick=()=>enterLibrary();
-$("quickSearchForm").onsubmit=e=>{e.preventDefault();let q=$("quickQ").value.trim();if(q){showPage("search");showSearch(q)}};
+$("quickSearchForm").onsubmit=e=>{e.preventDefault();let q=$("quickQ").value.trim();if(q)assistant32(q)};
+suggest36($("quickQ"),()=>"all",y=>assistant32(y.title,y.kind));
+suggest36($("q"),()=>kind,y=>{if(libraryMode)$("searchForm").requestSubmit();else assistant32(y.title,y.kind)});
+suggest36($("browseQ"),()=>browseKind,y=>assistant32(y.title,y.kind));
 
 function homeSkeleton(){return Array.from({length:6},()=>`<div class="skeletonSection"><div class="skeletonTitle"></div><div class="skeletonShelf">${Array.from({length:6},()=>'<div class="skeletonCard"></div>').join("")}</div></div>`).join("")}
 let friendsNew=[],homeDownloads=[];
@@ -1087,7 +1215,7 @@ async function takeFriendTitle(x){
  await takeFromFriend({hubId:x.friendHub,name:x.friend},x,document.createElement("button"));
  friendsNew=friendsNew.filter(z=>z!==x);renderHome(homeData);
 }
-function mediaShelfCard(x,i,sid){let ready=Number(x.releasePrefetchCount||0)>0?`<span class="releaseWarmBadge" title="Релизы найдены заранее">↓ ${Number(x.releasePrefetchCount)}</span>`:"";let owned=x.inLibrary?`<span class="ownedBadge ${x.libraryStatus==="partial"?"partial":""}" title="Уже есть в медиатеке">${esc(x.libraryLabel||"✓ В библиотеке")}</span>`:(x.tracked?`<span class="ownedBadge trackedBadge" title="Отслеживается, файлов ещё нет">${esc(x.libraryLabel||"⏳ Отслеживается")}</span>`:"");return `<button class="shelfCard" data-s="${sid}" data-i="${i}">${posterImg(x.poster,x.title)}${ready}${x.downloading?"":owned}${x.downloading?`<span class="dlOverlay" data-dl="${esc(dlKey(x))}">${downloadRing(x)}</span>`:""}<span class="shelfFade"></span><span class="shelfTitle">${esc(x.title)}</span>${watchedBadge(x)}<span class="shelfMeta">${esc([x.year,x.friend?"у «"+x.friend+"»":x.owner&&x.owner!==window.mediahubAccount?.login?"↑ "+x.owner:""].filter(Boolean).join(" · "))}</span></button>`}
+function mediaShelfCard(x,i,sid){let ready=Number(x.releasePrefetchCount||0)>0?`<span class="releaseWarmBadge" title="Релизы найдены заранее">↓ ${Number(x.releasePrefetchCount)}</span>`:"";let owned=x.inLibrary?`<span class="ownedBadge ${x.libraryStatus==="partial"?"partial":""}" title="Уже есть в медиатеке">${esc(x.libraryLabel||"✓ В библиотеке")}</span>`:(x.tracked?`<span class="ownedBadge trackedBadge" title="Отслеживается, файлов ещё нет">${esc(x.libraryLabel||"⏳ Отслеживается")}</span>`:"");return `<button class="shelfCard" data-s="${sid}" data-i="${i}">${posterImg(x.poster,x.title)}${ready}${x.downloading?"":owned}${x.downloading?`<span class="dlOverlay" data-dl="${esc(dlKey(x))}">${downloadRing(x)}</span>`:""}<span class="shelfFade"></span><span class="shelfTitle">${esc(x.title)}</span>${watchedBadge(x)}<span class="shelfMeta">${esc([x.updateLabel||x.releaseDate||x.year,x.friend?"у «"+x.friend+"»":x.owner&&x.owner!==window.mediahubAccount?.login?"↑ "+x.owner:""].filter(Boolean).join(" · "))}</span></button>`}
 let homeData={sections:[]};
 /** Убирает техническое имя раздачи из сведений о текущей серии. */
 function cinematicEpisodeLabel(s){let text=String(s||""),m=text.match(/S\d{1,2}[ ._-]*E\d{1,3}/i)||text.match(/\d{1,3}\s*серия/i);return m?m[0]:text.replace(/\[[^\]]*\]/g,"").replace(/\.[^.]+$/,"").trim().slice(0,90)}
@@ -1115,8 +1243,8 @@ function renderHome(data){
  }).join("");
  if($("ruFeedSetup"))$("ruFeedSetup").onclick=()=>showPage("setup");
  if($("ruFeedRefresh"))$("ruFeedRefresh").onclick=async()=>{let b=$("ruFeedRefresh");b.disabled=true;b.textContent="Обновляю…";try{let r=await fetch("/api/cache-refresh",{method:"POST"}),j=await r.json();toast(j.message||"Рекомендации обновлены",!r.ok);await loadHome()}finally{b.disabled=false;b.textContent="↻ Обновить"}};
- document.querySelectorAll(".shelfCard").forEach(b=>b.onclick=()=>{let s=homeData.sections[+b.dataset.s],x=s.items[+b.dataset.i];if(s.id==="friends-new"){takeFriendTitle(x);return}if(x.downloading&&!x.path){setKind(x.kind||"movies");showPage("library");return}if(x.projectPath&&x.filePath){openWebPlayer(x.projectPath,x.filePath);return}if(s.type==="resume"&&x.playUrl){window.open(x.playUrl,"_blank","noopener");return}setKind(x.kind||"movies");openMediaCard(x)});
- document.querySelectorAll(".sectionMore").forEach(b=>b.onclick=()=>{let s=homeData.sections[+b.dataset.section];if(s.id==="friends-new"){showPage("friends");return}if(s.id==="downloads"){showPage("downloads");return}if(s.id==="library"){setKind(s.items[0]?.kind||"movies");showPage("library")}else{setKind(s.items[0]?.kind||"movies");$("homeDashboard").classList.add("hidden");$("searchWorkspace").classList.remove("hidden");renderCatalog(s.items,false)}});
+ document.querySelectorAll(".shelfCard").forEach(b=>b.onclick=()=>{let s=homeData.sections[+b.dataset.s],x=s.items[+b.dataset.i];if(s.id==="episode-updates"){openWatchProject(x);return}if(s.id==="friends-new"){takeFriendTitle(x);return}if(x.downloading&&!x.path){setKind(x.kind||"movies");showPage("library");return}if(x.projectPath&&x.filePath){openWebPlayer(x.projectPath,x.filePath);return}if(s.type==="resume"&&x.playUrl){window.open(x.playUrl,"_blank","noopener");return}setKind(x.kind||"movies");openMediaCard(x)});
+ document.querySelectorAll(".sectionMore").forEach(b=>b.onclick=()=>{let s=homeData.sections[+b.dataset.section];if(s.id==="episode-updates"){assistant32();$("track32").click();return}if(s.id?.startsWith("released-")){browseKind=s.items[0].kind;$("browseSort").value="released";$("browseQ").value="";browseGenres.clear();browseMood="";browseItems=[];showPage("browse");return}if(s.id==="friends-new"){showPage("friends");return}if(s.id==="downloads"){showPage("downloads");return}if(s.id==="library"){setKind(s.items[0]?.kind||"movies");showPage("library")}else{setKind(s.items[0]?.kind||"movies");$("homeDashboard").classList.add("hidden");$("searchWorkspace").classList.remove("hidden");renderCatalog(s.items,false)}});
  let stamp=data.lastLocalRefresh||data.lastRefresh;$("homeFreshness").textContent=stamp?`Локальный кэш обновлён ${new Date(stamp).toLocaleString()}`:"Работаю из локального кэша";
 }
 async function loadHome(){
@@ -1130,7 +1258,7 @@ $("refreshHome").onclick=async()=>{let b=$("refreshHome");b.disabled=true;b.text
 
 
 function browseBusy(on){$("browseSpinner").classList.toggle("hidden",!on);$("browseMore").disabled=on}
-function browseKindLabel(k){return k==="movies"?"Фильмы":k==="tv"?"Сериалы":"Аниме"}
+function browseKindLabel(k){return k==="all"?"Все разделы":k==="movies"?"Фильмы":k==="tv"?"Сериалы":"Аниме"}
 async function loadBrowseOptions(){
  let r=await fetch(`/api/browse/options?kind=${browseKind}`),j=await r.json();
  $("browseMoods").innerHTML=(j.moods||[]).map(x=>`<button class="browseChip moodChip ${browseMood===x.id?'active':''}" data-mood="${esc(x.id)}" title="${esc(x.hint||'')}"><span>${esc(x.emoji||'')}</span>${esc(x.label)}</button>`).join("");
@@ -1143,33 +1271,43 @@ async function loadBrowsePage(){
  await loadBrowseOptions();
  if(!browseItems.length)await loadBrowse(false,false);
 }
-function browseCard(x,i){return `<article class="browseCard"><button class="browsePoster" data-bi="${i}">${posterImg(x.poster,x.title)}${Number(x.releasePrefetchCount||0)>0?`<span class="releaseWarmBadge" title="Релизы найдены заранее">↓ ${Number(x.releasePrefetchCount)}</span>`:""}${x.inLibrary?`<span class="ownedBadge browseOwned ${x.libraryStatus==="partial"?"partial":""}">${esc(x.libraryLabel||"✓ Есть")}</span>`:x.tracked?`<span class="ownedBadge browseOwned trackedBadge">${esc(x.libraryLabel||"⏳ Отслеж.")}</span>`:''}<span class="browsePosterFade"></span><span class="browseYear">${esc(x.year||'')}</span><span class="browseRating">${x.rating?`★ ${Number(x.rating).toFixed(1)}`:''}</span></button><div class="browseCardBody"><h3>${esc(x.title||'Без названия')}</h3><div class="browseMeta">${esc((x.genres||[]).slice(0,3).join(' · '))}</div><p>${esc((x.overview||'').slice(0,125))}</p><div class="browseCardActions"><button class="browseOpen" data-bi="${i}" title="Подробнее">${cardActionHtml("Подробнее","ic-info")}</button><button class="browseFav" data-bi="${i}" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div></div></article>`}
+function browseCard(x,i){return `<article class="browseCard"><button class="browsePoster" data-bi="${i}">${posterImg(x.poster,x.title)}${Number(x.releasePrefetchCount||0)>0?`<span class="releaseWarmBadge" title="Релизы найдены заранее">↓ ${Number(x.releasePrefetchCount)}</span>`:""}${x.inLibrary?`<span class="ownedBadge browseOwned ${x.libraryStatus==="partial"?"partial":""}">${esc(x.libraryLabel||"✓ Есть")}</span>`:x.tracked?`<span class="ownedBadge browseOwned trackedBadge">${esc(x.libraryLabel||"⏳ Отслеж.")}</span>`:''}<span class="browsePosterFade"></span><span class="browseYear">${esc(x.year||'')}</span><span class="browseRating">${x.rating?`★ ${Number(x.rating).toFixed(1)}`:''}</span></button><div class="browseCardBody"><h3>${esc(x.title||'Без названия')}</h3><div class="browseMeta">${esc([x.updateLabel,x.releaseDate].filter(Boolean).join(" · "))} ${esc((x.genres||[]).slice(0,3).join(' · '))}</div><p>${esc((x.overview||'').slice(0,125))}</p><div class="browseCardActions"><button class="browseOpen" data-bi="${i}" title="Подробнее">${cardActionHtml("Подробнее","ic-info")}</button><button type="button" class="grab36" data-bi="${i}" title="Искать раздачи" aria-label="Искать раздачи: ${esc(x.title)}">${icon("ic-download")}</button><button class="browseFav" data-bi="${i}" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div></div></article>`}
 function renderBrowse(append=false){
  $("browseGrid").innerHTML=browseItems.map((x,i)=>browseCard(x,i)).join("")||'<div class="emptyState browseEmpty">Ничего не нашлось. Попробуй убрать один фильтр или описать настроение чуть шире.</div>';
  $("browseCacheCount").textContent=browseCached||browseItems.length;
  $("browseMore").classList.toggle("hidden",!browseHasMore||!browseItems.length);
  $("browseMore").textContent=browseOffset>=browseCached?"Загрузить ещё 100 в базу":"Показать ещё";
+ document.querySelectorAll(".grab36").forEach(b=>b.onclick=()=>{const x=browseItems[+b.dataset.bi];setKind(x.kind||browseKind);openMediaCard(x);$("find33")?.click()});
  document.querySelectorAll(".browseOpen,.browsePoster").forEach(b=>b.onclick=()=>{setKind(browseKind);openMediaCard(browseItems[+b.dataset.bi])});
  document.querySelectorAll(".browseFav").forEach(b=>b.onclick=e=>{e.stopPropagation();setKind(browseKind);addFavorite(browseItems[+b.dataset.bi],b)});
 }
+let browseGeneration36=0;
 async function loadBrowse(append=false,expand=false){
+ const generation=++browseGeneration36;
  browseBusy(true);
  try{
   let q=$("browseQ").value.trim(),genres=[...browseGenres].join(','),sort=$("browseSort").value;
-  let u=`/api/browse?kind=${browseKind}&genres=${encodeURIComponent(genres)}&mood=${encodeURIComponent(browseMood)}&sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}&offset=${append?browseOffset:0}&limit=40&expand=${expand?'true':'false'}`;
-  let r=await fetch(u,{cache:"no-store"}),j=await r.json();if(!r.ok)throw new Error(j.detail||"Каталог недоступен");
+  let released=sort==="released"&&!q&&!genres&&!browseMood;
+  if(sort==="released"&&!released)sort="new";
+  let u=released?"/api/assistant/new?"+new URLSearchParams({kind:browseKind,limit:40,offset:append?browseOffset:0}):`/api/browse?kind=${browseKind}&genres=${encodeURIComponent(genres)}&mood=${encodeURIComponent(browseMood)}&sort=${encodeURIComponent(sort)}&q=${encodeURIComponent(q)}&offset=${append?browseOffset:0}&limit=40&expand=${expand?'true':'false'}`;
+  let r=await fetch(u,{cache:"no-store"}),j=await r.json();if(generation!==browseGeneration36)return;if(!r.ok)throw new Error(j.detail||"Каталог недоступен");
   if(append)browseItems=browseItems.concat(j.items||[]);else browseItems=j.items||[];
   browseOffset=Number(j.nextOffset||browseItems.length);browseCached=Number(j.cached||browseItems.length);browseHasMore=!!j.hasMore;
   let understood=j.understood||[];$("browseUnderstood").classList.toggle("hidden",!understood.length);$("browseUnderstood").innerHTML=understood.length?`<b>MediaHub понял:</b> ${understood.map(x=>`<span>${esc(x)}</span>`).join('')}`:"";
   let filterNames=[];document.querySelectorAll(".genreChip.active").forEach(x=>filterNames.push(x.textContent.trim()));let moodName=document.querySelector(".moodChip.active")?.textContent.trim()||"";if(moodName)filterNames.push(moodName);
   $("browseTitle").textContent=q?`Подборка: ${q}`:(filterNames.length?filterNames.join(" + "):"Популярное · "+browseKindLabel(browseKind));
   $("browseStatus").textContent=`Показано ${browseItems.length} · в локальной базе ${browseCached}${j.state?.loadedPages?` · TMDB страниц ${j.state.loadedPages}`:""}`;
+  if(released){
+   $("browseTitle").textContent="Уже вышло · "+browseKindLabel(browseKind);
+   $("browseStatus").textContent="Показано "+browseItems.length+" из "+browseCached+" · ↓ Найти раздачи"+(j.refreshing?" · Обновляем…":"");
+   if(j.refreshing&&!append)setTimeout(()=>{if(generation===browseGeneration36&&activePage==="browse")loadBrowse()},4500)
+  }
   renderBrowse(append);
- }catch(e){toast(e.message||String(e),true);$("browseStatus").textContent=e.message||"Ошибка каталога"}finally{browseBusy(false)}
+ }catch(e){if(generation!==browseGeneration36)return;toast(e.message||String(e),true);$("browseStatus").textContent=e.message||"Ошибка каталога"}finally{if(generation===browseGeneration36)browseBusy(false)}
 }
 function resetBrowseAndLoad(){browseOffset=0;browseCached=0;browseHasMore=false;browseItems=[];loadBrowse(false,false)}
 document.querySelectorAll(".browseKind").forEach(b=>b.onclick=async()=>{browseKind=b.dataset.kind;browseGenres.clear();browseMood="";$("browseQ").value="";document.querySelectorAll(".browseKind").forEach(x=>x.classList.toggle("active",x===b));await loadBrowseOptions();resetBrowseAndLoad()});
-$("browseSearch").onsubmit=async e=>{e.preventDefault();let match=$("browseQ").value.trim().toLowerCase().match(/^(сериал|аниме|фильм)\s|\s(сериал|аниме|фильм)$/);if(match){browseKind=({сериал:"tv",аниме:"anime",фильм:"movies"})[match[1]||match[2]];browseGenres.clear();browseMood="";document.querySelectorAll(".browseKind").forEach(b=>b.classList.toggle("active",b.dataset.kind===browseKind));await loadBrowseOptions()}resetBrowseAndLoad()};
+$("browseSearch").onsubmit=async e=>{e.preventDefault();if($("browseQ").value.trim()&&$("browseSort").value==="released"){assistant32($("browseQ").value.trim(),browseKind);return}let match=$("browseQ").value.trim().toLowerCase().match(/^(сериал|аниме|фильм)\s|\s(сериал|аниме|фильм)$/);if(match){browseKind=({сериал:"tv",аниме:"anime",фильм:"movies"})[match[1]||match[2]];browseGenres.clear();browseMood="";document.querySelectorAll(".browseKind").forEach(b=>b.classList.toggle("active",b.dataset.kind===browseKind));await loadBrowseOptions()}resetBrowseAndLoad()};
 $("browseSort").onchange=()=>resetBrowseAndLoad();
 $("browseClear").onclick=()=>{browseGenres.clear();browseMood="";$("browseQ").value="";$("browseSort").value="popular";loadBrowseOptions().then(resetBrowseAndLoad)};
 $("browseMore").onclick=()=>loadBrowse(true,browseOffset>=browseCached);
@@ -1191,7 +1329,7 @@ function collOf(path){let p=collPath(path);return libraryCollections.find(c=>(c.
 function collStackHtml(list,cls="collStack"){let top=list.slice(0,3);while(top.length<3)top.push(top[top.length-1]||null);return `<span class="${cls}">${top.map((z,k)=>`<span class="collLayer collLayer${3-k}">${posterImg(z?.item?.poster,z?.item?.title||"")}</span>`).reverse().join("")}</span>`}
 function collCardHtml(c){
  let list=collMembers(c),n=list.length,watched=list.filter(z=>z.completed).length,years=collYears(list);
- return `<article class="card libraryCard collCard"><button class="posterButton collPoster" data-cid="${c.id}" aria-label="Коллекция ${esc(c.title)}">${collStackHtml(list)}<span class="collBadge">Коллекция · ${n}</span></button><div class="content"><div class="cardTop"><h3><button class="cardTitleBtn" data-cid="${c.id}" title="${esc(c.title)}">${esc(c.title)}</button></h3></div><div class="metaLine"><span>${esc(years)}</span><span>${watched?`просмотрено ${watched} из ${n}`:`${n} ${plural(n,"фильм","фильма","фильмов")}`}</span></div><div class="collProgress"><i style="width:${n?Math.round(100*watched/n):0}%"></i></div><button class="libraryWatch primary wide" data-cid="${c.id}" title="Открыть коллекцию">${cardActionHtml("Открыть коллекцию","ic-library")}</button></div></article>`;
+ return `<article class="card libraryCard collCard"><button class="posterButton collPoster" data-cid="${c.id}" aria-label="Коллекция ${esc(c.title)}">${collStackHtml(list)}<span class="collBadge">${c.auto?"Авто":"Коллекция"} · ${n}</span></button><div class="content"><div class="cardTop"><h3><button class="cardTitleBtn" data-cid="${c.id}" title="${esc(c.title)}">${esc(c.title)}</button></h3></div><div class="metaLine"><span>${esc(years)}</span><span>${watched?`просмотрено ${watched} из ${n}`:`${n} ${plural(n,"фильм","фильма","фильмов")}`}</span></div><div class="collProgress"><i style="width:${n?Math.round(100*watched/n):0}%"></i></div><button class="libraryWatch primary wide" data-cid="${c.id}" title="Открыть коллекцию">${cardActionHtml("Открыть коллекцию","ic-library")}</button></div></article>`;
 }
 /** Режим выбора: карточки отмечаются по порядку, внизу — панель «Собрать коллекцию». */
 function startCollSelect(){collSelect={picked:[]};renderCatalog(current,true);toast("Отметь фильмы в нужном порядке")}
@@ -1239,7 +1377,7 @@ function openCollection(c,editing=false){
  let close=()=>modal.remove();$("collClose").onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
  if($("collContinue"))$("collContinue").onclick=()=>{close();openWebPlayer(next.item.path)};
  modal.querySelectorAll(".collFilmOpen").forEach(b=>b.onclick=()=>{close();openWatchProject(list[+b.dataset.k].item)});
- $("collEditBtn").onclick=()=>openCollection(c,!editing);
+ if(c.auto)$("collEditBtn").hidden=true;else $("collEditBtn").onclick=()=>openCollection(c,!editing);
  let paths=list.map(z=>collPath(z.path));
  let saveOrder=async order=>{if(order.length<2){if(!await mhConfirm("В коллекции останется меньше двух фильмов — разобрать её? Фильмы останутся в библиотеке.",{ok:"Разобрать"}))return;return disband()}if(await collSave(`/api/collections/${c.id}`,{paths:JSON.stringify(order)})){let fresh=libraryCollections.find(z=>z.id===c.id);if(fresh)openCollection(fresh,true);else close()}};
  let disband=async()=>{let fd=new FormData();let r=await fetch(`/api/collections/${c.id}/delete`,{method:"POST",body:fd}),j=await r.json();toast(j.message||j.detail,!r.ok);if(r.ok){close();await loadLibraryCollections();renderCatalog(current,true)}};
@@ -1371,7 +1509,7 @@ $("searchForm").onsubmit=async e=>{
  e.preventDefault();let q=$("q").value.trim();clearResults();
  $("searchCorrection").classList.add("hidden");
 
- if(!libraryMode&&kind!=="games"&&q){assistant32(q,kind);return}
+ if(!libraryMode&&kind!=="games"&&q){assistant32(q,kind,$("searchProvider").value);return}
  if(libraryMode){
    searchBusy(true,q?"Ищем в моей библиотеке…":"Открываем библиотеку…");
    try{
@@ -1797,7 +1935,16 @@ function filters33(container,rows,render){
  }
  q.onchange=a.onchange=change;change();return holder
 }
-function renderDetailReleases(items,note=""){
+function sources38(box,sources){
+ if(!sources?.length)return;
+ const list=document.createElement("details");list.className="sites38";
+ let head=document.createElement("summary");head.textContent="Источники с результатами: "+sources.filter(x=>x.count>0).length+" из "+sources.length;list.append(head);
+ for(let x of sources){
+  let row=document.createElement("p");row.textContent=x.name+" · "+(x.count>0?x.count:({empty:"Нет совпадений",error:"Недоступен",timeout:"Не ответил вовремя",ok:"0"})[x.status]||"Нет данных");list.append(row)
+ }
+ box.prepend(list)
+}
+function renderDetailReleases(items,note="",sources=[]){
  let box=document.querySelector(".detailReleases"); if(!box)return;
  detailReleaseResults=items||[];
  if(!detailReleaseResults.length){box.innerHTML=`<h2>Доступные релизы</h2>${note?`<p class="releaseCacheNote">${esc(note)}</p>`:""}<p>Релизов пока нет. Проверьте подключение источников или уточните название.</p>`;return}
@@ -1828,9 +1975,10 @@ function renderDetailReleases(items,note=""){
   let isPack=(inf.pt==="series-pack"||inf.pt==="multi-season");
   let pack=isPack?`<span class="packBadge">${inf.nums.length?`S${String(Math.min(...inf.nums)).padStart(2,"0")}–S${String(Math.max(...inf.nums)).padStart(2,"0")}`:"ВСЕ СЕЗОНЫ"}</span>`:"";
   if(!isPack&&inf.nums.length===1)pack=`<span class="seasonBadge">S${String(inf.nums[0]).padStart(2,"0")}</span>`;
-  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}${y.sourcePage&&y.sourcePage.startsWith("https://")?'<a target="_blank" rel="noopener noreferrer" href="'+esc(y.sourcePage)+'">Страница раздачи ↗</a>':""}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
+  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}${y.sourcePage&&y.sourcePage.startsWith("https://")?'<a target="_blank" rel="noopener noreferrer" href="'+esc(y.sourcePage)+'">Страница раздачи ↗</a>':""}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.sources?.join(" · ")||y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
  box.innerHTML=`<div class="detailReleaseHead"><h2>Доступные релизы</h2>${note?`<span class="releaseCacheNote">${esc(note)}</span>`:""}</div>`+groups.map(g=>`<div class="releaseGroup"><h3>${esc(g[0])}<small>${g[1].length}</small></h3><div class="releaseGrid detailList">${g[1].map(([y,i])=>card(y,i)).join("")}</div></div>`).join("");
  box.querySelectorAll(".detailGrab").forEach(b=>b.onclick=()=>openRelease(detailReleaseResults[+b.dataset.i]));
+ sources38(box,sources);
  const prior=box.filters33||{};
  const filter=filters33(box,detailReleaseResults,match=>{
   box.querySelectorAll(".detailGrab").forEach(b=>b.closest(".releaseCard").style.display=match(detailReleaseResults[+b.dataset.i])?"":"none");
@@ -1843,7 +1991,8 @@ function renderDetailReleases(items,note=""){
 let pendingRelease33=-1;
 function preview33(x,token){
  const box=document.querySelector("#mediaDetail .detailReleases");if(!box)return;
- if(lastReleases.token===token&&lastReleases.items.length){renderDetailReleases(lastReleases.items,lastReleases.note);return}
+ const quick=document.createElement("button");quick.className="quick37";quick.title="Поиск и задачи";quick.setAttribute("aria-label",quick.title);quick.innerHTML=icon("ic-search");quick.onclick=()=>assistant32();$("mediaDetail").prepend(quick);
+ if(lastReleases.token===token&&lastReleases.items.length){renderDetailReleases(lastReleases.items,lastReleases.note,lastReleases.sources);return}
  box.innerHTML='<button class="primary" type="button" id="find33">Искать раздачи</button><p role="status">Проверьте название, год и описание. Затем выберите качество и озвучку.</p>';
  const btn=box.querySelector("button"),status=box.querySelector("p");
  if(pendingRelease33===token){btn.disabled=true;status.textContent="Ищу открытые страницы раздач…"}
@@ -1851,12 +2000,15 @@ function preview33(x,token){
   if(pendingRelease33===token||!mediaCardAlive(token))return;
   pendingRelease33=token;btn.disabled=true;status.textContent="Ищу открытые страницы раздач…";
   const args=new URLSearchParams({q:x.title,kind:x.kind||kind,year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
-  const provider=$("searchProvider").value;if(provider)args.set("provider",provider);
+  if(x.explicitProvider38)args.set("provider",x.explicitProvider38);
   try{
    const result=await read32("/api/assistant/releases?"+args);
    if(!mediaCardAlive(token))return;
-   if(!result.items.length)throw Error(result.message||"Нет совпадений");
-   lastReleases={token,items:result.items,note:result.message};renderDetailReleases(result.items,result.message)
+   if(!result.items.length){
+    const active=document.querySelector("#mediaDetail .detailReleases");active?.querySelector(".sites38")?.remove();if(active)sources38(active,result.sources);
+    throw Error(result.message||"Нет совпадений")
+   }
+   lastReleases={token,items:result.items,note:result.message,sources:result.sources};renderDetailReleases(result.items,result.message,result.sources)
   }catch(e){if(mediaCardAlive(token)){const el=$("find33");if(el){el.disabled=false;el.nextElementSibling.textContent=e.message}}}
   finally{if(pendingRelease33===token)pendingRelease33=-1}
  }
@@ -1882,6 +2034,7 @@ function renderMediaDetail(x,loading){
  if(x.friendHub&&x.id){$('favDetail').parentElement.insertAdjacentHTML('afterend','<button id="recommendDownload" type="button" class="primary">Скачать у друга</button>');$('recommendDownload').onclick=()=>takeFromFriend({hubId:x.friendHub,name:x.friend||'друг'},x,$('recommendDownload'))}
  if(kind!=='games'){$('favDetail').parentElement.insertAdjacentHTML('afterend','<button id="recommendTitle" type="button" class="softBtn">Посоветовать</button>');$('recommendTitle').onclick=()=>openRecommend(x)}
  if($("familyHaveAdd"))$("familyHaveAdd").onclick=async()=>{let b=$("familyHaveAdd");await toggleMyLibrary(x,b);if(x.inMyLibrary)b.closest(".familyHave").innerHTML="<b>В вашей библиотеке</b><span>Файлы общие с семьёй, прогресс просмотра — ваш.</span>"};
+ if(!loading){const hero=document.createElement("div");hero.className="hero37";$("mediaDetail").prepend(hero);visuals37($("mediaDetail"),x)}
  preview33(x,mediaCardToken);
  $("favDetail").onclick=()=>addFavorite(x,$("favDetail"));syncCinemaFavorite(x,$("favDetail"));
  if($("watchMediaBtn"))$("watchMediaBtn").onclick=()=>{closeMediaCard();openWatchProject(x)};
@@ -2049,8 +2202,9 @@ function addProjectSectionControl(modal,item){
 async function openWatchProject(item){
  closeWatchProject();watchProject={item:{...item,kind:item.kind||kind},season:null};let modal=document.createElement('div');modal.id='watchProjectModal';modal.className='watchProjectModal';
  modal.innerHTML=`<section class="watchProjectBox" role="dialog" aria-modal="true" aria-label="Просмотр проекта"><button id="watchClose" class="closeBtn watchClose" aria-label="Закрыть список серий"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><div class="watchHero"><div class="watchBackdrop">${posterImg(item.poster,item.title)}</div><div class="watchPoster">${posterImg(item.poster,item.title)}</div><div class="watchHeroText"><span class="watchEyebrow eyebrow">${item.owner&&item.owner!==window.mediahubAccount?.login?'Загрузил '+esc(item.owner):'Моя библиотека'}</span><h1>${esc(item.title||'Проект')}</h1><div class="watchFacts">${esc([item.year,genreText(item)].filter(Boolean).join(' · '))}</div><p>${esc(item.overview&&!item.overview.startsWith('/mnt/')?item.overview.slice(0,420):'Все скачанные серии, история и продолжение просмотра — в одном месте.')}</p><div class="watchHeroActions"><button id="watchContinue" class="primary" disabled>Подготавливаю просмотр…</button><button id="watchDetails" class="softBtn">О проекте</button></div><div id="watchSummary" class="watchSummary">Читаю медиатеку…</div></div></div><div class="watchEpisodeSection"><div class="watchEpisodeHead"><div><span class="watchEyebrow eyebrow">Смотреть</span><h2>Серии и сезоны</h2></div><div id="watchSeasons" class="watchSeasons"></div></div><p id="watchLast" class="watchLast"></p><div id="watchEpisodes" class="watchEpisodes"><div class="watchEmpty">Загружаю серии…</div></div></div></section>`;
- document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);
+ document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);visuals37(modal,item);
  if(item.canEdit!==false&&item.path&&["anime","tv"].includes(item.kind||kind)){let follow=document.createElement("button");follow.textContent="Следить за сериями";follow.onclick=()=>season32(item);modal.querySelector(".watchHeroActions").append(follow)}
+ if(modal.querySelector(".watchHeroActions")){let b=document.createElement("button");b.type="button";b.textContent="Поиск и задачи";b.onclick=()=>assistant32();modal.querySelector(".watchHeroActions").append(b)}
  if(item.canEdit!==false&&item.path){let meta=document.createElement("button");meta.type="button";meta.textContent="Найти обложку";meta.onclick=()=>cardPicker31({...item,kind:item.kind||kind});modal.querySelector(".watchHeroActions").append(meta)}
  if(uiSkin()==="cinematic"){let fav=document.createElement("button");fav.className="cineProjectFavorite";fav.setAttribute("aria-label","В избранное");fav.innerHTML=heartIcon(false);modal.querySelector(".watchHeroActions").append(fav);fav.onclick=()=>addFavorite(item,fav);syncCinemaFavorite(item,fav)}$("watchClose").onclick=closeWatchProject;modal.onclick=e=>{if(e.target===modal)closeWatchProject()};$("watchDetails").onclick=()=>{closeWatchProject();setKind(item.kind||kind);openMediaCard(item)};await refreshWatchProject();
 }
@@ -2404,7 +2558,7 @@ async function openMediaCard(x){
  if(mediaCardCache.size>120){mediaCardCache.delete(mediaCardCache.keys().next().value)}
  renderMediaDetail(full,false);
  // Перерисовка стёрла блок релизов — возвращаем то, что уже нашли.
- if(lastReleases.token===token&&lastReleases.items.length)renderDetailReleases(lastReleases.items,lastReleases.note);
+ if(lastReleases.token===token&&lastReleases.items.length)renderDetailReleases(lastReleases.items,lastReleases.note,lastReleases.sources);
  if(pendingAddRequest===token){
   pendingAddRequest=null;
   let b=$("addMediaBtn");
@@ -3117,7 +3271,7 @@ async function loadHubWhere(){
  }catch(e){}
 }
 async function loadSetup(){
- let r=await fetch("/api/setup/status"),j=await r.json();setupStatusData=j;renderWizard(j);
+ let r=await fetch("/api/setup/status").catch(()=>null),j=r?.ok?await r.json().catch(()=>null):null;if(!j?.host||!Array.isArray(j.components)){$("setupHost").textContent="Системная диагностика пока недоступна";return}setupStatusData=j;renderWizard(j);
  $("mediaRootInput").value=j.configuredMediaRoot||j.mediaRoot||"/mnt/media";
  $("setupHost").innerHTML=`<div><b>${esc(j.host.name||"Linux")}</b><small>${esc(j.host.arch||"")}${j.host.virtualization?` · ${esc(j.host.virtualization)}`:""} · ${j.host.supported?"поддерживается":"проверь совместимость"}</small></div><div><b>${j.localInstallAllowed?"Локальная сеть":"Только просмотр"}</b><small>${j.localInstallAllowed?"установка разрешена с этого IP":"установка заблокирована для публичного IP"}</small></div><div><b>${j.components.filter(x=>x.installed).length}/${j.components.length}</b><small>компонентов установлено</small></div>`;
  let storageReady=!!(j.components.find(x=>x.key==="storage")||{}).installed;
@@ -3455,7 +3609,36 @@ document.addEventListener("keydown",e=>{
  else if(!$("releaseModal").classList.contains("hidden"))$("releaseModal").classList.add("hidden");
  else if(!$("importModal").classList.contains("hidden"))$("importModal").classList.add("hidden");
 });
-async function loadAccount(){try{let r=await fetch('/api/auth/me'),u=await r.json();if(!r.ok)return;$('accountName').textContent=u.login+(u.isAdmin?' · администратор':'');$('accountAvatarNow').replaceChildren(avatarNode(u,'large'));$('activityShow').checked=u.showActivity!==false;loadApiKeys();document.querySelectorAll('.avatarPreset').forEach(b=>b.classList.toggle('active',!u.avatar&&+b.dataset.preset===u.avatarPreset));$('accountAdmin').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin){let r=await fetch('/api/auth/accounts'),j=await r.json();$('accountList').innerHTML=j.items.filter(x=>x.id!==u.id).map(x=>`<option value="${x.id}">${esc(x.login)}</option>`).join('');$('accountResetForm').classList.toggle('hidden',!$('accountList').options.length);loadAccountAddresses()}$('accountAddresses').classList.toggle('hidden',!u.isAdmin);$('familySummary').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin)loadFamilySummary()}catch(e){}}
+/** Сводка последнего обхода хранится на сервере. Обновить статус не запускает сбор. */
+async function report36(){
+ const section=$("assistantReport36"),body=$("stats36"),connect=$("connect36");
+ section.hidden=!window.mediahubAccount?.isAdmin;
+ if(section.hidden)return;
+ try{
+  const x=await read32("/api/assistant/status");
+  const when=ts=>ts?new Date(ts*1000).toLocaleString("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"После старта сервера";
+  $("state36").textContent=x.running?"Проверяю…":x.errors.length?"Есть замечания":x.lastCheck?"Проверка завершена":"Ожидает запуска";
+  $("state36").dataset.state=x.running?"busy":x.errors.length?"warn":x.lastCheck?"done":"idle";
+  $("plan36").textContent=x.linked?"ChatGPT · привязан":"ChatGPT · не привязан";
+  connect.textContent=x.linked?"Открыть ChatGPT":"Подключить ChatGPT";
+  body.innerHTML='<div class="numbers36">'+[[x.found,"Найдено"],[x.added,"Новых в каталоге"],[x.inLibrary,"Уже в библиотеке"]].map(([n,label])=>'<div><strong>'+Number(n)+'</strong><span>'+label+'</span></div>').join("")+'</div>';
+  for(const [caption,entries] of [["Добавлены в каталог",x.addedTitles],["Импортированы в библиотеку с начала проверки",x.importedTitles],["Замечания",x.errors]]){
+   if(!entries?.length)continue;
+   const details=document.createElement("details"),summary=document.createElement("summary"),list=document.createElement("ul");
+   summary.textContent=caption+" · "+entries.length;details.append(summary,list);
+   for(let name of entries){let li=document.createElement("li");li.textContent=name;list.append(li)}
+   body.append(details)
+  }
+  $("times36").textContent="Последняя проверка: "+(x.lastCheck?when(x.lastCheck):"ещё не завершена")+" · Следующая: "+when(x.nextCheck);
+ }catch(e){$("state36").textContent="Нет данных";body.textContent=e.message}
+}
+$("connect36").onclick=()=>{
+ const d=assistant32();d.querySelector("#web32").closest("details").open=true;
+ d.addEventListener("close",()=>report36(),{once:true})
+};
+$("status36").onclick=report36;
+
+async function loadAccount(){if(activePage==="setup")report36();try{let r=await fetch('/api/auth/me'),u=await r.json();if(!r.ok)return;$('accountName').textContent=u.login+(u.isAdmin?' · администратор':'');$('accountAvatarNow').replaceChildren(avatarNode(u,'large'));$('activityShow').checked=u.showActivity!==false;loadApiKeys();document.querySelectorAll('.avatarPreset').forEach(b=>b.classList.toggle('active',!u.avatar&&+b.dataset.preset===u.avatarPreset));$('accountAdmin').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin){let r=await fetch('/api/auth/accounts'),j=await r.json();$('accountList').innerHTML=j.items.filter(x=>x.id!==u.id).map(x=>`<option value="${x.id}">${esc(x.login)}</option>`).join('');$('accountResetForm').classList.toggle('hidden',!$('accountList').options.length);loadAccountAddresses()}$('accountAddresses').classList.toggle('hidden',!u.isAdmin);$('familySummary').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin)loadFamilySummary()}catch(e){}}
 async function loadFamilySummary(refresh){
  try{let r=await fetch('/api/family/summary'+(refresh?'?refresh=1':'')),j=await r.json();if(!r.ok)return;
   $('familySummaryUsers').replaceChildren(...j.users.map(u=>{let d=document.createElement('div');d.className='familyItem';let t=document.createElement('div');t.innerHTML=`<b>${esc(u.login)}${u.isAdmin?' · администратор':''}</b><small>загрузил ${u.uploaded} · в библиотеке ${u.library} · ${fmt(u.bytes)}</small>`;d.append(avatarNode(u),t);return d}));

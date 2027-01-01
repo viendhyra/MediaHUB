@@ -526,6 +526,7 @@ async def account_access(request:Request,call_next):
     personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites','/api/workspace/')) or path in {'/api/player/progress','/api/player/watched','/api/player/preferences','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
     # «Семья»: скачивать может любой аккаунт; править — автор (проверка в самом маршруте).
     personal=personal or path.startswith('/api/recommendations') or path in FAMILY_USER_POSTS or bool(re.fullmatch(r'/api/friends/[0-9a-f]{16,64}/download|/api/friends/downloads/\d+/cancel',path))
+    personal=personal or bool(re.fullmatch(r'/api/collections/-[0-9]+(?:/delete)?',path))
     administrative=path.startswith(('/api/setup','/api/updates','/api/auth/accounts','/api/auth/addresses','/api/friends/me','/api/friends/add','/api/friends/remove','/api/family/summary','/api/family/owner','/api/activity','/api/service','/api/storage','/api/apps/tv-install','/api/preferences'))
     if not user['is_admin'] and (administrative or (request.method not in {'GET','HEAD','OPTIONS'} and not personal)):
         return JSONResponse({'detail':'Доступно только администратору'},status_code=403)
@@ -1878,6 +1879,7 @@ def cache_db():
         path text primary key, kind text, title text, year text, poster text,
         overview text, source_url text, episodes integer not null default 0,
         updated_at text)""")
+    con.execute("create table if not exists art37(path text primary key,kind text,title text,year text,poster text,wide text,overview text)")
     con.execute("create table if not exists download_card_details(hash text primary key, payload text not null)")
     con.execute("""create table if not exists download_meta(
         hash text primary key, title text, year text, poster text, overview text,
@@ -2033,8 +2035,9 @@ async def prowlarr_search(q,kind,indexer_ids=None,limit=100):
             if not release_matches_kind(x,kind):
                 continue
             key=str(x.get("guid") or x.get("downloadUrl") or x.get("title") or "")
-            if not key or key in seen:
-                continue
+            if not key:continue
+            key=(x.get("indexerId") or x.get("indexer"),key)
+            if key in seen:continue
             seen.add(key)
             merged.append(x)
 
@@ -4002,7 +4005,7 @@ async def _tmdb_live_shelf(kind,mode,limit=24,client=None):
                         continue
                     seen.add(mid)
                     out.append({
-                        "kind":kind,"mode":mode,"rank":len(out)+1,
+                        "kind":kind,"mode":mode,"rank":len(out)+1,"releaseDate":x.get("release_date") or x.get("first_air_date") or "",
                         "title":title,"localizedTitle":title,
                         "year":((x.get("release_date") or x.get("first_air_date") or "")[:4]),
                         "overview":x.get("overview") or "",
@@ -4037,7 +4040,7 @@ def _store_live_tmdb_shelf(con,kind,mode,items):
     rows=[]
     for i,x in enumerate(items,1):
         extra={
-            "rating":x.get("rating"),"genres":[],"catalog":"tmdb",
+            "rating":x.get("rating"),"genres":[],"catalog":"tmdb","releaseDate":x.get("releaseDate",""),
             "localizedTitle":x.get("localizedTitle") or x.get("title") or "",
             "originalTitle":x.get("originalTitle") or "",
             "locale":"ru-RU",
@@ -4175,6 +4178,7 @@ def _browse_item_from_tmdb(x,kind):
         "originalTitle":x.get("original_title") or x.get("original_name") or "",
         "year":((x.get("release_date") or x.get("first_air_date") or "")[:4]),
         "releaseDate":x.get("release_date") or x.get("first_air_date") or "",
+        "backdrop":"https://image.tmdb.org/t/p/w1280"+x["backdrop_path"] if x.get("backdrop_path") else "",
         "overview":x.get("overview") or "",
         "poster":"https://image.tmdb.org/t/p/w500"+x["poster_path"] if x.get("poster_path") else None,
         "externalId":x.get("id"),"catalog":"tmdb","catalog_source":"tmdb","locale":"ru-RU",
@@ -4488,6 +4492,296 @@ def add_sequels32(sections,cache_db,user):
             dict(id='movies-sequels',title='После просмотра · выбрать продолжение',type='media',items=cards))
 
 
+
+# Датированные новинки и подсказки: без обращения к трекерам и ChatGPT.
+_KINDS36=('movies','tv','anime')
+_FEED36=None
+_NEXT36=0.0
+
+
+def release_day36(value):
+    """Не выдавать анонс, неизвестную дату или только год за состоявшийся релиз."""
+    try:
+        now=datetime.now(timezone.utc)
+        d=datetime.fromisoformat(str(value).replace('Z','+00:00'))
+        if not d.tzinfo:d=d.replace(tzinfo=timezone.utc)
+        if now-timedelta(days=365)<=d<=now:return d.date().isoformat()
+    except (ValueError,TypeError,OverflowError):pass
+    return ''
+
+
+async def fresh_source36(kind):
+    """Реальные даты публикации фильмов или отдельных эпизодов, без загрузки видео."""
+    from urllib.parse import urljoin
+    today=datetime.now(timezone.utc).date()
+    urls={'movies':'https://itunes.apple.com/kz/rss/topmovies/limit=100/json',
+          'anime':'https://anilibria.top/api/v1/anime/releases/latest?limit=30',
+          'tv':'https://api.tvmaze.com/schedule/web?date='+(today-timedelta(days=1)).isoformat()}
+    async with external_async_client(9) as c:
+        data=(await c.get(urls[kind])).raise_for_status().json()
+    rows=[]
+    for x in (data['feed']['entry'] if kind=='movies' else data):
+        try:
+            label='';original='';genres=[]
+            if kind=='movies':
+                stamp=x['im:releaseDate']['label'];source='Apple TV';key=x['id']['attributes']['im:id']
+                title=x['im:name']['label'];overview=x.get('summary',{}).get('label','')
+                poster=x['im:image'][-1]['label'];year=stamp[:4]
+                genres=[x['category']['attributes']['label']]
+            elif kind=='anime':
+                if x.get('is_blocked_by_geo') or x.get('is_blocked_by_copyrights'):continue
+                ep=x['latest_episode'];stamp=ep['published_at'];source='AniLibria';key=x['id']
+                label=f"Серия {int(ep['ordinal'])}"
+                title=x['name']['main'];original=x['name'].get('english') or ''
+                overview=strip_html(x.get('description') or '');year=str(x['year'])
+                poster=urljoin('https://anilibria.top',x['poster']['src'])
+                genres=[g['name'] for g in x.get('genres',[]) if g.get('name')]
+            else:
+                show=x['_embedded']['show'];stamp=x['airstamp'];source='TVmaze';key=show['id']
+                if show.get('type') not in ('Scripted','Animation','Documentary'):continue
+                if show.get('type')=='Animation' and show.get('language')=='Japanese':continue
+                title=original=show['name'];year=str(show.get('premiered') or '')[:4]
+                label=f"S{int(x['season']):02}E{int(x['number']):02}"
+                poster=show['image']['original'];overview=strip_html(show.get('summary') or '')
+                genres=show.get('genres') or []
+            day=release_day36(stamp)
+            if not title or not day or not web_url34(poster):continue
+            rows.append(dict(title=title,kind=kind,year=year,releaseDate=day,updateLabel=label,
+                        originalTitle=original,overview=overview[:2000],genres=genres,poster=poster,
+                        catalog=source,source=source,externalId=f'web:{kind}:{key}'))
+        except (KeyError,ValueError,TypeError,IndexError,AttributeError):continue
+    return rows[:160]
+
+
+def claim_daily36():
+    """Записать начало до сетевых операций: перезапуск не запускает повторные запросы."""
+    now=int(time.time())
+    with cache_db() as db:
+        db.execute('begin immediate')
+        last=db.execute("select value from meta where key='assistant36:start'").fetchone()
+        if last and now<int(last[0])+86400:return 0
+        db.execute("insert or replace into meta values('assistant36:start',?)",(str(now),))
+    return now
+
+
+def store_report36(start,groups,errors):
+    """Посчитать новые записи каталога отдельно от уже имеющихся видео."""
+    def identity(x):
+        return x['kind'],words36(x['title']),str(x.get('year') or '')
+    with cache_db() as db:
+        known={identity(x) for k in _KINDS36 for x in dated36(db,k)}
+        library={(x['kind'],words36(x['title']),str(x['year'] or '')) for x in db.execute(
+            'select kind,title,year from library_cache where has_file=1')}
+        found={};new=[]
+        for kind,rows in groups.items():
+            if not rows:continue
+            for x in rows:
+                key=identity(x)
+                if key not in found and key not in known:new.append(x['title'])
+                found[key]=x
+            db.execute("insert or replace into api_cache(cache_key,payload,updated_at) values(?,?,?)",
+                ('new36:'+kind,json.dumps(rows,ensure_ascii=False),datetime.now(timezone.utc).isoformat()))
+        owned=sum((k,t,y) in library or (k,t,'') in library for k,t,y in found)
+        report=dict(lastCheck=start,nextCheck=start+86400,found=len(found),added=len(new),inLibrary=owned,
+                    addedTitles=new[:100],errors=errors,finished=int(time.time()))
+        db.execute("insert or replace into meta values('assistant36:report',?)",(json.dumps(report,ensure_ascii=False),))
+    with _SUGGEST_LOCK36:_SUGGEST36.clear()
+
+
+async def collect36():
+    """Раз в сутки обновить каталоги и проверить недостающие эпизоды."""
+    global _NEXT36
+    start=await asyncio.to_thread(claim_daily36)
+    if not start:
+        _NEXT36=time.monotonic()+max(2,int(get_setting36('assistant36:start') or 0)+86400-time.time())
+        return
+    _NEXT36=time.monotonic()+86400
+    errors=[];groups={}
+    async def one(kind):
+        try:
+            groups[kind]=await asyncio.wait_for(fresh_source36(kind),14)
+            if not groups[kind]:errors.append(kind+' · нет свежих данных, сохранён предыдущий список')
+        except Exception:errors.append(kind+' · источник не ответил, сохранён предыдущий список')
+    await asyncio.gather(*(one(k) for k in _KINDS36))
+    try:
+        problems=await episode_tick32()
+        if problems:errors.append('Sonarr · не удалось проверить подписок: '+str(problems))
+    except Exception:errors.append('Не удалось проверить подписки')
+    await asyncio.to_thread(store_report36,start,groups,errors)
+
+
+def get_setting36(key):
+    """Локальное состояние агента без запроса к провайдерам."""
+    with cache_db() as db:
+        row=db.execute('select value from meta where key=?',(key,)).fetchone()
+        return row[0] if row else ''
+
+
+def schedule36():
+    """Один плановый запуск. Открытие страницы не инициирует сетевую проверку."""
+    global _FEED36,_NEXT36
+    if _FEED36 and not _FEED36.done():return True
+    if time.monotonic()<_NEXT36:return False
+    _FEED36=asyncio.create_task(collect36())
+    return True
+
+
+@app.on_event('startup')
+async def new_start36():
+    """После старта дождаться сохранённого срока либо выполнить пропущенный обход."""
+    async def loop():
+        await asyncio.sleep(10)
+        while True:
+            try:
+                if schedule36():await _FEED36
+            except Exception:
+                await asyncio.sleep(60)
+            await asyncio.sleep(max(2,_NEXT36-time.monotonic()))
+    global _FRESH_LOOP36
+    _FRESH_LOOP36=asyncio.create_task(loop())
+
+
+@app.get('/api/assistant/status')
+def status36():
+    """Администратору — сводка из базы. Не передавать реквизиты подключения."""
+    from scripts import chatgpt_plan as plan
+    user=AUTH_USER.get()
+    if not user or not user['is_admin'] or 'api_last_used' in user:raise HTTPException(403,'Только администратор')
+    start=int(get_setting36('assistant36:start') or 0)
+    report=json.loads(get_setting36('assistant36:report') or '{}')
+    running=bool(_FEED36 and not _FEED36.done())
+    errors=list(report.get('errors',[]))
+    try:
+        profile=plan.read('profile')
+        linked=bool(profile.get('uid')==user['id'] and profile.get('access_token'))
+    except Exception:
+        linked=False;errors.append('Не удалось прочитать состояние привязки')
+    if start>report.get('lastCheck',0) and not running:errors.append('Предыдущая проверка была прервана')
+    with cache_db() as db:
+        since=datetime.fromtimestamp(start,timezone.utc).isoformat()
+        imports=[r[0] for r in db.execute("""select distinct media_title from download_jobs
+           where status='organized' and completed_at>=? and media_title<>'' limit 100""",(since,))] if start else []
+    return dict(linked=linked,running=running,lastCheck=report.get('lastCheck',0),nextCheck=start+86400 if start else 0,
+        found=report.get('found',0),added=report.get('added',0),inLibrary=report.get('inLibrary',0),
+        addedTitles=report.get('addedTitles',[]),importedTitles=imports,errors=errors)
+
+
+def dated36(db,kind):
+    """Собрать и объединить локальные карточки по типу, названию и году."""
+    rows=[row_media(x,kind) for x in db.execute("select * from catalog where kind=? order by rank limit 500",(kind,))]
+    for row in db.execute("select raw_json from browse_cache where kind=? order by updated_at desc limit 2000",(kind,)):
+        try:rows.append(json.loads(row[0]))
+        except (TypeError,ValueError):pass
+    cached=db.execute("select payload from api_cache where cache_key=?",('new36:'+kind,)).fetchone()
+    if cached:
+        try:rows.extend(json.loads(cached[0]))
+        except (TypeError,ValueError):pass
+    out={};aliases={}
+    for x in rows:
+        if not isinstance(x,dict) or not x.get('title'):continue
+        day=release_day36(x.get('releaseDate') or x.get('firstAirDate'))
+        if not day:continue
+        year=str(x.get('year') or day[:4])[:4]
+        if year.isdigit() and year>day[:4]:continue
+        keys=[(' '.join(re.findall(r'[^\W_]+',str(v).casefold().replace('ё','е'))),year) for v in (x['title'],x.get('originalTitle')) if v]
+        ident=next((aliases[k] for k in keys if k in aliases),keys[0])
+        for k in keys:aliases[k]=ident
+        if ident not in out:out[ident]=dict(x,kind=kind,year=year,releaseDate=day)
+        card=out[ident]
+        if day>=card['releaseDate'] and x.get('updateLabel'):
+            card.update(releaseDate=day,updateLabel=x['updateLabel'])
+        for key in ('poster','overview','originalTitle'):
+            if not card.get(key) and x.get(key):card[key]=x[key]
+    return sorted(out.values(),key=lambda x:(x['releaseDate'],bool(x.get('updateLabel')),bool(x.get('poster'))),reverse=True)
+
+
+def page36(kind,offset,limit):
+    """Только опубликованные новинки; доступность раздачи проверяется отдельно."""
+    with cache_db() as db:rows=dated36(db,kind)
+    items=rows[offset:offset+limit];nxt=offset+len(items)
+    annotate_library_items(items,kind)
+    return dict(items=items,cached=len(rows),offset=offset,nextOffset=nxt,hasMore=nxt<len(rows),kind=kind)
+
+
+@app.get('/api/assistant/new')
+async def new36(kind:str='movies',offset:int=Query(0,ge=0),limit:int=Query(40,ge=1,le=100)):
+    """Витрина для веба и Android, с постраничной загрузкой."""
+    if kind not in _KINDS36:raise HTTPException(400,'Неизвестный раздел')
+    active=bool(_FEED36 and not _FEED36.done())
+    result=await asyncio.to_thread(page36,kind,offset,limit)
+    return dict(result,refreshing=active)
+
+
+def public_shelves36():
+    """Не включать в общую подборку персональную историю и адреса файлов."""
+    out=[]
+    with cache_db() as db:
+        for k,label in zip(_KINDS36,['Фильмы','Сериалы','Аниме']):
+            cards=dated36(db,k)[:18]
+            if cards:out.append(dict(id='released-'+k,type='media',title=label+' · уже вышло',items=cards))
+    return out
+
+
+_SUGGEST36={}
+_SUGGEST_LOCK36=threading.Lock()
+
+
+def words36(value):
+    """Единый ключ кириллицы и оригинального написания."""
+    return ' '.join(re.findall(r'[^\W_]+',str(value or '').casefold().replace('ё','е')))
+
+
+def index36(db):
+    """Общий короткий индекс только из публичных карточек, без данных аккаунтов."""
+    with _SUGGEST_LOCK36:
+        if _SUGGEST36.get('db')==str(CACHE_DB) and _SUGGEST36.get('until',0)>time.monotonic():return _SUGGEST36['rows']
+        rows=[]
+        for k in _KINDS36:
+            titles=[row_media(r,k) for r in db.execute('select * from catalog where kind=? order by rank limit 1000',(k,))]
+            titles.extend(dict(r) for r in db.execute('select title,original_title as originalTitle,year,poster from browse_cache where kind=? order by popularity desc limit 5000',(k,)))
+            for row in db.execute("select payload from api_cache where cache_key=?",('new36:'+k,)):
+                try:titles.extend(json.loads(row[0]))
+                except (ValueError,TypeError):pass
+            for x in titles:
+                if isinstance(x,dict) and x.get('title'):
+                    rows.append((words36(x['title']),words36(x.get('originalTitle')),k,x))
+        _SUGGEST36.update(db=str(CACHE_DB),until=time.monotonic()+30,rows=rows)
+        return rows
+
+
+@app.get('/api/assistant/suggest')
+def suggestions36(q:str=Query('',max_length=160),kind:str='all'):
+    """Подсказки по началу названия и слов. Частичный ввод остаётся внутри хаба."""
+    if kind not in ('all',*_KINDS36):raise HTTPException(400,'Неизвестный раздел')
+    raw,target,typed=intent32(q,'movies' if kind=='all' else kind)
+    if typed:kind=target
+    key=words36(raw)
+    if len(key)<2:return {'items':[]}
+    uid=auth_user_id()
+    with cache_db() as db:
+        public=index36(db)
+        mine=[dict(r) for r in db.execute("""select distinct l.title,l.year,l.poster,l.kind
+          from account_library a join library_cache l on a.path=l.path
+          where a.user_id=? and l.has_file=1 limit 5000""",(uid,))]
+    hits={};tokens=key.split()
+    for own,rows in ((1,[(words36(x['title']),'',x['kind'],x) for x in mine]),(0,public)):
+        for t,orig,k,x in rows:
+            if kind!='all' and kind!=k:continue
+            score=0
+            for text in (t,orig):
+                if not text:continue
+                if text==key:score=4;break
+                if text.startswith(key):score=max(score,3)
+                elif ' '+key in text:score=max(score,2)
+                elif len(tokens)>1 and all(any(w.startswith(token) for w in text.split()) for token in tokens):score=max(score,1)
+            if not score:continue
+            ident=k,t,str(x.get('year') or '')
+            rank=(score,own,bool(x.get('poster')),-len(t))
+            if ident not in hits or hits[ident][0]<rank:
+                hits[ident]=(rank,dict(title=x['title'],year=ident[2],kind=k,poster=x.get('poster') or '',originalTitle=x.get('originalTitle') or ''))
+    return {'items':[x for _,x in sorted(hits.values(),key=lambda z:z[0],reverse=True)[:8]]}
+
+
 @app.get("/api/home")
 async def home_data(request:Request):
     sections=[]
@@ -4513,7 +4807,7 @@ async def home_data(request:Request):
                 last_row=_pre.execute("select value from meta where key='last_live_tmdb_attempt'").fetchone()
             due=True
             if last_row and last_row["value"]:
-                try: due=(datetime.now(timezone.utc)-datetime.fromisoformat(last_row["value"])).total_seconds()>=120
+                try: due=(datetime.now(timezone.utc)-datetime.fromisoformat(last_row["value"])).total_seconds()>=86400
                 except Exception: pass
             if missing and due:
                 with cache_db() as _mark:
@@ -4653,6 +4947,15 @@ async def home_data(request:Request):
         pass
 
     await asyncio.to_thread(add_sequels32, sections, cache_db, AUTH_USER.get())
+    shelves=await asyncio.to_thread(public_shelves36)
+    await asyncio.to_thread(annotate_home_library,shelves)
+    sections[:]=[s for s in sections if s.get('id') not in ('movies-new','tv-new','anime-new','kinopoiskmovies','tvmazeseries')]
+    pivot=int(bool(sections and sections[0].get('type')=='resume'))
+    sections[pivot:pivot]=shelves
+    try:
+        changes=await asyncio.wait_for(episode_updates36(),2.5)
+        if changes:sections.insert(pivot,dict(id='episode-updates',type='media',title='Новые серии в библиотеке',items=changes))
+    except (OSError,asyncio.TimeoutError,sqlite3.Error):pass
     return {
         "sections":sections,
         "sourceStates":states,
@@ -4808,7 +5111,8 @@ def family_download_state(t):
     """Подпись под кругом прогресса."""
     state=str(t.get('state') or '');progress=float(t.get('progress') or 0)
     if state.startswith('checking'):return 'Проверяю файлы'
-    if state in {'error','missingFiles'}:return 'Ошибка qBittorrent'
+    if state=='missingFiles':return 'Не найдены файлы загрузки'
+    if state=='error':return 'Ошибка клиента · проверьте журнал qBittorrent'
     if state=='moving':return 'qBittorrent перемещает файлы'
     if progress==1 and not t.get('amount_left'):return 'Скачано · жду организатор'
     if state in {'pausedDL','stoppedDL'}:return 'Пауза'
@@ -4972,6 +5276,8 @@ def family_job_events(con):
     if not rows:return
     owners=sorted((r['path'] for r in con.execute('select path from title_owners')),key=lambda p:-len(p))
     for r in rows:
+        # Чистая замена не добавляет серии и не снимает общую отметку просмотра.
+        if con.execute('select 1 from meta where key=? and value=?',('episode-replaced:'+r['hash'],r['completed_at'])).fetchone():continue
         p=next((o for o in owners if family_inside(r['final_path'],o)),None)
         if not p or con.execute('select 1 from family_events where path=? and created_at>?',(p,time.time()-3600)).fetchone():continue
         card=family_title_rows(con,[p]).get(p)
@@ -5847,7 +6153,7 @@ async def _library_cached_source(kind):
         p=str(x.get("path") or "").rstrip("/") or id(x);old=unique.get(p)
         if old is None or ((old.get("catalog") or old.get("catalog_source"))=="filesystem" and (x.get("catalog") or x.get("catalog_source"))!="filesystem"):unique[p]=x
     cached=list(unique.values())
-    with cache_db() as con:player_restore_cards(con,cached)
+    with cache_db() as con:player_restore_cards(con,cached);library_art37(con,cached)
     cached.sort(key=lambda x:(str(x.get("added_at") or ""),str(x.get("title") or "").casefold()),reverse=True)
     schedule_library_detail_warm(kind,cached)
     return cached
@@ -6587,8 +6893,9 @@ async def card_sources31(q,kind,year):
         if name=='AniLiberty':
             host='https://anilibria.top'
             data=await get(host+'/api/v1/app/search/releases',{'query':q})
-            return [dict(title=x['name']['main'],year=x.get('year'),overview=strip_html(x.get('description') or ''),
+            return [dict(release37=x.get('id'),title=x['name']['main'],year=x.get('year'),overview=strip_html(x.get('description') or ''),
                          poster=urljoin(host,x['poster']['src']) if (x.get('poster') or {}).get('src') else '',
+                         backdrop=urljoin(host,x['background']['src']) if (x.get('background') or {}).get('src') else '',
                          episodes=x.get('episodes_total'),url=host+'/anime/releases/release/'+quote(x['alias'],safe='')) for x in data[:6]]
         if name=='TVmaze':
             data=await get('https://api.tvmaze.com/search/shows',{'q':q})
@@ -6618,7 +6925,7 @@ async def card_sources31(q,kind,year):
         states[name]=str(len(rows))
         for x in rows[:60 if name=='TMDB' else 6]:
             if not x.get('title') or not str(x.get('url','')).startswith('https://'):continue
-            cards.append(dict(source=name,url=x['url'],originalTitle=x.get('originalTitle') or '',
+            cards.append(dict(source=name,url=x['url'],release37=x.get('release37'),backdrop=x.get('backdrop') or x.get('banner') or '',originalTitle=x.get('originalTitle') or '',
                externalId=x.get('externalId'),catalog=x.get('catalog') or name,genreIds=x.get('genreIds') or [],
                title=str(x['title'])[:200],year=str(x.get('year') or '')[:4],
                overview=str(x.get('overview') or '')[:2000],genres=[g for g in (x.get('genres') or []) if isinstance(g,str)][:6],
@@ -8503,6 +8810,7 @@ def _format_release_items(all_rels,kind,catalog_hint,q,used_terms):
             "publishDate":x.get("publishDate"),"protocol":x.get("protocol"),
             "quality":release_quality(x.get("title")),
             "sourcePage":x.get("sourcePage","") if x.get("directWeb34") else "",
+            "sources":x.get("sources") if x.get("directWeb34") and x.get("sources") else [x.get("indexer") or "Индексатор"],
             "smartScore":smart["score"],"smartLabel":" · ".join(filter(None,[voice33(x.get("title"),kind,x.get("indexer"))[1],smart["label"]])),
             "audioOptions":audio_options33(x,kind),
             "audioLabel":voice33(x.get("title"),kind,x.get("indexer"))[1],
@@ -8560,9 +8868,10 @@ async def provider_search_live(q,kind,provider=None,catalog_hint=None,max_terms=
             used_terms.append(term)
         for x in rels or []:
             rkey=str(x.get("guid") or x.get("downloadUrl") or x.get("title") or "")
-            if not rkey or rkey in seen:
+            key=(x.get("indexerId") or x.get("indexer"),rkey) if search_ids is not None else rkey
+            if not rkey or key in seen:
                 continue
-            seen.add(rkey); all_rels.append(x); added+=1
+            seen.add(key); all_rels.append(x); added+=1
         return added
 
     # Первые два алиаса ищем параллельно: результат появляется примерно за время
@@ -10335,24 +10644,224 @@ def _collection_paths(raw:str):
         out.append(collection_key(f))
     return list(dict.fromkeys(out))
 
+def _auto_schema37(con):
+    """Персональные виртуальные коллекции; глобальные ручные записи не меняются."""
+    con.execute("""create table if not exists collection_auto_config37(uid integer primary key,enabled integer not null)""")
+    con.execute("""create table if not exists collection_auto37(
+        id integer primary key autoincrement,uid integer not null,source text not null,
+        title text not null,paths text not null,updated_at text not null,mode text not null default 'auto',unique(uid,source))""")
+
+
+def _auto_norm37(s):
+    """Точное сравнение названия, кроме регистра и знаков пунктуации."""
+    return ' '.join(re.findall(r'[^\W_]+',str(s or '').casefold().replace('ё','е')))
+
+
+def _auto_no37(title):
+    """Однозначный номер продолжения: без эвристики общих префиксов."""
+    normalized=_auto_norm37(title)
+    match=re.fullmatch(r'(.+?) (?:(?:часть|part|глава|chapter) )?([1-9]\d?|i{1,3}|iv|vi{0,3}|ix|x)',normalized)
+    if not match:return normalized,1
+    n=match[2]
+    return match[1],int(n) if n.isdigit() else 'i ii iii iv v vi vii viii ix x'.split().index(n)+1
+
+
+# Подтверждённые пары названий и годов (не угадывать по слову «форсаж»).
+# Спин-оффы можно оформить отдельной веткой; здесь только фильмы основной серии.
+_FAST_MOVIES37=(
+    (2001,'Форсаж','The Fast and the Furious'),
+    (2003,'Двойной форсаж','2 Fast 2 Furious'),
+    (2006,'Тройной форсаж: Токийский дрифт','The Fast and the Furious: Tokyo Drift'),
+    (2009,'Форсаж 4','Fast & Furious'),
+    (2011,'Форсаж 5','Fast Five'),
+    (2013,'Форсаж 6','Fast & Furious 6'),
+    (2015,'Форсаж 7','Furious 7'),
+    (2017,'Форсаж 8','The Fate of the Furious'),
+    (2021,'Форсаж 9','F9'),
+    (2023,'Форсаж 10','Fast X'),
+)
+
+
+def _auto_movies37(con,uid,kind='movies'):
+    """Просматривать только свою библиотеку и реально существующие проекты."""
+    admin=con.execute('select is_admin from accounts where id=?',(uid,)).fetchone()
+    if not admin:return {}
+    # Проверка прав выполняется по исходным путям, не по похожим названиям.
+    mine={r[0] for r in con.execute('select path from account_library where user_id=?',(uid,))}
+    owners={r[0]:r[1] for r in con.execute('select path,user_id from title_owners')}
+    rows={};conflicts=set()
+    for raw in con.execute("select * from library_cache where kind=? and has_file=1 and coalesce(path,'')!=''",(kind,)):
+        p=raw['path'].rstrip('/')
+        f=Path(p)
+        if p not in mine and owners.get(p)!=uid and not (admin[0] and p not in owners):continue
+        if not safe_media_path(f) or is_media_root(f) or not f.exists():continue
+        # Жёсткая привязка без переназначения пользователя через симлинк.
+        if str(f.resolve())!=p:continue
+        if p not in rows:
+            try:present=any(v.is_file() and not v.is_symlink() and safe_media_path(v) and v.suffix.lower() in VIDEO_EXTS and v.stat().st_size>0
+                            for v in (f.rglob('*') if f.is_dir() else [f]))
+            except OSError:present=False
+            if not present:continue
+        row=dict(raw)
+        extra=_json_dict(row.get('extra_json'))
+        row['names']={_auto_norm37(row['title']),_auto_norm37(extra.get('originalTitle'))}-{''}
+        tmdb=(extra.get('providerIds') or {}).get('Tmdb') if isinstance(extra.get('providerIds'),dict) else None
+        row['tmdb']=str(extra.get('tmdbId') or tmdb or (row.get('external_id') if row.get('catalog_source') in ('tmdb','radarr') else '') or '')
+        row['year']=str(row['year'] or '')
+        if p in rows:
+            prev=rows[p]
+            if (prev['tmdb'] and row['tmdb'] and prev['tmdb']!=row['tmdb']) or (prev['year'] and row['year'] and prev['year']!=row['year']):
+                conflicts.add(p);continue
+            prev['tmdb']=prev['tmdb'] or row['tmdb']
+            prev['year']=prev['year'] or row['year'];prev['names'].update(row['names'])
+            continue
+        rows[p]=row
+    return {p:r for p,r in rows.items() if p not in conflicts}
+
+
+def _auto_candidates37(con,movies):
+    """Сначала реальные франшизы (локальный кэш TMDB), затем строгие известные названия и номера."""
+    candidates=[]
+    by_id={};by_title={}
+    def one_part(p):
+        """ID надёжнее названия; неоднозначное совпадение не выбираем."""
+        ext=str(p.get('externalId') or '')
+        if ext and ext in by_id:
+            found=by_id[ext]
+            return next(iter(found)) if len(found)==1 else None
+        names={_auto_norm37(p.get('title')),_auto_norm37(p.get('originalTitle'))}-{''}
+        year=str(p.get('year') or '')
+        if not re.fullmatch(r'\d{4}',year):return None
+        found=set().union(*(by_title.get((name,year),set()) for name in names))
+        if len(found)!=1:return None
+        path=next(iter(found))
+        return path if not (ext and movies[path]['tmdb'] and ext!=movies[path]['tmdb']) else None
+    for p,r in movies.items():
+        if r['tmdb']:by_id.setdefault(r['tmdb'],set()).add(p)
+        for name in r['names']:by_title.setdefault((name,r['year']),set()).add(p)
+    taken=set()
+    # Известные локальные переводы объединяют оригинал, двойной/тройной и номерные фильмы.
+    fast=[one_part(dict(title=ru,originalTitle=en,year=str(y))) for y,ru,en in _FAST_MOVIES37]
+    fast=list(dict.fromkeys(p for p in fast if p))
+    if len(fast)>=2:
+        candidates.append(('fast-family37','Форсаж',fast));taken.update(fast)
+    linked=[]
+    for row in con.execute("select cache_key,payload from api_cache where cache_key glob 'franchise32|*' order by cache_key"):
+        try:parts=json.loads(row['payload'])
+        except (ValueError,TypeError):continue
+        if not isinstance(parts,list) or not all(isinstance(p,dict) for p in parts):continue
+        paths=list(dict.fromkeys(p for p in (one_part(x) for x in parts) if p))
+        if len(paths)<2 or taken.intersection(paths):continue
+        title=next((x.get('title') for x in parts if x.get('title')),None)
+        if title:linked.append((row['cache_key'],str(title)[:120],paths))
+    # Фильм с разными ID коллекции не получает произвольную привязку.
+    counts={}
+    for _,_,paths in linked:
+        for path in paths:counts[path]=counts.get(path,0)+1
+    for key,title,paths in linked:
+        if any(counts[p]>1 for p in paths):continue
+        candidates.append((key,title,paths));taken.update(paths)
+    groups={}
+    for path,r in movies.items():
+        if path in taken or not re.fullmatch(r'\d{4}',r['year']):continue
+        base,n=_auto_no37(r['title'])
+        if len(base)<3 or not any(c.isalpha() for c in base):continue
+        groups.setdefault(base,{}).setdefault(n,[]).append(path)
+    for base,parts in sorted(groups.items()):
+        # Нужен оригинал + однозначная последующая часть с другим годом.
+        if 1 not in parts or len(parts)<2 or any(len(p)!=1 for p in parts.values()):continue
+        paths=[parts[n][0] for n in sorted(parts)]
+        years=[movies[p]['year'] for p in paths]
+        if years!=sorted(set(years)):continue
+        title=movies[paths[0]]['title']
+        candidates.append(('numbered37:'+base,title,paths))
+    return candidates
+
+
+def auto_collections37(uid,enable=True):
+    """Обновить персональные автоколлекции по существующим фильмам без интернета."""
+    with cache_db() as con:
+        _auto_schema37(con)
+        if not con.execute('select 1 from accounts where id=?',(uid,)).fetchone():raise HTTPException(404,'Аккаунт не найден')
+        con.execute('begin immediate')
+        if enable is None:enable=_auto_enabled37(con,uid)
+        else:con.execute('insert into collection_auto_config37 values(?,?) on conflict(uid) do update set enabled=excluded.enabled',(uid,int(enable)))
+        if not enable:return dict(enabled=False,added=0,titles=[])
+        all_movies=_auto_movies37(con,uid)
+        held={r[0] for r in con.execute('select path from library_collection_items')}
+        existing={}
+        for r in con.execute("select * from collection_auto37 where uid=?",(uid,)):
+            existing[r['source']]=r
+            if r['mode']=='manual':held.update(json.loads(r['paths']))
+        # Ручные коллекции имеют абсолютный приоритет, даже перед настоящей франшизой.
+        movies={p:r for p,r in all_movies.items() if p not in held}
+        candidates=_auto_candidates37(con,movies)
+        found=[];created=[];added_parts=0
+        stamp=datetime.now(timezone.utc).isoformat()
+        for key,title,paths in candidates:
+            previous=existing.get(key)
+            if previous and previous['mode']!='auto':continue
+            if previous and json.loads(previous['paths'])==paths:
+                found.append(key);continue
+            old=json.loads(previous['paths']) if previous else []
+            con.execute("""insert into collection_auto37(uid,source,title,paths,updated_at)
+                values(?,?,?,?,?) on conflict(uid,source) do update set title=excluded.title,
+                paths=excluded.paths,updated_at=excluded.updated_at""",(uid,key,title,json.dumps(paths,ensure_ascii=False),stamp))
+            found.append(key);created.append(title);added_parts+=len(set(paths)-set(old))
+        for key,r in existing.items():
+            if key not in found and r['mode']=='auto':con.execute('delete from collection_auto37 where id=?',(r['id'],))
+        return dict(enabled=True,added=len(created),titles=created,addedParts=added_parts,total=len(found))
+
+
+def _auto_enabled37(con,uid):
+    """Автоколлекции активны по умолчанию, пока аккаунт их не отключит."""
+    _auto_schema37(con)
+    row=con.execute('select enabled from collection_auto_config37 where uid=?',(uid,)).fetchone()
+    return row is None or bool(row[0])
+
+
+FAMILY_USER_POSTS.add('/api/collections/auto')
+
+
+@app.post('/api/collections/auto')
+def collections_auto_set37(enable:bool=Form(True)):
+    """Включить/выключить персональные автоколлекции и пересобрать их."""
+    return auto_collections37(auth_user_id(),enable)
+
+
 @app.get("/api/collections")
 def library_collections(kind:str=Query("movies")):
     """Коллекции раздела: состав по порядку и прогресс просмотра каждого проекта."""
+    uid=auth_user_id()
+    if kind=='movies':auto_collections37(uid,None)
     with cache_db() as con:
+        auto=_auto_enabled37(con,uid)
+        visible=_auto_movies37(con,uid,kind)
         cols=con.execute("select * from library_collections where kind=? order by updated_at desc",(kind,)).fetchall()
-        out=[]
+        groups=[]
         for c in cols:
+            paths=[r['path'] for r in con.execute("select path from library_collection_items where collection_id=? order by position",(c["id"],))]
+            if len(paths)>=2 and all(p in visible for p in paths):
+                groups.append((c['id'],c['title'],paths,c['updated_at'],False))
+        if kind=='movies':
+            for c in con.execute("select * from collection_auto37 where uid=? and mode!='blocked' order by updated_at desc",(uid,)):
+                if not auto and c['mode']=='auto':continue
+                paths=json.loads(c['paths'])
+                if len(paths)>=2 and all(p in visible for p in paths):
+                    groups.append((-c['id'],c['title'],paths,c['updated_at'],c['mode']=='auto'))
+        out=[]
+        for cid,title,paths,updated,isauto in groups:
             items=[]
-            for r in con.execute("select path from library_collection_items where collection_id=? order by position",(c["id"],)).fetchall():
-                hist=con.execute("select position,duration,completed from account_playback_history where user_id=? and project=? order by updated_at desc",(auth_user_id(),r["path"])).fetchall()
+            for path in paths:
+                hist=con.execute("select position,duration,completed from account_playback_history where user_id=? and project=? order by updated_at desc",(uid,path)).fetchall()
                 last=hist[0] if hist else None
-                items.append({"path":r["path"],"completed":bool(last and last["completed"]),
+                items.append({"path":path,"completed":bool(last and last["completed"]),
                               "position":last["position"] if last else 0,"duration":last["duration"] if last else 0,
                               "progress":round(min(100,100*last["position"]/max(1,last["duration"]))) if last else 0,
-                              "exists":Path(r["path"]).exists()})
-            out.append({"id":c["id"],"kind":c["kind"],"title":c["title"],"items":items,"count":len(items),
-                        "watched":sum(1 for x in items if x["completed"]),"updatedAt":c["updated_at"]})
-    return {"items":out}
+                              "exists":True})
+            out.append({"id":cid,"kind":kind,"title":title,"items":items,"count":len(items),"auto":isauto,
+                        "watched":sum(1 for x in items if x["completed"]),"updatedAt":updated})
+    return {"items":out,"autoEnabled":auto}
 
 @app.post("/api/collections")
 def library_collection_create(kind:str=Form("movies"),title:str=Form(...),paths:str=Form(...)):
@@ -10371,6 +10880,21 @@ def library_collection_create(kind:str=Form("movies"),title:str=Form(...),paths:
 def library_collection_update(cid:int,title:str=Form(""),paths:str=Form("")):
     """Переименовать коллекцию и/или задать новый состав и порядок."""
     with cache_db() as con:
+        if cid<0:
+            uid=auth_user_id();_auto_schema37(con)
+            row=con.execute("select * from collection_auto37 where id=? and uid=? and mode!='blocked'",(-cid,uid)).fetchone()
+            if not row:raise HTTPException(404,"Коллекция не найдена")
+            keys=_collection_paths(paths) if paths else json.loads(row['paths'])
+            if len(keys)<2:raise HTTPException(400,"В коллекции должно быть хотя бы два проекта")
+            visible=_auto_movies37(con,uid)
+            manual={p[0] for p in con.execute('select path from library_collection_items')}
+            if any(p not in visible or p in manual for p in keys):raise HTTPException(403,"Нужны свободные фильмы из вашей библиотеки")
+            for r in con.execute('select paths from collection_auto37 where uid=? and id!=? and mode=\'manual\'',(uid,-cid)):
+                if set(keys)&set(json.loads(r[0])):raise HTTPException(409,"Фильм уже в ручной коллекции")
+            title=" ".join(str(title or "").split())[:120] or row['title']
+            con.execute("update collection_auto37 set title=?,paths=?,mode='manual',updated_at=? where id=? and uid=?",
+                (title,json.dumps(keys),datetime.now(timezone.utc).isoformat(),-cid,uid))
+            return {"ok":True,"message":"Коллекция сохранена вручную; автодополнение выключено"}
         row=con.execute("select * from library_collections where id=?",(cid,)).fetchone()
         if not row:raise HTTPException(404,"Коллекция не найдена")
         title=" ".join(str(title or "").split())[:120]
@@ -10388,6 +10912,11 @@ def library_collection_update(cid:int,title:str=Form(""),paths:str=Form("")):
 def library_collection_delete(cid:int):
     """Разобрать коллекцию: проекты и файлы остаются в библиотеке как были."""
     with cache_db() as con:
+        if cid<0:
+            _auto_schema37(con)
+            if not con.execute("update collection_auto37 set mode='blocked',paths='[]' where id=? and uid=? and mode!='blocked'",(-cid,auth_user_id())).rowcount:
+                raise HTTPException(404,"Коллекция не найдена")
+            return {"ok":True,"message":"Автоколлекция разобрана, фильмы остались в библиотеке"}
         row=con.execute("select title from library_collections where id=?",(cid,)).fetchone()
         if not row:raise HTTPException(404,"Коллекция не найдена")
         con.execute("delete from library_collection_items where collection_id=?",(cid,))
@@ -14103,42 +14632,39 @@ def episode_db32():
         uid integer,path text,season integer,total integer,auto integer,baseline text,note text,
         primary key(uid,path,season))""")
     db.execute("create table if not exists episode_requests32(episode integer primary key,at real)")
+    db.execute("""create table if not exists episode_replace36(
+        uid integer,path text,season integer,manifest text not null,
+        primary key(uid,path,season))""")
     return db
 
 
 def episode_number32(item):
-    """Распознать только однозначную нумерацию, не принимать разрешение за серию."""
-    name=Path(item['name']).stem
-    season=item.get('season')
-    folder=re.match(r'(?i)^(?:сезон|season|s)[ ._-]*(\d{1,3})(?!\d)',item.get('folder') or '')
-    if season is None:season=int(folder[1]) if folder else 1
-    m=re.search(r'(?i)(?<![a-z0-9])(?:S(\d{1,3})[ ._-]*E|(\d{1,3})x)(\d{1,4})(?!\d)',name)
-    if m:
-        if re.match(r'(?i)^[ ._]*(?:E\d|S\d+E|-\s*E?\d)',name[m.end():]):return None
-        number=int(m[1] or m[2])
-        if (item.get('season') is not None or folder) and number!=season:return None
-        return number,int(m[3])
-    name=re.sub(r'\[[^]]*\]','',name).strip()
-    m=re.fullmatch(r'(?i)(?:.*? - |.*?\b(?:ep(?:isode)?|серия|e)[ ._-]*)?(\d{1,3})(?:v\d+)?',name)
-    return (season,int(m[1])) if m else None
+    """Проверка сезона, полка и перенос используют одни правила нумерации."""
+    return download_organizer_module().episode_number32(item)
 
 
-async def episode_view32(path,season,total=0):
+async def episode_view32(path,season,total=0,*,unwatched=False):
     """Сверить наличие с файловой системой, а объём сезона — со сводкой карточки."""
     uid=auth_user_id()
     with episode_db32() as db:
         item=db.execute("select * from library_cache where path=? and kind in ('tv','anime') and has_file=1",(path,)).fetchone()
-        sub=db.execute("select * from episode_watch32 where uid=? and path=? and season=?",(uid,path,season)).fetchone()
+        sub=db.execute("""select w.*,r.manifest from episode_watch32 w
+            left join episode_replace36 r using(uid,path,season)
+            where uid=? and path=? and season=?""",(uid,path,season)).fetchone()
+        done=dict(db.execute("""select path,signature from account_playback_history
+            where user_id=? and project=? and completed=1""",(uid,path))) if unwatched else {}
     if not item:raise HTTPException(404,'Сериал не найден в медиатеке')
     family_require_edit(path=path)
     listing=await asyncio.wait_for(library_files(path),15)
-    unknown=bool(listing['truncated']);seen=set()
+    unknown=bool(listing['truncated']);seen=set();watched=set()
     for f in listing['items']:
         if not f['video']:continue
         parsed=episode_number32(f)
         if not parsed or not f['size'] or Path(f['path']).is_symlink() or not safe_media_path(Path(f['path'])):
             unknown=True;continue
         seen.add(parsed)
+        if f['path'] in done and parsed[0]==season and done[f['path']]==player_signature(Path(f['path'])):
+            watched.add(parsed[1])
     if not seen:unknown=True
     have={n for s,n in seen if s==season and n>0}
     extra=_json_dict(item['extra_json'])
@@ -14152,39 +14678,73 @@ async def episode_view32(path,season,total=0):
     elif total and not missing:note='Сезон в библиотеке'
     elif not total and not note:note='Уточните число серий в сезоне'
     return dict(path=path,title=item['title'],poster=item['poster'],kind=item['kind'],season=season,total=total,
-        have=sorted(have),missing=missing,enabled=bool(sub),auto=bool(sub and sub['auto']),
-        added=sorted(have-set(json.loads(sub['baseline']))) if sub else [],message=note,uncertain=unknown)
+        have=sorted(have),missing=missing,enabled=bool(sub),auto=bool(sub and sub['auto']),replace=bool(sub and sub['manifest']),
+        added=sorted(have-set(json.loads(sub['baseline']))-watched) if sub else [],message=note,uncertain=unknown)
 
 
 @app.get('/api/episodes')
 async def episodes_get32(path:str='',season:int=Query(1,ge=1,le=999),total:int=Query(0,ge=0,le=9999)):
     """Показать свой список либо проверить один тайтл без внешних запросов."""
     if path:return await episode_view32(path,season,total)
+    return {'items':await episode_list36()}
+
+
+async def episode_list36(unwatched=False):
+    """Личные подписки; на главной скрыть уже досмотренные новые серии."""
     with episode_db32() as db:
-        rows=db.execute('select path,season from episode_watch32 where uid=?',(auth_user_id(),)).fetchall()
+        rows=db.execute('select path,season from episode_watch32 where uid=? order by rowid desc',(auth_user_id(),)).fetchall()
     items=[]
     for p,s in rows:
-        try:items.append(await episode_view32(p,s))
+        try:items.append(await episode_view32(p,s,unwatched=unwatched))
         except (HTTPException,OSError,asyncio.TimeoutError):continue
-    return {'items':items}
+    return items
 
 
 @app.post('/api/episodes')
 async def episodes_set32(path:str=Form(...),season:int=Form(1,ge=1,le=999),total:int=Form(0,ge=0,le=9999),
-                         enabled:bool=Form(True),auto:bool=Form(False)):
+                         enabled:bool=Form(True),auto:bool=Form(False),replace:bool=Form(False)):
     """Включить подписку явно, с отдельным согласием на загрузку."""
     key=(auth_user_id(),path,season)
     if not enabled:
-        with episode_db32() as db:db.execute('delete from episode_watch32 where uid=? and path=? and season=?',key)
-        return {'enabled':False,'auto':False,'path':path,'season':season,'message':'Отслеживание отключено'}
+        with episode_db32() as db:
+            db.execute('delete from episode_replace36 where uid=? and path=? and season=?',key)
+            db.execute('delete from episode_watch32 where uid=? and path=? and season=?',key)
+        return {'enabled':False,'auto':False,'replace':False,'path':path,'season':season,'message':'Отслеживание отключено'}
     data=await episode_view32(path,season,total)
     if auto and not SONARR_KEY:raise HTTPException(400,'Для автодобора подключите Sonarr')
-    if auto and data['uncertain']:raise HTTPException(400,data['message'])
+    if (auto or replace) and data['uncertain']:raise HTTPException(400,data['message'])
+    if replace:
+        with episode_db32() as db:
+            owner=db.execute('select user_id from title_owners where path=?',(path,)).fetchone()
+        if owner and owner[0]!=key[0]:raise HTTPException(403,'Замену серий может включить только владелец тайтла')
+        expected=ANIME_ROOT if data['kind']=='anime' else TV_ROOT
+        if Path(path).parent!=expected:raise HTTPException(409,'Замена доступна только в основной папке раздела')
+        try:manifest=await asyncio.to_thread(download_organizer_module().episode_manifest36,Path(path),season)
+        except (ValueError,OSError) as exc:raise HTTPException(409,'Нельзя однозначно определить файлы для замены') from exc
     with episode_db32() as db:
+        db.execute('delete from episode_replace36 where uid=? and path=? and season=?',key)
+        if replace:db.execute('insert into episode_replace36 values(?,?,?,?)',(*key,json.dumps(manifest)))
         db.execute("""insert into episode_watch32 values(?,?,?,?,?,?,?)
           on conflict(uid,path,season) do update set total=excluded.total,auto=excluded.auto,note=excluded.note""",
           (*key,total,int(auto),json.dumps(data['have']),'Ожидает проверки Sonarr' if auto else 'Отслеживается'))
     return await episode_view32(path,season)
+
+
+async def episode_updates36():
+    """Показать только новые для подписчика серии на диске, а не заявки или анонсы."""
+    cards=[]
+    for item in await episode_list36(unwatched=True):
+        added=item['added']
+        if not added:continue
+        ranges=[]
+        for n in added:
+            if ranges and n==ranges[-1][1]+1:ranges[-1][1]=n
+            else:ranges.append([n,n])
+        nums=', '.join(str(a) if a==b else f'{a}–{b}' for a,b in ranges[:5])
+        if len(ranges)>5:nums+='…'
+        label=f"Сезон {item['season']} · "+('новая серия ' if len(added)==1 else 'новые серии ')+nums
+        cards.append(dict(item,hasFile=True,updateLabel=label))
+    return cards
 
 
 async def episode_grab32(path,season,user):
@@ -14216,12 +14776,18 @@ async def episode_grab32(path,season,user):
             if db.execute('insert or ignore into episode_requests32 values(?,?)',(eid,time.time())).rowcount:pending.append(eid)
             if len(pending)>=12:break
     if not pending:return 'Ожидаем выхода или поступления серий'
-    await post_json(SONARR_URL,SONARR_KEY,'/api/v3/command',{'name':'EpisodeSearch','episodeIds':pending})
+    try:await post_json(SONARR_URL,SONARR_KEY,'/api/v3/command',{'name':'EpisodeSearch','episodeIds':pending})
+    except Exception:
+        # Не откладывать повтор на шесть часов при отказе сервиса.
+        with episode_db32() as db:
+            db.executemany('delete from episode_requests32 where episode=?',[(eid,) for eid in pending])
+        raise
     return f'Sonarr ищет серии: {len(pending)}. Проверим после импорта'
 
 
 async def episode_tick32():
     """Проверить подписки после повторной проверки полномочий их владельцев."""
+    problems=0
     with episode_db32() as db:
         rows=db.execute('select uid,path,season from episode_watch32 where auto=1').fetchall()
     for uid,path,season in rows:
@@ -14231,27 +14797,15 @@ async def episode_tick32():
         try:
             family_require_edit(path=path)
             note=await asyncio.wait_for(episode_grab32(path,season,uid),60)
-        except Exception:note='Не удалось проверить папку или Sonarr. Повтор через 30 минут'
+        except Exception:
+            problems+=1
+            note='Не удалось проверить папку или Sonarr. Повтор при следующей суточной проверке'
         finally:AUTH_USER.reset(token)
         with episode_db32() as db:
             db.execute('update episode_watch32 set note=? where uid=? and path=? and season=? and auto=1',(note,uid,path,season))
 
 
-async def episode_loop32():
-    """Первая проверка через минуту после запуска, далее раз в полчаса."""
-    await asyncio.sleep(60)
-    while True:
-        try:await episode_tick32()
-        except Exception:pass
-        await asyncio.sleep(1800)
-
-
-_EPISODE_TASK32=None
-@app.on_event('startup')
-async def episode_start32():
-    """Запустить один фоновый обход на процесс."""
-    global _EPISODE_TASK32
-    if _EPISODE_TASK32 is None or _EPISODE_TASK32.done():_EPISODE_TASK32=asyncio.create_task(episode_loop32())
+    return problems
 
 
 def intent32(q,kind):
@@ -14282,6 +14836,7 @@ def local32(q,kind):
     """Взять карточки из подборок и из накопленного каталога."""
     with cache_db() as db:
         rows=[row_media(r,kind) for r in db.execute('select * from catalog where kind=?',(kind,))]
+    with cache_db() as db:rows.extend(dated36(db,kind))
     return rank32(q,_browse_local_text_search(q,kind,100)+rows)
 
 
@@ -14316,9 +14871,214 @@ async def discover32(q,kind):
     return cards,remote.get('sources',{})
 
 
+# Поиск по описанию работает независимо от авторизации GPT и торрент-провайдеров.
+_COUNTRIES38={
+    'KR':('корейск','южнокорейск','корею','кореи','корея','корей','korean','ko'),
+    'JP':('японск','япони','japanese','ja'),'US':('американск','сша','american'),
+    'FR':('французск','франци','french','fr'),'TR':('турецк','турци','turkish','tr'),
+    'CN':('китайск','китае','китая','chinese','zh'),'GB':('британск','английск','британи','british'),
+    'RU':('российск','русск','росси','russian','ru'),'IN':('индийск','инди','indian')}
+_GENRES38={'комед':('комед','comedy'),'триллер':('триллер','thriller'),'детектив':('детектив','mystery','detective'),
+    'фантаст':('фантаст','science fiction','sci fi'),'ужас':('ужас','horror'),'боевик':('боевик','action'),
+    'драм':('драм','drama'),'романти':('романти','romance'),'фэнтези':('фэнтези','fantasy')}
+_MEDIA38={'tv':r'(?:(?:теле)?сериал|дорам)\w*','anime':'аниме','movies':r'(?:кино|фильм(?:а|ы|ов|е|ом|у|ами|ам|ах)?)'}
+
+
+def context_parse38(q):
+    """Отделить признаки подборки от деталей сюжета и названий."""
+    text=words36(q)
+    parts=re.split(r'\b(?:про|о том как|о том что|где|в котором|в которой|в котором рассказывается|о|об)\b',text,maxsplit=1)
+    head=parts[0].strip()
+    media=next((k for k,p in _MEDIA38.items() if re.search(r'\b'+p+r'\b',head)),'')
+    country=next((k for k,v in _COUNTRIES38.items() if any(t.startswith(s) for t in head.split() for s in v if len(s)>2)),'')
+    genre=next((s for s in _GENRES38 if re.search(r'\b'+s,head)),'')
+    fresh=bool(re.search(r'\b(?:новые|новых|новинк\w*|свеж\w*|недавн\w*|последние|новый|новое)\b',head))
+    old=bool(re.search(r'\b(?:старые|старых|старый|старое|давн\w*|классическ\w*)\b',head))
+    suggest=bool(re.search(r'\b(?:посоветуй|порекомендуй|подбери|подборк\w*|интересн\w*|хорош\w*|лучшие|популярн\w*|топ|что посмотреть)\b',head))
+    year=re.search(r'\b(?:19|20)\d\d\b',head)
+    plot=parts[1].strip() if len(parts)==2 and (media or suggest or 'помню' in head) else ''
+    intent=bool(plot or ((media or genre) and (country or suggest or fresh or old or (year and re.fullmatch(r'(?:фильмы|сериалы|аниме) \d{4}(?: года)?',head)) or (genre and media))))
+    if not plot and re.fullmatch(r'(?:фильм|сериал|аниме) (?:новый|старый|интересный|хороший) .+',head) and not country and not genre:intent=False
+    return dict(intent=intent,kind=media,country=country,genre=genre,fresh=fresh,old=old,plot=plot,year=int(year[0]) if year else 0)
+
+
+def context_intent38(q):
+    """Не перехватывать обычный поиск по названию."""
+    return context_parse38(q)['intent']
+
+
+def context_starters38():
+    """Небольшой офлайн-каталог для пустого сервера; не подменяет живые данные."""
+    for ident,title,original,genres,desc in [
+        ('81697769','Можно ли перевести эту любовь?','Can This Love Be Translated?',['Романтика','Комедия'],'Переводчик и актриса путешествуют по миру на съёмках телешоу.'),
+        ('81904993','Искусство Сары','The Art of Sarah',['Триллер','Детектив'],'Детектив пытается распутать историю женщины, которая меняла имена и придумала себе новую жизнь.'),
+        ('82007623','Парень по подписке','Boyfriend on Demand',['Романтика','Комедия'],'Занятая редактор вебтунов пробует сервис виртуальных свиданий.')]:
+        yield dict(kind='tv',title=title,originalTitle=original,year='2026',country='KR',genres=genres,overview=desc,
+                   source='Netflix',catalog='Netflix',url='https://www.netflix.com/title/'+ident,externalId='web:netflix:'+ident)
+    for title,original,year,desc in [
+        ('День сурка','Groundhog Day',1993,'Ведущий прогноза погоды застрял во временной петле: каждое утро один и тот же день начинается заново.'),
+        ('Назад в будущее','Back to the Future',1985,'Подросток путешествует во времени на машине времени и встречает своих родителей в прошлом.'),
+        ('Матрица','The Matrix',1999,'Хакер узнаёт, что окружающий мир — компьютерная симуляция, и выбирает красную таблетку.'),
+        ('Терминатор','The Terminator',1984,'Робот из будущего охотится на Сару Коннор, чтобы изменить прошлое.'),
+        ('Титаник','Titanic',1997,'История любви на борту огромного корабля, который столкнулся с айсбергом и затонул.')]:
+        yield dict(kind='movies',title=title,originalTitle=original,year=str(year),country='US',overview=desc,source='Офлайн-каталог')
+
+
+def context_local38(kinds):
+    """Использовать общедоступный каталог и кэш премьер, не частные пути и историю."""
+    rows=[]
+    with cache_db() as db:
+        for k in kinds:
+            rows.extend(row_media(r,k) for r in db.execute('select * from catalog where kind=? order by rank limit 3000',(k,)))
+            for row in db.execute("select raw_json,title,year,overview,poster,original_title,genres_json,rating from browse_cache where kind=? order by popularity desc limit 5000",(k,)):
+                try:
+                    x=json.loads(row[0] or '{}')
+                    if not isinstance(x,dict):continue
+                    rows.append(dict(x,kind=k,title=row[1],year=row[2],overview=row[3] or x.get('overview'),poster=row[4],
+                                     originalTitle=row[5],genres=json.loads(row[6] or '[]'),rating=row[7]))
+                except (TypeError,ValueError):continue
+            for row in db.execute("select payload from api_cache where cache_key=?",('new36:'+k,)):
+                try:rows.extend(dict(x,kind=k) for x in json.loads(row[0]) if isinstance(x,dict))
+                except (TypeError,ValueError):pass
+    return rows
+
+
+async def context_feed38(provider,kind,params):
+    """Только фиксированные API без перенаправлений и токенов, кэш на сутки."""
+    urls={'TVmaze':'https://api.tvmaze.com/schedule','Википедия':'https://ru.wikipedia.org/w/api.php'}
+    async def fetch():
+        """Преобразовать реальные карточки и сохранить происхождение."""
+        async with external_async_client(5) as client:
+            response=await client.get(urls[provider],params=params,follow_redirects=False,
+                headers={'User-Agent':'MediaHub/'+str(APP_VERSION)+' (https://github.com/viendhyra/MediaHUB)'})
+            data=response.raise_for_status().json()
+        cards=[]
+        for x in (data if provider=='TVmaze' else data['query'].get('pages',[])):
+            try:
+                if provider=='TVmaze':
+                    show=x['show']
+                    if show.get('type')!='Scripted':continue
+                    stamp=show['premiered'] or ''
+                    cards.append(dict(kind='tv',title=show['name'],originalTitle=show['name'],year=stamp[:4],releaseDate=stamp,
+                        overview=strip_html(show.get('summary') or '')[:1800],poster=(show.get('image') or {}).get('original'),
+                        language=show.get('language'),country=((show.get('network') or {}).get('country') or {}).get('code'),
+                        rating=(show.get('rating') or {}).get('average'),genres=show.get('genres',[]),catalog=provider,
+                        url='https://www.tvmaze.com/shows/'+str(int(show['id'])),externalId='web:tv:'+str(int(show['id']))))
+                else:
+                    desc=x.get('extract') or ''
+                    lead=(x['title']+' '+desc[:320]).casefold()
+                    if not re.search(r'аниме|сериал|фильм|кинокомедия|кинодрама',lead) or re.match(r'список |категория:',lead):continue
+                    inferred='anime' if 'аниме' in lead else 'tv' if 'сериал' in lead else 'movies'
+                    date=re.search(r'\b(?:19|20)\d\d\b',x['title'])
+                    if not date:
+                        date=re.search(r'\b(?:19|20)\d\d(?= (?:года|г\.))',desc[:190])
+                    if not date:
+                        match=re.search(r'(?:премьер\w*|выход на экран\w*|вышел в прокат)[^.!?]{0,80}?((?:19|20)\d\d)',desc,re.I)
+                        date=[match[1]] if match else None
+                    title=re.sub(r'\s*\((?:теле)?(?:сериал|фильм|аниме)[^)]*\)$','',x['title'],flags=re.I)
+                    cards.append(dict(kind=inferred,title=title,originalTitle='',overview=desc[:1800],year=date[0] if date else '',
+                        poster=(x.get('thumbnail') or {}).get('source'),catalog=provider,url='https://ru.wikipedia.org/?curid='+str(int(x['pageid'])),
+                        externalId='web:wiki:'+str(int(x['pageid']))))
+            except (TypeError,ValueError,KeyError,AttributeError):continue
+        return {'items':cards}
+    key='context38:'+provider+':'+hashlib.sha256(json.dumps(params,sort_keys=True).encode()).hexdigest()
+    result=await cached_api_call(key,fetch,timedelta(days=1))
+    if result is None:raise ValueError('нет ответа')
+    return result['items']
+
+
+def context_rank38(rows,filters,kinds,today):
+    """Отсечь неверные страны, годы и жанры; по сюжету требовать несколько совпадений."""
+    f=filters
+    ignore=set('где как был была были это который которая которые ему его она они том потом про там фильм человек что этот один или нее очень когда какой какойто вроде потом кажется примерно пожалуйста точно помню название забыл называется помоги вспомнить найти была вообще несколько котором меня был про там фильм помню'.split())
+    terms={w[:5] if len(w)>5 else w[:4] if len(w)>4 else w for w in f['plot'].split() if len(w)>2 and w not in ignore}
+    if f['plot'] and not terms:return []
+    terms={'врем' if x.startswith('врем') else x for x in terms}
+    merged={}
+    for x in rows:
+        try:
+            k=x.get('kind');title=str(x.get('title') or '').strip()
+            if k not in kinds or not title:continue
+            year=int(str(x.get('year') or x.get('releaseDate') or '0')[:4])
+            if year>today.year or str(x.get('releaseDate') or '')[:10]>today.isoformat():continue
+            if f['year'] and year!=f['year']:continue
+            if f['old'] and not 1888<=year<=today.year-15:continue
+            if f['fresh'] and year<today.year-1:continue
+            desc=str(x.get('overview') or '')
+            if f['country']:
+                code=f['country']
+                origin=words36(' '.join(str(x.get(s) or '') for s in ('country','countries','origin_country','originCountry','language','originalLanguage','original_language')))
+                if not origin:origin=words36(desc[:200])
+                if code.casefold() not in origin.split() and not any(w==p or len(p)>2 and w.startswith(p) for w in origin.split() for p in _COUNTRIES38[code]):
+                    if code!='KR' or not re.search('[가-힣]',str(x.get('originalTitle') or '')):continue
+            if f['genre'] and not any(g in words36(x.get('genres') or desc[:200]) for g in _GENRES38[f['genre']]):continue
+            score=0
+            if terms:
+                tokens=words36(title+' '+desc+' '+str(x.get('originalTitle') or '')).split()
+                score=sum(any(t.startswith(term) for t in tokens) for term in terms)
+                if score<min(len(terms),max(2,(len(terms)+1)//2)):continue
+            rating=float(x.get('rating') or 0)
+            order=(score,year if f['fresh'] else 0,rating,bool(x.get('poster')),year)
+            key=(k,words36(title),year)
+            if key in merged and merged[key][0]>=order:continue
+            item={name:x.get(name) for name in ('kind','catalog','externalId','poster','backdrop','genres','rating','releaseDate','url','source')}
+            item.update(country=x.get('country'),language=x.get('language'),origin_country=x.get('origin_country') or x.get('originCountry') or x.get('countries') or x.get('originalLanguage') or x.get('original_language'),title=title,year=str(year) if year else '',originalTitle=x.get('originalTitle') or '',overview=desc[:1800])
+            item['source']=item['source'] or item['catalog'] or 'Каталог'
+            if not isinstance(item['genres'],list):item['genres']=[]
+            merged[key]=(order,item)
+        except (ValueError,TypeError,AttributeError):continue
+    return [card for _,card in sorted(merged.values(),key=lambda i:i[0],reverse=True)[:50]]
+
+
+async def context_search38(q,kind):
+    """Подборка карточек до выбора раздачи. Без автоматического обращения к GPT."""
+    if kind not in ('all',*_KINDS36):raise HTTPException(400,'Неизвестный раздел')
+    f=context_parse38(q)
+    kind=f['kind'] or kind
+    kinds=_KINDS36 if kind=='all' else [kind]
+    today=datetime.now(timezone.utc).date()
+    noun={'tv':'телесериал','anime':'аниме','movies':'фильм','all':'фильм сериал'}[kind]
+    text=f['plot'] or ('южнокорейский '+(str(today.year-1) if f['fresh'] else '') if f['country']=='KR' else words36(q))
+    wiki=dict(action='query',format='json',formatversion=2,generator='search',gsrsearch=noun+' '+text,
+              gsrlimit=15,prop='extracts|pageimages',exintro=1,explaintext=1,exlimit=15,pithumbsize=500)
+    feeds=[('Википедия',wiki)]
+    if 'tv' in kinds and f['country'] and not f['old'] and not f['plot']:
+        for days in range(3):feeds.append(('TVmaze',dict(country=f['country'],date=(today-timedelta(days=days)).isoformat())))
+    local,*remote=await asyncio.gather(asyncio.to_thread(context_local38,kinds),
+        *(asyncio.wait_for(context_feed38(name,kind,p),6) for name,p in feeds),return_exceptions=True)
+    sources={};rows=[]
+    for name,batch in [('Каталог',local)]+[(s[0],v) for s,v in zip(feeds,remote)]:
+        if isinstance(batch,BaseException):sources.setdefault(name,'нет ответа');continue
+        selected=await asyncio.to_thread(context_rank38,batch,f,kinds,today)
+        sources[name]=str((int(sources[name]) if sources.get(name,'').isdigit() else 0)+len(selected))
+        rows.extend(selected)
+    if f['plot'] or (len(rows)<5 and f['country']=='KR'):
+        starters=context_rank38(context_starters38(),f,kinds,today)
+        if starters:
+            sources['Офлайн-каталог']=str(len(starters))
+            rows.extend(starters)
+    cards=context_rank38(rows,f,kinds,today)
+    for k in kinds:
+        group=[x for x in cards if x['kind']==k]
+        if group:await asyncio.to_thread(annotate_library_items,group,k)
+    message='Выберите карточку, затем найдите варианты загрузки.' if cards else 'Совпадений нет. Уточните сюжет, страну или название.'
+    return dict(query=q,kind=kind,catalog=cards,library=[],sources=sources,message=message)
+
+
 @app.get('/api/assistant/search')
 async def assistant_search32(q:str=Query(...,min_length=1,max_length=160),kind:str='movies'):
     """Моя библиотека отдельно от доступных извне карточек."""
+    if context_intent38(q):return await context_search38(q,kind)
+    if kind=='all':
+        cleaned,target,typed=intent32(q,'movies')
+        if typed:return await assistant_search32(cleaned,target)
+        if not cleaned:raise HTTPException(400,'Укажите название')
+        groups=await asyncio.gather(*(assistant_search32(cleaned,k) for k in _KINDS36),return_exceptions=True)
+        good=[g for g in groups if isinstance(g,dict)]
+        if not good:raise HTTPException(503,'Поиск временно недоступен')
+        return dict(query=cleaned,kind='all',library=rank32(cleaned,[x for g in good for x in g['library']]),
+                    catalog=rank32(cleaned,[x for g in good for x in g['catalog']])[:90],
+                    sources={g['kind']:g['sources'] for g in good})
     q,kind,_=intent32(q,kind)
     if not q:raise HTTPException(400,'Укажите название')
     lib,(cards,sources)=await asyncio.gather(library_search(q,kind,'mine'),discover32(q,kind))
@@ -14494,12 +15254,17 @@ def source_item35(hint,host,title,page,link,seeds=None,size=0):
     names=_expected_title_sets(hint)
     if not names or not release_relevance(title,names,hint['year'],hint['kind'])['ok']:return
     if not any(wanted<=part for part in _release_title_chunks(title) for wanted in names):return
-    mag=magnet34(link)
+    try:mag=magnet34(link)
+    except (ValueError,TypeError):return
+    if not mag:
+        from urllib.parse import urlsplit
+        if web_url34(link) and urlsplit(link).hostname==host and urlsplit(link).path.lower().endswith('.torrent'):
+            mag=link
     if not mag:
         if not web_url34(link) or host!='www.shanaproject.com' or not re.fullmatch(r'https://www\.shanaproject\.com/download/\d+/',link):return
     return dict(title=title,indexer=SITES35[host][0],protocol='torrent',guid=mag or link,directWeb34=True,
         sourcePage=page,cardTitle=hint['title'],cardYear=hint['year'],originalTitle=hint['originalTitle'],
-        checkedAt=int(time.time()),size=int(size or 0),seeders=int(seeds) if str(seeds).isdigit() else None)
+        checkedAt=int(time.time()),size=int(size) if re.fullmatch('[0-9]{1,18}',str(size)) else 0,seeders=int(seeds) if re.fullmatch('[0-9]{1,9}',str(seeds)) else None)
 
 
 async def site35(host,hint):
@@ -14535,15 +15300,20 @@ async def site35(host,hint):
         path={'nyaa.si':'/?page=rss&c=1_0&q='+quote_plus(other),'subsplease.org':'/rss/?r=1080',
               'feed.animetosho.org':'/rss2?q='+quote_plus(other)}[host]
         xml=(await web_get34(base+path)).text
-        if '<rss' not in xml:raise ValueError()
+        if not re.search(r'<rss\b',xml,re.I):raise ValueError()
         for node in re.findall(r'<item\b[^>]*>(.*?)</item>',xml,re.S)[:100]:
             def field(k):
                 """Читать только текст известного поля, без XML-сущностей."""
                 match=re.search(r'<(?:\w+:)?'+k+r'\b[^>]*>(.*?)</(?:\w+:)?'+k+'>',node,re.I|re.S)
                 return html.unescape(match[1].strip().removeprefix('<![CDATA[').removesuffix(']]>')) if match else ''
-            raw=field('infoHash') or field('torrent_info_hash')
-            mag='magnet:?xt=urn:btih:'+raw if raw else field('magneturi') or field('link')
-            page=field('guid') if field('guid').startswith('https://') else base+path
+            raw=field('infoHash') or field('torrent_info_hash') or field('info_hash')
+            enclosure=re.search(r'''<enclosure\b[^>]*\burl=["']([^"']+)''',node,re.I)
+            links=['magnet:?xt=urn:btih:'+raw,field('magneturi'),field('link'),
+                   html.unescape(enclosure[1]) if enclosure else '']
+            try:mag=next((m for m in links if magnet34(m)),None)
+            except ValueError:continue
+            mag=mag or next((m for m in links if web_url34(m) and urlsplit(m).path.lower().endswith('.torrent')),'')
+            page=next((m for m in [field('guid'),field('link')] if web_url34(m) and urlsplit(m).hostname==host),base+path)
             if host=='nyaa.si' and not field('categoryId').startswith('1_'):continue
             add(field('title'),page,mag,field('seeders'))
         return rows
@@ -14556,14 +15326,17 @@ async def site35(host,hint):
     resp=await web_get34(base+path)
     soup=BeautifulSoup(decode_page_html(resp),'html.parser')
     if 'captcha' in str(soup.title).lower() or 'just a moment' in str(soup.title).lower():raise ValueError()
-    for a in soup.select('a[href^="magnet:"]')[:120]:
+    if _page_needs_login(str(resp.url),soup) and not soup.select_one('a[href*="viewtopic"],a[href^="magnet:"],a[href*="details.php"]'):
+        raise ValueError()
+    for a in soup.select('a[href^="magnet:"],a[href$=".torrent"]')[:120]:
         tr=a.find_parent('tr')
         if not tr:continue
-        ref=tr.select_one('a[href*="/torrent/"],a[href*="viewtopic"],a[href*="details.php"]')
+        refs=tr.select('a[href*="/torrent/"],a[href*="viewtopic"],a[href*="details.php"]')
+        ref=max(refs,key=lambda x:len(x.get_text(' ',strip=True)),default=None)
         if not ref:continue
         title=ref.get_text(' ',strip=True)
         seed=tr.select_one('.green,.seedmed,.seeders,.seed')
-        add(title,urljoin(base,ref['href']),a['href'],seed.get_text(strip=True) if seed else None)
+        add(title,urljoin(str(resp.url),ref['href']),urljoin(str(resp.url),a['href']),seed.get_text(strip=True) if seed else None)
     if host=='www.shanaproject.com':
         for row in soup.select('.release_row_first')[:60]:
             a=row.select_one('a[href^="/download/"]');title=row.select_one('.release_title')
@@ -14571,13 +15344,37 @@ async def site35(host,hint):
     if not rows:
         pages=[]
         for a in soup.select('a[href*="viewtopic"],a[href*="nshowmovie"],a[href*="details.php"],a[href*="/torrent/"]'):
-            title=a.get_text(' ',strip=True);url=web_url34(urljoin(base,a['href']))
-            if not url or urlsplit(url).hostname!=host or not rank32(other,[{'title':title}]) or url in pages:continue
+            title=a.get_text(' ',strip=True);url=web_url34(urljoin(str(resp.url),a['href']))
+            if not url or urlsplit(url).hostname!=host or url in pages:continue
+            if not any(rank32(alias,[{'title':title}]) for alias in (name,other)):continue
             pages.append(url)
             if len(pages)>=2:break
         for group in await asyncio.gather(*(web_page34(p,hint) for p in pages),return_exceptions=True):
             if isinstance(group,list):rows.extend(group)
     return rows
+
+
+def source_report38(hint,name,rows):
+    """Сводка текущего запроса, без ошибок и адресов из чужих сеансов."""
+    report=hint.get('_report38')
+    if report is None:return
+    status=('ok' if rows else 'empty') if isinstance(rows,list) else ('timeout' if isinstance(rows,asyncio.TimeoutError) else 'error')
+    if name not in report or status in ('ok','empty'):report[name]=status
+
+
+def merge_direct38(rows):
+    """Один вариант на хеш с указанием всех источников."""
+    found={}
+    for x in rows:
+        key=x['guid']
+        target=found.setdefault(key,x)
+        target['sources']=list(dict.fromkeys([*(target.get('sources') or []),*(x.get('sources') or [x['indexer']])]))
+    return list(found.values())
+
+
+def source_name38(host):
+    """Сводить домен веб-страницы и название адаптера к одному источнику."""
+    return SITES35.get(host,SITES35.get('www.'+host,(host,)))[0]
 
 
 async def priority35(hint):
@@ -14587,33 +15384,39 @@ async def priority35(hint):
         """Показать причину отсутствия выдачи отдельно от нулевого результата."""
         async with sem:
             try:
-                rows=await asyncio.wait_for(site35(host,hint),6)
+                rows=await asyncio.wait_for(site35(host,hint),5)
+                for x in rows:x['indexer']=SITES35[host][0]
+                source_report38(hint,SITES35[host][0],rows)
                 _SITE_STATE35[host]=f'Совпадений: {len(rows)}'
                 return rows
             except httpx.HTTPStatusError as err:_SITE_STATE35[host]='Ответ HTTP '+str(err.response.status_code)
-            except asyncio.TimeoutError:_SITE_STATE35[host]='Не ответил вовремя'
+            except asyncio.TimeoutError as err:
+                _SITE_STATE35[host]='Не ответил вовремя'
+                source_report38(hint,SITES35[host][0],err)
+                return None
             except Exception:_SITE_STATE35[host]='Нет доступа или формат изменился'
+            source_report38(hint,SITES35[host][0],None)
             return None
     hosts=[h for h,x in SITES35.items() if h not in off and hint['kind'] in x[1].split()]
     groups=await asyncio.gather(*(probe(h) for h in hosts))
-    found={}
-    for group in groups:
-        for x in group or []:found.setdefault(x['guid'],x)
-    return list(found.values()),sum(g is not None for g in groups)
+    return merge_direct38(x for group in groups for x in group or []),sum(g is not None for g in groups)
 
 
 async def direct34(hint):
     """Искать по названию в интернете и в ленте хаба, ограничить число сайтов."""
     first,checked=await priority35(hint)
-    if first:return first,checked
+    # Один сайт или несколько зеркал одного хеша — ещё не выбор.
+    if len(first)>=2 and len({name for x in first for name in x.get('sources',[x['indexer']])})>=2:return first,checked
+    expanded='_report38' in hint
     off=disabled35()
     term=' '.join(filter(None,['"'+hint['title'].replace('"','')+'"',hint['year'],
         {'tv':'сериал','movies':'фильм','anime':'аниме AniLibria'}[hint['kind']],'торрент']))
     with cache_db() as db:
         rows=[dict(x) for x in db.execute('select title,url from feed_items where has_torrent=1 order by checked_at desc limit 2000')]
-    pages=[x['url'] for x in rank32(hint['title'],rows)[:3] if web_url34(x['url'])]
+    aliases=dict.fromkeys(filter(None,[hint['title'],hint['originalTitle']]))
+    pages=[x['url'] for alias in aliases for x in rank32(alias,rows)[:3] if web_url34(x['url'])]
     lookups=[web_hits34(term,e) for e in ('ddg','bing')]
-    results=await asyncio.gather(*(asyncio.wait_for(job,7) for job in lookups),return_exceptions=True)
+    results=await asyncio.gather(*(asyncio.wait_for(job,5 if expanded else 2) for job in lookups),return_exceptions=True)
     for result in results:
         if isinstance(result,list):pages+=result
     candidates=[];counts={}
@@ -14622,17 +15425,20 @@ async def direct34(hint):
         if any(host==x.removeprefix('www.') or host.endswith('.'+x.removeprefix('www.')) for x in off):continue
         if counts.get(host,0)>=2:continue
         counts[host]=counts.get(host,0)+1;candidates.append(page)
-        if len(candidates)>=10:break
+        if len(candidates)>=(10 if expanded else 5):break
     sem=asyncio.Semaphore(5)
     async def check(page):
         """Сбой одной страницы не мешает остальным."""
-        async with sem:return await asyncio.wait_for(web_page34(page,hint),5)
+        async with sem:return await asyncio.wait_for(web_page34(page,hint),5 if expanded else 4)
     groups=await asyncio.gather(*(check(page) for page in candidates),return_exceptions=True)
-    unique={}
-    for group in groups:
+    for page,group in zip(candidates,groups):
+        name=source_name38(urlparse_host(page))
+        source_report38(hint,name,group)
         if isinstance(group,list):
-            for item in group:unique.setdefault(item['guid'],item)
-    return list(unique.values()),checked+sum(isinstance(group,list) for group in groups)
+            for item in group:
+                item['indexer']=source_name38(urlparse_host(item['sourcePage']))
+                first.append(item)
+    return merge_direct38(first),checked+sum(isinstance(group,list) for group in groups)
 
 
 async def web_grab34(payload,category,season,season_to):
@@ -14667,20 +15473,22 @@ async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind
     if not re.fullmatch(r'(?:19|20)\d{2}',year):year=''
     hint=dict(title=q,kind=kind,year=year,originalTitle=' '.join(original_title.split())[:200])
     if not q:raise HTTPException(400,'Укажите название')
-    checked=0
+    report={};direct=[];items=[];ids=[]
     if not provider:
-        try:direct,checked=await asyncio.wait_for(direct34(hint),30)
-        except (ValueError,asyncio.TimeoutError,httpx.HTTPError,OSError):direct=[]
-        if direct:
-            items=_format_release_items(direct,kind,hint,q,[q])
-            if items:
-                return dict(kind=kind,items=items,message=f'Прямой поиск · источников и страниц с ответом: {checked} · звук по маркировке')
-    ids=await torrent_ids33(kind)
-    if provider:
-        if provider not in ids:raise HTTPException(400,'Источник не подключён к разделу')
-        ids=[provider]
-    try:items=await asyncio.wait_for(provider_search_live(q,kind,provider,catalog_hint=hint,search_ids=ids),22)
-    except asyncio.TimeoutError:raise HTTPException(504,'Поставщики не ответили вовремя')
+        try:direct,_=await asyncio.wait_for(direct34(dict(hint,_report38=report)),27)
+        except (ValueError,asyncio.TimeoutError,httpx.HTTPError,OSError) as exc:source_report38(dict(_report38=report),'Веб-поиск',exc)
+    # Дополнительные индексаторы не обязательны и не заменяют публичные сайты.
+    if provider or not direct or PROWLARR_KEY:
+        ids=await torrent_ids33(kind)
+        if provider:
+            if provider not in ids:raise HTTPException(400,'Источник не подключён к разделу')
+            ids=[provider]
+        # Первые два названия проверяются параллельно; не терять их из-за медленных дополнительных запросов.
+        extra={'max_terms':2} if ids else {}
+        try:items=await asyncio.wait_for(provider_search_live(q,kind,provider,catalog_hint=hint,search_ids=ids,**extra),16)
+        except (asyncio.TimeoutError,httpx.HTTPError,OSError,HTTPException) as exc:
+            if provider and isinstance(exc,HTTPException):raise
+            source_report38(dict(_report38=report),'Индексаторы',exc)
     if not items and ids:
         with cache_db() as db:
             rows=[dict(x) for x in db.execute('select * from provider_feed where kind=? order by published_at desc limit 1000',(kind,)) if x['indexer_id'] in ids]
@@ -14694,7 +15502,44 @@ async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind
         if cached:
             items=_format_release_items(cached,kind,hint,q,[q])
             for item in items:item['smartLabel']='Из кэша · '+str(item.get('smartLabel') or '')
-    return dict(kind=kind,items=items,message=('Prowlarr · приоритет: '+('AniLibria, затем дубляж' if kind=='anime' else 'русский дубляж')+' · по маркировке') if items else ('Нет совпадений' if ids else 'Открытых раздач не найдено или поиск недоступен. Попробуйте другое название либо ссылку.'))
+    if direct:
+        items=_format_release_items(direct,kind,hint,q,[q])+[x for x in items if not x.get('uncertainMatch')]
+    items,sources=merge_release_cards38(items,report,kind)
+    message=(f'Вариантов: {len(items)} · звук по маркировке' if items else
+             'Нет совпадений. Попробуйте другое название или ссылку.')
+    return dict(kind=kind,items=items,message=message,sources=sources)
+
+
+def merge_release_cards38(items,report,kind):
+    """Сравнить хеши за токенами, не раскрывая ссылки, ключи или данные индексаторов."""
+    payloads={}
+    if items:
+        tokens=[x['token'] for x in items]
+        with cache_db() as db:
+            sql='select token,payload from search_release where token in ('+','.join('?' for _ in tokens)+')'
+            payloads={r['token']:json.loads(r['payload']) for r in db.execute(sql,tokens)}
+    found={}
+    for item in sorted(items,key=lambda x:voice_order33(x,kind),reverse=True):
+        raw=payloads.get(item['token'],{})
+        key=item['token']
+        for candidate in (raw.get('infoHash'),raw.get('magnetUrl'),raw.get('guid'),raw.get('downloadUrl')):
+            if not isinstance(candidate,str) or not candidate:continue
+            if re.fullmatch(r'(?:[a-fA-F0-9]{40}|[a-zA-Z2-7]{32})',candidate) and candidate==raw.get('infoHash'):
+                candidate='magnet:?xt=urn:btih:'+candidate
+            try:mag=magnet34(candidate)
+            except ValueError:continue
+            if mag:key=mag;break
+        row=found.setdefault(key,item)
+        names=item.get('sources') or [item.get('indexer') or 'Индексатор']
+        row['sources']=list(dict.fromkeys([*row.get('sources',[]),*names]))
+    result=list(found.values())[:120]
+    counts={}
+    for x in result:
+        for name in x['sources']:
+            report[name]='ok'
+            counts[name]=counts.get(name,0)+1
+    return result,[dict(name=name,status=status if status!='ok' or name in counts else 'empty',count=counts.get(name,0))
+                   for name,status in sorted(report.items(),key=lambda pair:-counts.get(pair[0],0))]
 
 
 def assistant_owner32():
@@ -14761,7 +15606,7 @@ async def assistant_web32(q:str=Form(...,min_length=2,max_length=180)):
             if not links:texts.insert(0,'Ссылки не получены. Веб-поиск не подтверждён.')
             return dict(text='\n'.join(texts),links=[dict(title=t,url=u) for u,t in links.items()],model=slug)
     except HTTPException:raise
-    except PermissionError:raise HTTPException(503,'Подключите ChatGPT в профиле администратора через SSH')
+    except PermissionError:raise HTTPException(503,'Подключите ChatGPT в настройках помощника под профилем администратора')
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code==429:raise HTTPException(429,'Достигнут лимит запросов ChatGPT')
         raise HTTPException(502,'ChatGPT отклонил запрос. Проверьте разрешение на использование подписки и веб-поиск.')
@@ -14807,3 +15652,233 @@ def mobile_connect_finish35(request:Request,port:int=Form(...,ge=1024,le=65535),
     try:plan.complete_mobile(p,code,client_id)
     except Exception:raise HTTPException(400,'Привязка не подтверждена. Проверьте разрешение на использование подписки и повторите вход.')
     return {'linked':True}
+
+
+# Фоны и аудит: сначала известные данные и локальное видео, потом только точные совпадения.
+_ART_LOCK37=asyncio.Semaphore(2)
+_TASKS37={}
+FAMILY_USER_POSTS.add('/api/assistant/task')
+
+
+def library_art37(db,items):
+    """Дополнить только пустые поля без перезаписи ручных данных."""
+    if not items:return
+    lookup={r['path']:r for r in db.execute('select * from art37')}
+    for x in items:
+        r=lookup.get(str(x.get('path') or '').rstrip('/'))
+        if not r or r['kind']!=x.get('kind') or words36(r['title'])!=words36(x.get('title')):continue
+        if x.get('year') and str(x['year'])!=r['year']:continue
+        if not x.get('poster') and r['poster']:x['poster']=r['poster']
+        if (not x.get('overview') or str(x['overview']).startswith('Локальная медиатека')) and r['overview']:x['overview']=r['overview']
+        if r['wide']:x['backdrop']=r['wide']
+
+
+def exact_art37(cards,title,year,kind):
+    """Ни похожие названия, ни один год без названия не служат идентификатором."""
+    allowed={'movies':('TMDB','Киноафиша'),'anime':('AniLiberty','AniList','TMDB'),'tv':('TVmaze','TMDB','Киноафиша')}
+    if not year or not words36(title):return []
+    matched=[]
+    for c in cards:
+        src=c.get('source')
+        if src not in allowed[kind] or str(c.get('year') or '')!=year:continue
+        if src=='Киноафиша' and (kind=='tv')!=('/series/' in c.get('url','')):continue
+        if words36(title) not in (words36(c.get('title')),words36(c.get('originalTitle'))):continue
+        matched.append(c)
+    ambiguous={c['source'] for c in matched if len({v.get('url') for v in matched if v['source']==c['source']})>1}
+    if ambiguous:return []
+    return sorted(matched,key=lambda c:allowed[kind].index(c['source']))
+
+
+def scene37(path,slot):
+    """Взять отдельный широкий кадр с диска и закэшировать до замены ролика."""
+    f=player_file(path);stamp=player_signature(f)
+    digest=hashlib.sha256(f'hero37|{f}|{stamp}|{slot}'.encode()).hexdigest()
+    root=CACHE_DB.parent/'library-scenes'
+    target=root/(digest+'.jpg')
+    if not target.is_file():
+        if not PLAYER_THUMB_LOCK.acquire(timeout=8):raise HTTPException(503,'Кадр готовится')
+        try:
+            if not target.is_file():
+                root.mkdir(parents=True,exist_ok=True)
+                duration=float(player_probe(f).get('duration') or 0)
+                offset=max(0,duration*(.28,.45,.62)[slot])
+                with tempfile.NamedTemporaryFile(dir=root,suffix='.jpg',delete=False) as tmp:temp=Path(tmp.name)
+                try:
+                    args=player_thumb_args(f,temp,offset)
+                    args[args.index('-vf')+1]='scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720'
+                    args[args.index('-i'):args.index('-i')]=['-protocol_whitelist','file']
+                    subprocess.run(args,capture_output=True,check=True,timeout=18)
+                    if temp.stat().st_size<1200 or player_signature(f)!=stamp:raise ValueError()
+                    temp.replace(target)
+                finally:temp.unlink(missing_ok=True)
+                files=list(root.glob('*.jpg'))
+                if len(files)>450:
+                    for old in sorted(files,key=lambda p:p.stat().st_mtime)[:30]:
+                        if old!=target:old.unlink(missing_ok=True)
+        finally:PLAYER_THUMB_LOCK.release()
+    return FileResponse(target,media_type='image/jpeg',headers={'Cache-Control':'private, max-age=86400'})
+
+
+@app.get('/api/assistant/scene')
+def scene_file37(path:str=Query(...,max_length=4096),slot:int=Query(0,ge=0,le=2)):
+    """Фон из локальной медиатеки, без внешнего плеера или звука."""
+    try:return scene37(path,slot)
+    except (ValueError,TypeError,OSError,subprocess.SubprocessError):raise HTTPException(404,'Кадр недоступен')
+
+
+async def pin37(url):
+    """Сохранить публичную картинку через существующий проверяемый кэш."""
+    if not web_url34(url):return ''
+    try:return await asyncio.wait_for(pin_card_poster(url),10)
+    except (HTTPException,OSError,asyncio.TimeoutError,httpx.HTTPError):return ''
+
+
+async def anime_frame37(card):
+    """Проверить идентификатор релиза и выбрать фон или превью первой опубликованной серии."""
+    from urllib.parse import urljoin
+    ident=str(card.get('release37') or '')
+    if card.get('source')!='AniLiberty' or not ident.isdigit():return ''
+    try:
+        async with external_async_client(5) as client:
+            response=await client.get('https://anilibria.top/api/v1/anime/releases/'+ident)
+            data=response.raise_for_status().json()
+        if str(data.get('id'))!=ident or data.get('is_blocked_by_geo') or data.get('is_blocked_by_copyrights'):return ''
+        if words36(data['name']['main'])!=words36(card['title']) or str(data['year'])!=str(card['year']):return ''
+        choices=[data.get('background')]+[x.get('preview') for x in data.get('episodes',[])[:3] if x.get('published_at')]
+        for pic in choices:
+            path=(pic or {}).get('src') or ''
+            if path.startswith('/storage/'):return urljoin('https://anilibria.top',path)
+    except (ValueError,TypeError,KeyError,httpx.HTTPError,AttributeError):pass
+    return ''
+
+
+async def art_data37(title,year,kind,path='',audit=False,quick=False):
+    """Подобрать обложку вместе с фоном и не повторять внешний запрос чаще раза в сутки."""
+    images=[];poster='';overview='';reason='';row=None;video=None
+    if path:
+        with cache_db() as db:
+            row=db.execute('select kind,path,title,year,poster,overview from library_cache where path=? and has_file=1',(path,)).fetchone()
+            if not row:raise HTTPException(404,'Тайтл не найден')
+            current=dict(row);apply_manual_meta(current);player_restore_cards(db,[current]);library_art37(db,[current])
+            title=current['title'];year=str(current.get('year') or '');kind=row['kind']
+            poster=current.get('poster') or '';overview=current.get('overview') or ''
+        if overview.startswith('Локальная медиатека'):overview=''
+        if kind not in _KINDS36:raise HTTPException(400,'Неизвестный тип')
+        local=await asyncio.to_thread(local_backdrop,path)
+        if local:images.append('/api/backdrop/file?path='+quote(str(local),safe=''))
+        if current.get('backdrop'):images.append(current['backdrop'])
+        if not audit:
+            try:
+                listing=await library_files(path)
+                video=next((x for x in listing['items'] if x['video'] and x['size'] and not re.search(r'(?i)\b(sample|trailer|тизер|трейлер)\b',x['name']) and safe_media_path(Path(x['path']))),None)
+            except (OSError,HTTPException):pass
+    if not title:raise HTTPException(400,'Нужно название')
+    key='art37:'+hashlib.sha256(json.dumps([title,year,kind],ensure_ascii=False).encode()).hexdigest()
+    saved,age=_api_cache_read(key)
+    if quick:
+        if video:images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
+        return dict(poster=poster or (saved or {}).get('poster',''),backdrop=images[0] if images else '',images=images,overview=overview)
+    if not saved or age is None or age>=timedelta(days=1):
+        async with _ART_LOCK37:
+            saved,age=_api_cache_read(key)
+            if not saved or age is None or age>=timedelta(days=1):
+                candidates=await card_sources31(title,kind,year) if year else {'items':[]}
+                exact=exact_art37(candidates['items'],title,year,kind)
+                best=next((x for x in exact if x.get('poster')),{})
+                wide=next((x['backdrop'] for x in exact if x.get('backdrop') and x['backdrop']!=x.get('poster')),None)
+                async def wide37():
+                    return await pin37(wide or await anime_frame37(best))
+                thumb,banner=await asyncio.gather(pin37(best.get('poster')),wide37())
+                saved=dict(poster=thumb,wide=banner,overview=next((x['overview'] for x in exact if x.get('overview')),''),
+                           verified=bool(exact),reason='' if exact else 'Нет однозначного совпадения названия, года и раздела')
+                _api_cache_write(key,saved)
+    if saved.get('wide') and saved['wide'] not in images:images.append(saved['wide'])
+    if video:
+        images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
+    changed=False
+    if row:
+        with cache_db() as db:
+            prev=db.execute('select * from art37 where path=?',(path,)).fetchone()
+            before=dict(prev) if prev and prev['title']==title and prev['year']==year and prev['kind']==kind else {}
+            data={k:saved.get(k) or before.get(k) or '' for k in ('poster','wide','overview')}
+            changed=bool((not poster and data['poster'] and not before.get('poster')) or (not overview and data['overview'] and not before.get('overview')) or (data['wide'] and not before.get('wide')))
+            if any(data.values()) and (not before or changed):
+                db.execute('insert or replace into art37 values(?,?,?,?,?,?,?)',(path,kind,title,year,data['poster'],data['wide'],data['overview']))
+            if not images and data['wide']:images.append(data['wide'])
+            poster=poster or data['poster'];overview=overview or data['overview']
+        reason=saved.get('reason') or ''
+        if not poster:reason=reason or 'Не найдена обложка'
+        if not overview:reason=reason or 'Не хватает описания'
+        folder_year=_fs_library_year(Path(path).name)
+        if folder_year and year and str(folder_year)!=year:reason='Год папки отличается от года карточки'
+        folder_title=words36(_fs_library_title(Path(path).name))
+        name=words36(title)
+        if folder_title and name and len(name)>3 and bool(re.search('[а-я]',folder_title))==bool(re.search('[а-я]',name)) and not set(name.split()) & set(folder_title.split()):
+            reason='Название папки не совпадает с карточкой'
+        if poster.startswith(PIN_PREFIX) and not (CACHE_DB.parent/'library-posters'/Path(poster).name).is_file():
+            reason='Локальный файл обложки недоступен'
+    return dict(poster=poster or saved.get('poster',''),backdrop=images[0] if images else '',images=images,
+                overview=overview or saved.get('overview',''),changed=changed,reason=reason)
+
+
+@app.get('/api/assistant/art')
+async def art37(path:str=Query('',max_length=4096),title:str=Query('',max_length=300),
+                year:str=Query('',max_length=4),kind:str='movies',external_id:str='',catalog:str='',quick:bool=False):
+    """Сервер никогда не принимает произвольный URL картинки от этого маршрута."""
+    if kind not in _KINDS36:raise HTTPException(400,'Неизвестный раздел')
+    return await art_data37(title,year,kind,path.rstrip('/'),quick=quick)
+
+
+async def audit37(uid,kinds,report):
+    """По запросу владельца дополнить пропуски; спорное отдать в очередь проверки."""
+    try:
+        for kind in kinds:
+            with cache_db() as db:
+                rows=db.execute("""select distinct l.path,l.title,l.kind from library_cache l
+                  join account_library m on l.path=m.path and m.user_id=?
+                  left join title_owners o on o.path=l.path
+                  where l.kind=? and l.has_file=1 and (o.user_id=? or (o.user_id is null and ?=1))""",
+                  (uid,kind,uid,int(AUTH_USER.get()['is_admin']))).fetchall()
+            report['total']+=len(rows)
+            for x in rows:
+                try:
+                    family_require_edit(path=x['path'])
+                    result=await art_data37('','',kind,x['path'],True)
+                    if result['changed']:
+                        report['added']+=1;report['titles'].append(x['title'])
+                    reason=result['reason']
+                except Exception:reason='Не удалось проверить'
+                if reason:report['review'].append(dict(x,reason=reason))
+                report['checked']+=1
+                report['message']=f"Проверено: {report['checked']} · дополнено: {report['added']} · проверить вручную: {len(report['review'])}"
+                await asyncio.sleep(.35)
+        if not report['total']:report['message']='Нет доступных тайтлов в выбранном разделе'
+    except Exception:report['message']='Проверка прервана, сохранённые карточки не потеряны'
+    finally:
+        report['running']=False
+        set_setting('report37:'+str(uid),json.dumps(report,ensure_ascii=False))
+
+
+@app.get('/api/assistant/task')
+def report37():
+    """Только собственные результаты аудита."""
+    uid=auth_user_id()
+    if uid in _TASKS37:return _TASKS37[uid][1]
+    return json.loads(get_setting('report37:'+str(uid),'null')) or dict(running=False,message='Нет задач',titles=[],added=0,review=[])
+
+
+@app.post('/api/assistant/task')
+async def task37(q:str=Form(...,max_length=240)):
+    """Ограниченный набор действий без интерпретации произвольных команд."""
+    uid=auth_user_id();s=words36(q)
+    if re.search(r'\bколлекци(?:ю|и|й|ями|я)\b|автоколлекци',s):
+        enabled=not any(word in s for word in ('отключ','останов','выключ'))
+        result=await asyncio.to_thread(auto_collections37,uid,enabled)
+        return dict(message=('Автоколлекции включены · добавлено: '+str(result['added'])) if enabled else 'Автоколлекции отключены',
+                    running=False,review=[],added=result['added'],titles=result['titles'])
+    if not any(w in s for w in ('облож','карточ','постер','тайтл','тайл','картинк')):raise HTTPException(400,'Укажите задачу: проверить карточки или собрать коллекции')
+    if uid in _TASKS37 and not _TASKS37[uid][0].done():return _TASKS37[uid][1]
+    kinds=['movies'] if 'фильм' in s else ['tv'] if 'сериал' in s else ['anime'] if 'аниме' in s else _KINDS36
+    report=dict(running=True,message='Проверяю библиотеку…',added=0,titles=[],review=[],checked=0,total=0)
+    _TASKS37[uid]=(asyncio.create_task(audit37(uid,kinds,report)),report)
+    return report

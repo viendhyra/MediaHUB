@@ -2,7 +2,8 @@
 import os,re,shutil,sqlite3,time,json,hashlib,filecmp
 from pathlib import Path
 from datetime import datetime,timezone
-import httpx
+import httpx,secrets,subprocess
+from contextlib import contextmanager
 
 QBIT_URL=os.getenv("QBIT_URL","http://127.0.0.1:8080")
 QBIT_USER=os.getenv("QBIT_USER","")
@@ -572,6 +573,202 @@ def _detach(c,con,t,content):
     raise RuntimeError('Удаление задачи не подтверждено')
 
 
+def episode_number32(item):
+    """Распознать только однозначную нумерацию, не принимать разрешение за серию."""
+    name=Path(item['name']).stem
+    season=item.get('season')
+    folder=re.match(r'(?i)^(?:сезон|season|s)[ ._-]*(\d{1,3})(?!\d)',item.get('folder') or '')
+    if season is None:season=int(folder[1]) if folder else 1
+    hits=list(re.finditer(r'(?i)(?<![a-z0-9])(?:S(\d{1,3})[ ._-]*E|(\d{1,3})x)(\d{1,4})(?!\d)',name))
+    if len(hits)>1:return None
+    if hits:
+        m=hits[0]
+        if re.match(r'(?i)^[ ._]*(?:E\d|S\d+E|[-–—+&,]\s*E?\d)',name[m.end():]):return None
+        number=int(m[1] or m[2])
+        if (item.get('season') is not None or folder) and number!=season:return None
+        return number,int(m[3])
+    name=re.sub(r'\[[^]]*\]','',name).strip()
+    m=re.fullmatch(r'(?i)(?:.*? - |.*?\b(?:ep(?:isode)?|серия|e)[ ._-]*)?(\d{1,3})(?:v\d+)?',name)
+    return (season,int(m[1])) if m else None
+
+
+def _episode_key36(f,base,default=None):
+    """Проверить также сезон во вложенной папке, мультисерии и бонусы не заменять."""
+    rel=f.relative_to(base)
+    hints={season_folder_hint(p) for p in rel.parts[:-1]}-{None}
+    if len(hints)>1 or _is_extra(f,base):raise ValueError(f'Неоднозначная серия: {f.name}')
+    key=episode_number32(dict(name=f.name,season=next(iter(hints),default)))
+    if not key or min(key)<1 or not f.stat().st_size:raise ValueError(f'Нет точного номера серии: {f.name}')
+    return key
+
+
+def _signature36(f):
+    """Сигнатура для player_saved и /api/player/project."""
+    st=f.stat()
+    return f'{st.st_size}:{st.st_mtime_ns}'
+
+
+def episode_manifest36(root,season):
+    """Запомнить только подтверждённые файлы, не давать право на замену всей папки."""
+    if not root.is_dir() or root.resolve()!=root:raise ValueError('Ожидалась папка без ссылок')
+    out={}
+    for f in root.rglob('*'):
+        if f.is_symlink():raise ValueError('Ссылка внутри тайтла')
+        if not f.is_file() or f.name.startswith('.') or f.suffix.lower() not in VIDEO_EXTS:continue
+        s,n=_episode_key36(f,root)
+        if s!=season:continue
+        if str(n) in out:raise ValueError(f'Несколько версий серии {n}')
+        out[str(n)]=[str(f),_signature36(f)]
+    return out
+
+
+def _subscription36(con,root,kind,season,h):
+    """Проверить владельца загрузки и подписку; без манифеста можно только добавлять."""
+    if kind not in ('anime','tv') or not con.execute(
+        "select 1 from sqlite_master where type='table' and name='episode_replace36'").fetchone():return None
+    return con.execute("""select w.uid,r.manifest,w.total from episode_watch32 w
+        left join episode_replace36 r using(uid,path,season)
+        join download_owners d on d.user_id=w.uid and d.hash=?
+        join download_jobs j on j.hash=d.hash and j.kind=? and j.media_title=? and j.season=w.season
+        join accounts a on a.id=w.uid
+        join library_cache l on l.path=w.path and l.kind=? and l.has_file=1
+        left join title_owners o on o.path=w.path
+        where w.path=? and w.season=? and (o.user_id=w.uid or (o.user_id is null and a.is_admin=1))""",
+        (h,kind,root.name,kind,str(root),season)).fetchone()
+
+
+def _duration36(f):
+    """Отклонить битый контейнер, постер вместо видео или неизвестную длину."""
+    data=subprocess.run(['ffprobe','-v','error','-protocol_whitelist','file','-select_streams','V:0',
+                         '-show_entries','stream=codec_name:format=duration','-of','json',str(f)],
+                        timeout=15,capture_output=True,check=True)
+    info=json.loads(data.stdout)
+    duration=float(info['format']['duration'])
+    if not info['streams'] or not 0<duration<86400:raise ValueError('Видео не проверено')
+    return duration
+
+
+def _stage36(src,dst):
+    """Подготовить соседний файл, в том числе на другом диске в mergerfs."""
+    try:os.link(src,dst)
+    except OSError:
+        with src.open('rb') as inp,dst.open('xb') as out:
+            try:
+                shutil.copyfileobj(inp,out,1024*1024)
+                out.flush();os.fsync(out.fileno())
+                shutil.copystat(src,dst)
+            except Exception:
+                dst.unlink()
+                raise
+
+
+def _episode_batch36(con,root,kind,season,h,src,multi):
+    """Публикация новых файлов и отпечатков истории единым пакетом с откатом при ошибке."""
+    approval=_subscription36(con,root,kind,season,h)
+    if not approval:
+        yield False
+        return
+    if multi:raise ValueError('Для обновления выберите раздачу одного сезона')
+    manifest=json.loads(approval['manifest'] or '{}')
+    current=episode_manifest36(root,season)
+    fingerprint=_fingerprint(src)
+    incoming=[src] if src.is_file() else sorted(f for f in src.rglob('*') if f.is_file())
+    planned=[];numbers=set();targets=set();retained=set()
+    for f in incoming:
+        rel=f.relative_to(src) if f!=src else Path(f.name)
+        if any(p.startswith('.') for p in rel.parts):raise ValueError('Скрытые файлы в раздаче')
+        if len(rel.parts)>1 and season_folder_hint(rel.parts[0])==season:rel=Path(*rel.parts[1:])
+        dst=root/f'Season {season:02d}'/rel
+        if dst.resolve()!=dst:raise ValueError('Недопустимый путь назначения')
+        old=None
+        if f.suffix.lower() in VIDEO_EXTS:
+            s,n=_episode_key36(f,src if f!=src else src.parent,season)
+            if s!=season or n in numbers or (approval['total'] and n>approval['total']):
+                raise ValueError(f'Проверьте сезон и номер серии: {f.name}')
+            numbers.add(n)
+            existing=current.get(str(n))
+            if existing:
+                dst=Path(existing[0]);old=existing[1]
+                if filecmp.cmp(f,dst,shallow=False):continue
+                if str(n) not in manifest:
+                    # Отдельная версия или серия, появившаяся после подписки извне.
+                    retained.add(f)
+                    continue
+                if existing!=manifest[str(n)]:raise ValueError('Файл изменился. Подтвердите замену заново')
+                if f.suffix.lower()!=dst.suffix.lower():raise ValueError('Для замены нужен тот же контейнер')
+                duration=_duration36(dst)
+                if abs(_duration36(f)-duration)>max(1,duration*.08):raise ValueError('Отличается длительность серии')
+            else:_duration36(f)
+        elif dst.exists() and dst.is_file() and not dst.is_symlink() and filecmp.cmp(f,dst,shallow=False):continue
+        if dst.resolve()!=dst or dst in targets or (not old and dst.exists()):raise ValueError(f'Конфликт: {dst}')
+        targets.add(dst)
+        planned.append((f,dst,old))
+    if not numbers:raise ValueError('Нет серий для обновления')
+    temporary=[];published=[];ok=False
+    try:
+        staged=[]
+        for f,dst,old in planned:
+            dst.parent.mkdir(parents=True,exist_ok=True)
+            tmp=dst.with_name('.mh-'+secrets.token_hex(12)+'.new')
+            _stage36(f,tmp);temporary.append(tmp)
+            if tmp.stat().st_size!=f.stat().st_size:raise ValueError('Неполная копия')
+            staged.append((tmp,dst,old))
+        if _fingerprint(src)!=fingerprint:raise ValueError('Файлы раздачи изменились')
+        con.execute('begin immediate')
+        if _subscription36(con,root,kind,season,h)!=approval or episode_manifest36(root,season)!=current:
+            raise ValueError('Настройки или файлы изменились во время проверки')
+        for tmp,dst,old in staged:
+            if dst.resolve()!=dst:raise ValueError('Путь изменился')
+            backup=None
+            if old:
+                if _signature36(dst)!=old:raise ValueError('Файл изменился')
+                backup=tmp.with_suffix('.old')
+                os.link(dst,backup)
+                try:os.replace(tmp,dst)
+                except Exception:
+                    backup.unlink()
+                    raise
+            else:os.link(tmp,dst)
+            published.append((dst,backup))
+            if old:
+                for table in ('account_playback_history','playback_history'):
+                    con.execute(f'update {table} set signature=? where path=? and project=? and signature=?',
+                                (_signature36(dst),str(dst),str(root),old))
+        after=episode_manifest36(root,season)
+        added=after.keys()-current.keys()
+        if added:con.execute('delete from account_watched where project=?',(str(root),))
+        # Не принимать за одобренные серии, подменённые сторонним приложением.
+        approved={n:v for n,v in after.items() if n not in current or
+                  (manifest.get(n)==current[n] and (int(n) in numbers or current[n]==v))}
+        con.execute('update episode_replace36 set manifest=? where uid=? and path=? and season=?',
+                    (json.dumps(approved),approval['uid'],str(root),season))
+        if retained:
+            con.execute("""insert into activity_log(at,action,title,details,ok)
+                values(?,'episode-skipped',?,?,1)""",(datetime.now(timezone.utc).isoformat(),root.name,
+                f'Сохранены прежние версии серий. Вариантов осталось во входящих: {len(retained)}'))
+        yield 'added' if added else 'replaced'
+        con.commit()
+        ok=True
+    finally:
+        if not ok:
+            con.rollback()
+            for dst,backup in reversed(published):
+                if backup:os.replace(backup,dst)
+                else:dst.unlink()
+        for f in temporary+([b for _,b in published if b] if ok else []):
+            try:f.unlink(missing_ok=True)
+            except OSError:print('Не удалось удалить временный файл:',f)
+    try:
+        if _fingerprint(src)==fingerprint:
+            for f in incoming:
+                if f not in retained:f.unlink()
+            remove_empty_dirs(src)
+    except (OSError,ValueError):print('Проверьте оставшиеся файлы раздачи:',src)
+
+
+episode_batch36=contextmanager(_episode_batch36)
+
+
 def main():
     """Разложить завершённые загрузки qBittorrent по медиатеке."""
     for p in [INBOX/"movies",INBOX/"tv",INBOX/"anime",INBOX/"manual",MOVIES,TV,ANIME]: p.mkdir(parents=True,exist_ok=True)
@@ -648,28 +845,34 @@ def main():
                     raise RuntimeError("Источник изменился после остановки")
                 con.execute("update download_jobs set status='moving',error='' where hash=?",(h,))
                 con.commit()
-                if parts:
-                    folders=organize_collection(content,parts,t.get("name") or content.name)
-                    # Карточка со страницы (постер, описание) относится к одному фильму —
-                    # привязываем её только к нему, а не ко всей коллекции.
-                    want=norm_folder_key(title)
-                    dest=next((f for f in folders if norm_folder_key(f.name)==want),None)
-                    # Фильмы раздачи сразу собраны в коллекцию библиотеки — видно, что это одна серия.
-                    save_collection(con,"movies",collection_name([p["title"] for p in parts],t.get("name") or content.name),folders)
-                    print("collection:",", ".join(f.name for f in folders))
-                elif seasons:
-                    moved,numbers=apply_season_plan(seasons,dest)
-                    remove_empty_dirs(content)
-                    print("seasons:",", ".join(str(n) for n in numbers))
-                else:
-                    move_merge(content,dest)
-                con.execute("delete from transfer_queue where hash=?",(h,))
-                stamp=datetime.now(timezone.utc).isoformat()
-                con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,completed_at,final_path,error) values(?,?,?,?,?,?,?,?,?,?,?)",
-                            (h,cat,title,season,t.get("name") or "",cat,"organized",job.get("created_at") or stamp,stamp,str(dest or ""),""))
-                details=(f"Коллекция: {films_word(len(folders))} — "+", ".join(f.name for f in folders)) if parts else                     (f"Сезоны {', '.join(str(n) for n in numbers)} — {dest}" if seasons else str(dest))
-                con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,1)",(stamp,"organized",title,details));changed=True;organized_any=True
-                print(f"organized: {t.get('name')} -> {dest}")
+                project=(ANIME if cat=='anime' else TV)/title
+                with episode_batch36(con,project,cat,season,h,content,seasons) as updated:
+                    if updated:
+                        dest=project
+                    elif parts:
+                        folders=organize_collection(content,parts,t.get("name") or content.name)
+                        # Карточка со страницы (постер, описание) относится к одному фильму —
+                        # привязываем её только к нему, а не ко всей коллекции.
+                        want=norm_folder_key(title)
+                        dest=next((f for f in folders if norm_folder_key(f.name)==want),None)
+                        # Фильмы раздачи сразу собраны в коллекцию библиотеки — видно, что это одна серия.
+                        save_collection(con,"movies",collection_name([p["title"] for p in parts],t.get("name") or content.name),folders)
+                        print("collection:",", ".join(f.name for f in folders))
+                    elif seasons:
+                        moved,numbers=apply_season_plan(seasons,dest)
+                        remove_empty_dirs(content)
+                        print("seasons:",", ".join(str(n) for n in numbers))
+                    else:
+                        move_merge(content,dest)
+                    con.execute("delete from transfer_queue where hash=?",(h,))
+                    stamp=datetime.now(timezone.utc).isoformat()
+                    if updated=='replaced':
+                        con.execute('insert or replace into meta(key,value) values(?,?)',('episode-replaced:'+h,stamp))
+                    con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,completed_at,final_path,error) values(?,?,?,?,?,?,?,?,?,?,?)",
+                                (h,cat,title,season,t.get("name") or "",cat,"organized",job.get("created_at") or stamp,stamp,str(dest or ""),""))
+                    details=(f"Коллекция: {films_word(len(folders))} — "+", ".join(f.name for f in folders)) if parts else                     (f"Сезоны {', '.join(str(n) for n in numbers)} — {dest}" if seasons else str(dest))
+                    con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,1)",(stamp,"organized",title,details));changed=True;organized_any=True
+                    print(f"organized: {t.get('name')} -> {dest}")
             except Exception as e:
                 stamp=datetime.now(timezone.utc).isoformat()
                 con.rollback()
