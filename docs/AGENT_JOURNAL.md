@@ -47,3 +47,9 @@ POST /api/workspace/project после разблокировки. Git на се
 Добавлены поиск, выбор, локальное сохранение постеров в library-posters рядом с БД и восстановление пустых полей по данным загрузки. Для резервного копирования включить каталог library-posters. Пакетный поиск выполняется по запросу в открытом окне.
 
 Плеер: центрирование SVG, отступы для кнопок без подписей, перенос ряда на узких экранах.
+
+## 23.11 — поиск, подписки, продолжения
+В app.py и templates/index.html добавлены /api/assistant/{search,releases,plan,web}, /api/episodes, полка movies-sequels. Не смешивать пользовательскую подписку на сезон с общим списком ARR. Ограничения и настройка — docs/ASSISTANT_RU.md. Проверки: tests/check_{assistant,episodes,sequels,cards}_http.py и tests/check_plan.py. Профиль SIWC хранится отдельно от медиатеки и не переносится резервным копированием. Нужна проверка реального входа и загрузки на устройстве.
+
+## 23.12 — качество и перевод
+Веб и Android получают audioOptions и quality в /api/assistant/releases и /api/releases/availability. Фильтры не запускают загрузку. Отдельная подписка Sonarr не выбирает перевод по этим фильтрам. Проверка: tests/check_audio_http.py.

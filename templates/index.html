@@ -143,6 +143,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <button id="refreshHome" class="softBtn">↻ Обновить</button>
     </div>
     <div id="cinematicHome" class="cinematicHome"></div>
+    <button class="agent32" type="button" id="agentHome32">Умный поиск · Мои серии</button>
     <div id="homeSkeleton" class="homeSkeleton"></div>
     <div id="homeSections"></div>
   </div>
@@ -165,7 +166,8 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
         <select id="searchProvider"><option value="">Все мои источники</option></select>
         <button type="submit" class="primary">Найти</button>
       </form>
-      <div id="searchProgress" class="searchProgress hidden"><span class="spinner"></span><div><b>Ищем</b><small id="searchStep">Сначала карточки, затем поставщики</small></div></div>
+      <button class="agent32" type="button" id="agentSearch32">Умный поиск · Мои серии</button>
+    <div id="searchProgress" class="searchProgress hidden"><span class="spinner"></span><div><b>Ищем</b><small id="searchStep">Сначала карточки, затем поставщики</small></div></div>
       <div class="tools">
         <button id="newBtn">✦ Новинки</button><button id="popularBtn">◉ Популярное</button><button id="trendingBtn">↗ В тренде</button>
         <button id="providerNewBtn">⌁ У поставщиков</button><button id="libraryBtn">▤ Библиотека</button>
@@ -192,6 +194,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <select id="browseSort"><option value="popular">По популярности</option><option value="rating">По рейтингу</option><option value="new">Сначала новые</option><option value="old">Сначала старые</option></select>
       <button class="primary">Подобрать</button><button id="browseClear" type="button">Сбросить</button>
     </form>
+    <button class="agent32" type="button" id="agentBrowse32">Умный поиск · Мои серии</button>
     <div class="browseBlock"><div class="browseBlockHead"><h2>По настроению</h2><small>Можно выбрать настроение и дополнить его жанрами</small></div><div id="browseMoods" class="browseChips moodChips"></div></div>
     <div class="browseBlock"><div class="browseBlockHead"><h2>Жанры</h2><small>Можно отметить несколько</small></div><div id="browseGenres" class="browseChips genreChips"></div></div>
     <div id="browseUnderstood" class="browseUnderstood hidden"></div>
@@ -434,7 +437,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
     <div>
       <label class="checkRow"><input id="prefStrictMatch" type="checkbox"> Строгое совпадение релизов по названию и году</label>
       <label class="checkRow"><input id="prefSkipUnplayable" type="checkbox"> Не скачивать форматы, которые не воспроизводятся (ISO, BDMV, DVD9, RMVB)</label>
-      <label class="checkRow"><input id="prefPrefetch" type="checkbox"> Искать релизы заранее в фоне</label>
+      <label class="checkRow"><input id="prefPrefetch" type="checkbox" disabled> Поиск раздач только по кнопке в карточке</label>
       <label class="checkRow"><input id="prefNotesAuto" type="checkbox"> Автопоиск по заметкам</label>
     </div>
   </div>
@@ -796,6 +799,91 @@ $("logoHome").onclick=()=>showPage("home");
 document.querySelectorAll(".type").forEach(b=>b.onclick=()=>setKind(b.dataset.kind));
 
 /** Поиск по выбранной карточке или пакетная проверка личной библиотеки. */
+/** Поиск без автоматической загрузки и без отправки всей библиотеки модели. */
+function panel32(title){
+ const d=document.createElement("dialog");d.className="meta31 assistant32";
+ d.innerHTML='<header><strong></strong><button aria-label="Закрыть">✕</button></header><main></main>';
+ d.querySelector("strong").textContent=title;d.querySelector("button").onclick=()=>d.close();
+ d.onclose=()=>d.remove();document.body.append(d);d.showModal();return [d,d.querySelector("main")]
+}
+async function read32(url,body){
+ let r=await fetch(url,body?{method:"POST",body:new URLSearchParams(body)}:{cache:"no-store"}),x=await r.json();
+ if(!r.ok)throw Error(typeof x.detail==="string"?x.detail:"Проверьте параметры");return x
+}
+function note32(x){
+ return "Сезон "+x.season+" · "+x.have.length+" из "+(x.total||"?")+
+ (x.missing.length?" · Нет: "+x.missing.slice(0,20).join(", ")+(x.missing.length>20?"…":""):"")+
+ (x.added.length?" · В библиотеку добавлены: "+x.added.join(", "):"")+" · "+(x.message||"")
+}
+function season32(item,season=1){
+ const [d,m]=panel32(item.title);
+ m.innerHTML='<form><label>Сезон<input name="season" type="number" min="1" max="999" required></label><p role="status"></p><label>Всего серий (0 — по карточке)<input name="total" type="number" min="0" max="9999" required></label><label><input name="auto" type="checkbox"> Искать и загружать недостающие через Sonarr</label><small>Только для этой папки в Sonarr. Проверка каждые 30 минут. При неоднозначной нумерации загрузка приостанавливается.</small><div class="mrow"><button class="primary">Отслеживать</button><button type="button">Отключить</button></div></form>';
+ const f=m.querySelector("form"),s=f.elements.season,t=f.elements.total,a=f.elements.auto,p=f.querySelector("p"),off=f.querySelector('[type=button]');
+ s.value=season;let seq=0;
+ async function refresh(save=false,enable=true){
+  const n=++seq,params={path:item.path,season:s.value};
+  f.querySelectorAll("button").forEach(b=>b.disabled=true);p.textContent="Проверяю…";
+  try{
+   let x=await read32("/api/episodes"+(save?"":"?"+new URLSearchParams(params)),save?{...params,total:t.value,auto:a.checked,enabled:enable}:null);
+   if(n!==seq)return;
+   if(save&&!enable){toast(x.message);d.close();return}
+   t.value=x.total;a.checked=x.auto;p.textContent=note32(x);off.hidden=!x.enabled;
+   f.querySelector("button").textContent=x.enabled?"Сохранить":"Отслеживать";
+   if(save)toast("Настройки сохранены")
+  }catch(e){if(n===seq)p.textContent=e.message}
+  finally{if(n===seq)f.querySelectorAll("button").forEach(b=>b.disabled=false)}
+ }
+ s.oninput=()=>{seq++;a.checked=false;t.value=0;f.querySelectorAll("button").forEach(b=>b.disabled=true)};
+ s.onchange=()=>refresh();off.onclick=()=>refresh(true,false);f.onsubmit=e=>{e.preventDefault();refresh(true)};refresh()
+}
+function assistant32(value="",section="movies"){
+ const [d,m]=panel32("Помощник медиатеки");
+ m.innerHTML='<form><input type="search" maxlength="160" placeholder="Например, Гарри Поттер сериал" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
+ const f=m.querySelector("form"),q=f.querySelector("input"),k=f.querySelector("select"),h=m.querySelector(".hits32"),r=m.querySelector(".releases32"),p=m.querySelector('[role=status]');
+ q.value=value;k.value=["tv","anime"].includes(section)?section:"movies";q.focus();let seq=0;
+ function start(){h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
+ function card(x,label,click){
+  let row=document.createElement("article");row.innerHTML='<div>'+posterImg(x.poster,x.title)+'</div><div><b>'+esc(x.title)+'</b><p>'+esc(label)+'</p></div><button>Открыть</button>';
+  row.querySelector("button").onclick=click;h.append(row)
+ }
+ m.querySelector("#track32").onclick=async()=>{
+  let n=start();try{let x=await read32("/api/episodes");if(n!==seq)return;p.textContent=x.items.length?"Отслеживаются":"Откройте сериал в библиотеке → «Следить за сериями»";
+   x.items.forEach(y=>card(y,note32(y),()=>{d.close();season32(y,y.season)}))
+  }catch(e){if(n===seq)p.textContent=e.message}
+ };
+ const web=m.querySelector("#web32"),det=web.closest("details");
+ if(!window.mediahubAccount?.isAdmin)det.hidden=true;
+ else{
+  web.disabled=true;
+  const state=document.createElement("p");det.insertBefore(state,web);
+  det.ontoggle=async()=>{if(!det.open)return;try{
+   const status=await read32("/api/assistant/plan");web.disabled=!status.linked;
+   state.textContent=status.linked?"ChatGPT привязан к вашему профилю.":"Для входа выполните команду на ПК, заменив USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же ПК.";
+   if(!status.linked){let pre=document.createElement("code");pre.style.display="block";pre.style.overflowWrap="anywhere";pre.textContent="ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:1455:127.0.0.1:1455 -t USER@HOST 'sudo /opt/mediahub/venv/bin/python -I /opt/mediahub/scripts/chatgpt_plan.py login "+status.uid+"'";state.append(pre)}
+  }catch(e){state.textContent=e.message}};
+ }
+ web.onclick=async()=>{
+  if(!f.reportValidity())return;let n=start();
+  try{let x=await read32("/api/assistant/web",{q:q.value});if(n!==seq)return;p.textContent=x.text;
+   for(let link of x.links){let a=document.createElement("a");a.href=link.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=link.title;h.append(a)}
+  }catch(e){if(n===seq)p.textContent=e.message}
+ };
+ f.onsubmit=e=>{
+  e.preventDefault();let n=start(),args=new URLSearchParams({q:q.value,kind:k.value});
+  r.textContent="Выберите тайтл. Поиск раздач начнётся только по кнопке в карточке.";
+  read32("/api/assistant/search?"+args).then(x=>{
+   if(n!==seq)return;k.value=x.kind;p.textContent=browseKindLabel(x.kind)+" · В библиотеке: "+x.library.length+" · В каталоге: "+x.catalog.length;
+   x.library.forEach(y=>card(y,"Уже есть · "+(y.year||""),()=>{d.close();openWatchProject({...y,kind:x.kind})}));
+   x.catalog.forEach(y=>card(y,[browseKindLabel(x.kind),y.year,y.source||y.catalog,y.inLibrary?"Уже есть":"",String(y.overview||"").slice(0,120)].filter(Boolean).join(" · "),()=>{d.close();setKind(x.kind);openMediaCard(y)}));
+  }).catch(e=>{if(n===seq)p.textContent=e.message});
+ };
+ q.oninput=k.onchange=()=>{seq++;h.replaceChildren();r.replaceChildren();p.textContent=""};
+ if(value)f.requestSubmit()
+}
+$("agentHome32").onclick=()=>assistant32();
+$("agentBrowse32").onclick=()=>assistant32($("browseQ").value,browseKind);
+$("agentSearch32").onclick=()=>assistant32($("q").value,kind);
+
 async function cardPicker31(single){
  const d=document.createElement("dialog");d.className="meta31";document.body.append(d);
  d.innerHTML=`<header><strong>Обложки и описания</strong><button type="button" aria-label="Закрыть">✕</button></header><main><p role="status">Собираю карточки…</p></main>`;
@@ -827,6 +915,7 @@ async function cardPicker31(single){
   <div class="mrow"><input data-f="q" aria-label="Название для поиска" value="${esc(x.title)}"><button data-f="find">Найти</button></div>
   <div class="mrow"><input data-f="link" type="url" aria-label="Страница тайтла" placeholder="Или вставь ссылку на страницу"><button data-f="parse">Прочитать</button></div>
   <small>Ещё сайты: <a data-f="ya" target="_blank" rel="noopener noreferrer">Яндекс ↗</a> · <a data-f="gg" target="_blank" rel="noopener noreferrer">Google ↗</a>. Вставь адрес найденной страницы выше.</small><small data-f="msg" role="status">Выбери вариант или заполни поля вручную. Сохранение только по кнопке.</small>
+  <details><summary>Найти другие страницы через GPT</summary><p>Передаст в OpenAI название и год. Используется лимит подписки ChatGPT.</p><button data-f="ai">Искать в интернете</button><div data-f="aiList"></div></details>
   <div data-f="hits"></div><label><input type="checkbox" data-f="replace"> Заменить и заполненные поля выбранным вариантом</label>
   <div class="mpreview"><div data-f="img"></div><div><label>Название<input data-f="title"></label><label>Год<input data-f="year" maxlength="4"></label></div></div>
   <label>Ссылка на изображение<input data-f="poster"></label><label>Описание<textarea data-f="overview" rows="5"></textarea></label>
@@ -834,6 +923,20 @@ async function cardPicker31(single){
   <label>Рейтинг из 10<input data-f="rating" inputmode="decimal"></label><small data-f="origin"></small><button class="primary" data-f="save">Сохранить на сервере</button><p data-f="result" role="status"></p>`;
   const webLinks=()=>{let terms=encodeURIComponent([select("q").value,x.year,({movies:"фильм",tv:"сериал",anime:"аниме"})[x.kind],"описание постер"].filter(Boolean).join(" "));select("ya").href="https://ya.ru/search/?text="+terms;select("gg").href="https://www.google.com/search?q="+terms};
   select("q").oninput=webLinks;webLinks();
+  select("ai").closest("details").hidden=!window.mediahubAccount?.isAdmin;
+  select("ai").onclick=async()=>{
+   let btn=select("ai"),box=select("aiList");btn.disabled=true;box.textContent="Ищу…";
+   try{
+    let res=await read32("/api/assistant/web",{q:[select("q").value,x.year,({movies:"фильм",tv:"сериал",anime:"аниме"})[x.kind]].filter(Boolean).join(" ")});
+    if(serial!==ticket)return;box.textContent=res.text;
+    for(let ref of res.links){
+     let line=document.createElement("p"),a=document.createElement("a"),b=document.createElement("button");
+     a.href=ref.url;a.rel="noopener noreferrer";a.target="_blank";a.textContent=ref.title;
+     b.textContent="Прочитать карточку";b.onclick=()=>{select("link").value=ref.url;select("parse").click()};
+     line.append(a,document.createElement("br"),b);box.append(line)
+    }
+   }catch(e){box.textContent=e.message}finally{btn.disabled=false}
+  };
   let origin=/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"";
   const preview=()=>{let u=select("poster").value;select("img").innerHTML=posterImg(/^https?:\/\/|^\/api\/library\/posters\//i.test(u)?u:"",select("title").value);select("origin").textContent=origin?"Источник: "+origin:"Вручную"};
   function fill(v,init=false){
@@ -1047,7 +1150,7 @@ async function loadBrowse(append=false,expand=false){
 }
 function resetBrowseAndLoad(){browseOffset=0;browseCached=0;browseHasMore=false;browseItems=[];loadBrowse(false,false)}
 document.querySelectorAll(".browseKind").forEach(b=>b.onclick=async()=>{browseKind=b.dataset.kind;browseGenres.clear();browseMood="";$("browseQ").value="";document.querySelectorAll(".browseKind").forEach(x=>x.classList.toggle("active",x===b));await loadBrowseOptions();resetBrowseAndLoad()});
-$("browseSearch").onsubmit=e=>{e.preventDefault();resetBrowseAndLoad()};
+$("browseSearch").onsubmit=async e=>{e.preventDefault();let match=$("browseQ").value.trim().toLowerCase().match(/^(сериал|аниме|фильм)\s|\s(сериал|аниме|фильм)$/);if(match){browseKind=({сериал:"tv",аниме:"anime",фильм:"movies"})[match[1]||match[2]];browseGenres.clear();browseMood="";document.querySelectorAll(".browseKind").forEach(b=>b.classList.toggle("active",b.dataset.kind===browseKind));await loadBrowseOptions()}resetBrowseAndLoad()};
 $("browseSort").onchange=()=>resetBrowseAndLoad();
 $("browseClear").onclick=()=>{browseGenres.clear();browseMood="";$("browseQ").value="";$("browseSort").value="popular";loadBrowseOptions().then(resetBrowseAndLoad)};
 $("browseMore").onclick=()=>loadBrowse(true,browseOffset>=browseCached);
@@ -1249,6 +1352,7 @@ $("searchForm").onsubmit=async e=>{
  e.preventDefault();let q=$("q").value.trim();clearResults();
  $("searchCorrection").classList.add("hidden");
 
+ if(!libraryMode&&kind!=="games"&&q){assistant32(q,kind);return}
  if(libraryMode){
    searchBusy(true,q?"Ищем в моей библиотеке…":"Открываем библиотеку…");
    try{
@@ -1655,10 +1759,29 @@ function bindMediaExtras(x){
  if($("downloadCollection"))$("downloadCollection").onclick=async()=>{let b=$("downloadCollection");b.disabled=true;b.textContent="Добавляю части…";let fd=new FormData();fd.append("collection_id",b.dataset.id);let r=await fetch("/api/movie/collection-download",{method:"POST",body:fd}),j=await r.json();toast(j.message||j.error,!r.ok);b.disabled=false;b.textContent="Добрать всю коллекцию"};
 }
 
+/** Список показывает доступные раздачи, а не несуществующие комбинации дорожек. */
+function filters33(container,rows,render){
+ const holder=document.createElement("div");holder.className="choose33";
+ const voices=x=>x.audioOptions?.length?x.audioOptions:[x.audioLabel||"Не указано"];
+ const quality=x=>x.quality||"Не указано";
+ function field(label,values){
+  const el=document.createElement("label"),select=document.createElement("select");
+  el.textContent=label;el.append(select);holder.append(el);select.add(new Option("Все",""));
+  for(let value of new Set(values))select.add(new Option(value,value));return select
+ }
+ const q=field("Качество",rows.map(quality)),a=field("Озвучка",rows.flatMap(voices)),summary=document.createElement("small");
+ holder.append(summary);container.prepend(holder);
+ function change(){
+  let match=x=>(!q.value||quality(x)===q.value)&&(!a.value||voices(x).includes(a.value));
+  let n=rows.filter(match).length;summary.textContent=n?"Вариантов: "+n+" из "+rows.length+" · по маркировке раздач":"Такой комбинации нет. Измените один из фильтров.";
+  render(match)
+ }
+ q.onchange=a.onchange=change;change();return holder
+}
 function renderDetailReleases(items,note=""){
  let box=document.querySelector(".detailReleases"); if(!box)return;
  detailReleaseResults=items||[];
- if(!detailReleaseResults.length){box.innerHTML=`<h2>Доступные релизы</h2>${note?`<p class="releaseCacheNote">${esc(note)}</p>`:""}<p>Пока совпадений нет. Фоновый поиск продолжит проверять источники.</p>`;return}
+ if(!detailReleaseResults.length){box.innerHTML=`<h2>Доступные релизы</h2>${note?`<p class="releaseCacheNote">${esc(note)}</p>`:""}<p>Релизов пока нет. Проверьте подключение источников или уточните название.</p>`;return}
  let groups=[];
  if(kind==="tv"||kind==="anime"){
   let packs=[],seasons={},episodesOnly=[],other=[];
@@ -1686,41 +1809,38 @@ function renderDetailReleases(items,note=""){
   let isPack=(inf.pt==="series-pack"||inf.pt==="multi-season");
   let pack=isPack?`<span class="packBadge">${inf.nums.length?`S${String(Math.min(...inf.nums)).padStart(2,"0")}–S${String(Math.max(...inf.nums)).padStart(2,"0")}`:"ВСЕ СЕЗОНЫ"}</span>`:"";
   if(!isPack&&inf.nums.length===1)pack=`<span class="seasonBadge">S${String(inf.nums[0]).padStart(2,"0")}</span>`;
-  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}<span>${esc(y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
+  if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
  box.innerHTML=`<div class="detailReleaseHead"><h2>Доступные релизы</h2>${note?`<span class="releaseCacheNote">${esc(note)}</span>`:""}</div>`+groups.map(g=>`<div class="releaseGroup"><h3>${esc(g[0])}<small>${g[1].length}</small></h3><div class="releaseGrid detailList">${g[1].map(([y,i])=>card(y,i)).join("")}</div></div>`).join("");
  box.querySelectorAll(".detailGrab").forEach(b=>b.onclick=()=>openRelease(detailReleaseResults[+b.dataset.i]));
+ const prior=box.filters33||{};
+ const filter=filters33(box,detailReleaseResults,match=>{
+  box.querySelectorAll(".detailGrab").forEach(b=>b.closest(".releaseCard").style.display=match(detailReleaseResults[+b.dataset.i])?"":"none");
+  box.querySelectorAll(".releaseGroup").forEach(g=>{const n=[...g.querySelectorAll(".releaseCard")].filter(c=>c.style.display!=="none").length;g.style.display=n?"":"none";g.querySelector("h3 small").textContent=n})
+ });
+ const [res,voice]=filter.querySelectorAll("select");
+ if(prior.token===mediaCardToken){res.value=prior.res||"";voice.value=prior.voice||"";res.onchange()}
+ filter.onchange=()=>box.filters33={token:mediaCardToken,res:res.value,voice:voice.value};
 }
-async function loadPrefetchedReleases(x,token=null){
- if(token===null)token=mediaCardToken;
- let started=Date.now(),shown=false;
- // Узел блока релизов берём заново на каждом шаге: карточка перерисовывается,
- // когда приходят полные метаданные, и старый узел уходит из DOM.
- const boxNow=()=>document.querySelector(".detailReleases");
- if(!boxNow()||!mediaCardAlive(token))return;
- let params=new URLSearchParams({kind:kind,catalog:x.catalog||x.catalog_source||"",external_id:String(x.externalId||x.external_id||""),title:x.title||"",year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
- for(let attempt=0;attempt<16;attempt++){
+let pendingRelease33=-1;
+function preview33(x,token){
+ const box=document.querySelector("#mediaDetail .detailReleases");if(!box)return;
+ if(lastReleases.token===token&&lastReleases.items.length){renderDetailReleases(lastReleases.items,lastReleases.note);return}
+ box.innerHTML='<button class="primary" type="button" id="find33">Искать раздачи</button><p role="status">Проверьте название, год и описание. Затем выберите качество и озвучку.</p>';
+ const btn=box.querySelector("button"),status=box.querySelector("p");
+ if(pendingRelease33===token){btn.disabled=true;status.textContent="Ищу у подключённых поставщиков…"}
+ btn.onclick=async()=>{
+  if(pendingRelease33===token||!mediaCardAlive(token))return;
+  pendingRelease33=token;btn.disabled=true;status.textContent="Ищу у подключённых поставщиков…";
+  const args=new URLSearchParams({q:x.title,kind:x.kind||kind,year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
+  const provider=$("searchProvider").value;if(provider)args.set("provider",provider);
   try{
-   let r=await fetch(`/api/releases/availability?${params.toString()}`,{cache:"no-store"}),j=await r.json();
+   const result=await read32("/api/assistant/releases?"+args);
    if(!mediaCardAlive(token))return;
-   if(j.items?.length){
-    renderDetailReleases(j.items,j.message||"Найдено заранее");
-    lastReleases={token:token,items:j.items,note:j.message||"Найдено заранее"};
-    shown=true;
-    // Частичный результат: показали первые находки и ждём остальные.
-    if(j.status!=="searching")return;
-   }
-   if(!shown){
-    let elapsed=Math.round((Date.now()-started)/1000);
-    let msg=j.status==="error"?(j.error||"Источник временно недоступен"):(j.message||"Фоновый поиск…");
-    (boxNow()||{}).innerHTML=`<h2>Доступные релизы</h2><div class="detailLoader"><span class="spinner"></span> ${esc(msg)} <small>${elapsed?elapsed+" с":""}</small></div><p class="releaseCacheHint">Карточку можно закрыть: MediaHub продолжит поиск в фоне.</p>`;
-   }
-  }catch(e){}
-  await new Promise(res=>setTimeout(res,attempt===0?350:(attempt<6?900:2000)));
-  // Карточку закрыли — опрос прекращаем, поиск на сервере продолжается сам.
-  if(!mediaCardAlive(token))return;
+   if(!result.items.length)throw Error(result.message||"Нет совпадений");
+   lastReleases={token,items:result.items,note:result.message};renderDetailReleases(result.items,result.message)
+  }catch(e){if(mediaCardAlive(token)){const el=$("find33");if(el){el.disabled=false;el.nextElementSibling.textContent=e.message}}}
+  finally{if(pendingRelease33===token)pendingRelease33=-1}
  }
- if(!boxNow())return;boxNow().innerHTML=`<h2>Доступные релизы</h2><p>Поиск продолжается в фоне. Результат сохранится в базе и при следующем открытии появится сразу.</p><button class="secondary retryReleaseCache">Проверить сейчас</button>`;
- let b=boxNow().querySelector(".retryReleaseCache");if(b)b.onclick=()=>loadPrefetchedReleases(x,mediaCardToken);
 }
 function skelBlock(w,h="14px"){return `<span class="skelLine" style="width:${w};height:${h}"></span>`}
 // Карточка рисуется сразу из того, что уже известно из полки/каталога, а
@@ -1728,7 +1848,7 @@ function skelBlock(w,h="14px"){return `<span class="skelLine" style="width:${w};
 // только придёт /api/media-details.
 function renderMediaDetail(x,loading){
  let genres=genreText(x),rating=ratingText(x),runtime=x.runtime?`${x.runtime} мин`:"",studio=x.studio||x.network||"",status=x.status||"";
- let facts=[x.year,rating,runtime,status].filter(Boolean);
+ let facts=[({movies:"Фильм",tv:"Сериал",anime:"Аниме"})[x.kind||kind],x.year,rating,runtime,status].filter(Boolean);
  let factsHtml=facts.length?facts.map(v=>`<span>${esc(v)}</span>`).join(""):(loading?`<span class="skelChip"></span><span class="skelChip"></span><span class="skelChip"></span>`:"");
  let genresHtml=genres?`<div class="genrePills">${genres.split(" · ").map(g=>`<span>${esc(g)}</span>`).join("")}</div>`:(loading?`<div class="genrePills">${skelBlock("74px","24px")}${skelBlock("92px","24px")}</div>`:"");
  let overviewHtml=x.overview?`<p>${esc(x.overview)}</p>`:(loading?`<div class="skelText">${skelBlock("100%")}${skelBlock("97%")}${skelBlock("92%")}${skelBlock("64%")}</div>`:"<p>Описание отсутствует.</p>");
@@ -1737,12 +1857,13 @@ function renderMediaDetail(x,loading){
  // панели и введённое пользователем не должны при этом сбрасываться.
  let keep=detailRenderedToken===mediaCardToken?captureDetailState():null;
  detailRenderedToken=mediaCardToken;
- $("mediaDetail").innerHTML=`<div class="mediaDetailGrid"><div class="detailPoster">${posterImg(x.poster,x.title)}</div><div class="detailText">${libraryDetailHtml(x)}<div class="detailTitleRow"><div><h1>${esc(x.title||"")}</h1><div class="detailFacts">${factsHtml}</div></div><button id="favDetail" class="heartLarge" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div>${genresHtml}${studio?`<div class="studioLine">${esc(studio)}</div>`:""}${overviewHtml}${x.path&&kind!=="games"?`<button id="watchMediaBtn" class="primary watchMediaBtn">Смотреть</button>`:""}${x.path&&kind==="movies"&&Number(x.videoCount||0)!==1?`<div id="collectionSplit" class="collectionSplit hidden"></div>`:""}${x.inLibrary&&x.owner&&x.inMyLibrary===false?`<div class="familyHave"><b>Уже скачано в семье</b><span>Загрузил ${esc(x.owner)} — повторно качать не нужно, смотреть можно независимо.</span><button id="familyHaveAdd" class="primary" type="button">＋ Добавить к себе</button></div>`:""}${kind!=="games"&&((x.externalId||x.external_id)||loading)?`<button id="addMediaBtn" class="${x.path&&kind!=="games"?"softBtn":"primary"}" ${x.tracked&&!x.inLibrary?"disabled":""}>${addLabel}</button>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage renamePanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Переименовать</b><small>изменить название карточки и папку</small></summary><div class="attachPageRow"><input id="renameTitle" placeholder="Новое название" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"><button id="renameBtn" class="softBtn">Сохранить</button></div><label class="checkRow renameFolderRow"><input id="renameFolder" type="checkbox" checked> Переименовать и папку на диске</label></details>`:""}${x.path&&kind!=="games"?`<details id="mergePanel" class="attachPage mergePanel" ${openMergeFor===x.path?"open":""}><summary><span class="attachPageIcon">${icon("ic-library")}</span><b>Объединить с другим проектом</b><small>${kind==="movies"?"сложить файлы в папку другого фильма":"например, сезон, скачанный отдельной папкой"}</small></summary><div class="mergePanelBody"><label class="mergeLabel">Основной проект<select id="mergeTarget"><option value="">Загружаю список…</option></select></label>${kind!=="movies"?`<label class="mergeLabel">Сезон этой части<input id="mergeSeason" type="number" min="1" max="200" placeholder="авто"></label>`:""}<p id="mergeNote" class="mergeNote">Файлы этого проекта переедут в папку основного, а эта карточка исчезнет.</p><button id="mergeBtn" class="softBtn wide">Объединить</button></div></details>`:""}${x.path&&kind!=="games"?`<details class="attachPage filesPanel"><summary><span class="attachPageIcon">${icon("ic-folder")}</span><b>Файлы проекта</b><small id="projectFilesSummary">${x.videoCount?`${x.videoCount} видео · `:""}переименовать, сменить сезон, удалить</small></summary><div id="projectFiles" class="projectFiles"><div class="detailLoader"><span class="spinner"></span> Читаю папку…</div></div></details>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage deletePanel"><summary><span class="attachPageIcon">${icon("ic-trash")}</span><b>Удалить из библиотеки</b><small>${x.path?"карточку и файлы на диске":"карточку и отслеживание"}</small></summary><div class="deletePanelBody"><p class="deleteTarget">${x.path?`Будет удалено с диска: <code>${esc(x.path)}</code>`:"Пути на диске у карточки нет — уберём только карточку и отслеживание."}</p><label class="checkRow deleteOptRow"><input id="deleteWithFiles" type="checkbox" checked ${x.path?"":"disabled"}> Стереть файлы с диска</label><label class="checkRow deleteOptRow"><input id="deleteStopTracking" type="checkbox" checked> Снять с отслеживания, иначе ARR скачает заново</label><button id="deleteLibraryBtn" class="dangerBtn wide">Удалить из библиотеки</button></div></details>`:""}${kind!=="games"?`<details class="attachPage linkPanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Данные по ссылке</b><small>${x.sourceUrl?"карточка заполнена со страницы или вручную":"взять название, постер и описание со страницы"}</small></summary><div class="attachPageRow"><input id="attachPageUrl" placeholder="https://… страница тайтла" autocomplete="off" value="${esc(/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"")}"><button id="attachPageBtn" class="softBtn">Подтянуть</button></div><div class="manualMetaBar">${/^https?:/i.test(x.sourceUrl||"")?`<a class="linkbtn attachPageSource" href="${esc(x.sourceUrl)}" target="_blank" rel="noopener">Открыть источник</a>`:""}<button id="manualMetaToggle" class="linkbtn" type="button">Заполнить вручную</button></div><div id="manualMetaForm" class="manualMeta hidden"><p class="mergeNote">Если сервер не может открыть сайт, перенеси данные со страницы сюда. Карточка будет показывать только их.</p><label class="mergeLabel">Название<input id="mmTitle" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"></label><div class="manualMetaGrid"><label class="mergeLabel">Год<input id="mmYear" inputmode="numeric" maxlength="4" value="${esc(x.year||"")}"></label>${kind!=="movies"?`<label class="mergeLabel">Серий всего<input id="mmEpisodes" type="number" min="0" max="5000" value="${Number(x.episodesTotal||0)||""}"></label>`:""}</div><label class="mergeLabel">Постер — ссылка на картинку<input id="mmPoster" autocomplete="off" placeholder="https://…/poster.jpg" value="${esc(/^(https?:|\/api\/library\/posters\/)/i.test(x.poster||"")?x.poster:"")}"></label><label class="mergeLabel">Жанры через запятую<input id="mmGenres" autocomplete="off" value="${esc((x.genres||[]).filter(g=>typeof g==="string").join(", "))}"></label><label class="mergeLabel">Описание<textarea id="mmOverview" rows="4">${esc(x.overview&&!/^Локальная медиатека/.test(x.overview)?x.overview:"")}</textarea></label><button id="mmSave" class="softBtn wide">Сохранить карточку</button></div></details>`:""}</div></div><div class="detailSelectionPanel">${seasonMapHtml(x)}${collectionHtml(x)}<div class="detailReleases"><h2>Доступные релизы</h2><div class="detailLoader"><span class="spinner"></span> ${loading?"Открываем карточку…":"Проверяем заранее подготовленный кэш…"}</div></div></div>`;
+ $("mediaDetail").innerHTML=`<div class="mediaDetailGrid"><div class="detailPoster">${posterImg(x.poster,x.title)}</div><div class="detailText">${libraryDetailHtml(x)}<div class="detailTitleRow"><div><h1>${esc(x.title||"")}</h1><div class="detailFacts">${factsHtml}</div></div><button id="favDetail" class="heartLarge" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div>${genresHtml}${studio?`<div class="studioLine">${esc(studio)}</div>`:""}${overviewHtml}${x.path&&kind!=="games"?`<button id="watchMediaBtn" class="primary watchMediaBtn">Смотреть</button>`:""}${x.path&&kind==="movies"&&Number(x.videoCount||0)!==1?`<div id="collectionSplit" class="collectionSplit hidden"></div>`:""}${x.inLibrary&&x.owner&&x.inMyLibrary===false?`<div class="familyHave"><b>Уже скачано в семье</b><span>Загрузил ${esc(x.owner)} — повторно качать не нужно, смотреть можно независимо.</span><button id="familyHaveAdd" class="primary" type="button">＋ Добавить к себе</button></div>`:""}${kind!=="games"&&!String(x.externalId||"").startsWith("web:")&&((x.externalId||x.external_id)||loading)?`<button id="addMediaBtn" class="${x.path&&kind!=="games"?"softBtn":"primary"}" ${x.tracked&&!x.inLibrary?"disabled":""}>${addLabel}</button>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage renamePanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Переименовать</b><small>изменить название карточки и папку</small></summary><div class="attachPageRow"><input id="renameTitle" placeholder="Новое название" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"><button id="renameBtn" class="softBtn">Сохранить</button></div><label class="checkRow renameFolderRow"><input id="renameFolder" type="checkbox" checked> Переименовать и папку на диске</label></details>`:""}${x.path&&kind!=="games"?`<details id="mergePanel" class="attachPage mergePanel" ${openMergeFor===x.path?"open":""}><summary><span class="attachPageIcon">${icon("ic-library")}</span><b>Объединить с другим проектом</b><small>${kind==="movies"?"сложить файлы в папку другого фильма":"например, сезон, скачанный отдельной папкой"}</small></summary><div class="mergePanelBody"><label class="mergeLabel">Основной проект<select id="mergeTarget"><option value="">Загружаю список…</option></select></label>${kind!=="movies"?`<label class="mergeLabel">Сезон этой части<input id="mergeSeason" type="number" min="1" max="200" placeholder="авто"></label>`:""}<p id="mergeNote" class="mergeNote">Файлы этого проекта переедут в папку основного, а эта карточка исчезнет.</p><button id="mergeBtn" class="softBtn wide">Объединить</button></div></details>`:""}${x.path&&kind!=="games"?`<details class="attachPage filesPanel"><summary><span class="attachPageIcon">${icon("ic-folder")}</span><b>Файлы проекта</b><small id="projectFilesSummary">${x.videoCount?`${x.videoCount} видео · `:""}переименовать, сменить сезон, удалить</small></summary><div id="projectFiles" class="projectFiles"><div class="detailLoader"><span class="spinner"></span> Читаю папку…</div></div></details>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage deletePanel"><summary><span class="attachPageIcon">${icon("ic-trash")}</span><b>Удалить из библиотеки</b><small>${x.path?"карточку и файлы на диске":"карточку и отслеживание"}</small></summary><div class="deletePanelBody"><p class="deleteTarget">${x.path?`Будет удалено с диска: <code>${esc(x.path)}</code>`:"Пути на диске у карточки нет — уберём только карточку и отслеживание."}</p><label class="checkRow deleteOptRow"><input id="deleteWithFiles" type="checkbox" checked ${x.path?"":"disabled"}> Стереть файлы с диска</label><label class="checkRow deleteOptRow"><input id="deleteStopTracking" type="checkbox" checked> Снять с отслеживания, иначе ARR скачает заново</label><button id="deleteLibraryBtn" class="dangerBtn wide">Удалить из библиотеки</button></div></details>`:""}${kind!=="games"?`<details class="attachPage linkPanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Данные по ссылке</b><small>${x.sourceUrl?"карточка заполнена со страницы или вручную":"взять название, постер и описание со страницы"}</small></summary><div class="attachPageRow"><input id="attachPageUrl" placeholder="https://… страница тайтла" autocomplete="off" value="${esc(/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"")}"><button id="attachPageBtn" class="softBtn">Подтянуть</button></div><div class="manualMetaBar">${/^https?:/i.test(x.sourceUrl||"")?`<a class="linkbtn attachPageSource" href="${esc(x.sourceUrl)}" target="_blank" rel="noopener">Открыть источник</a>`:""}<button id="manualMetaToggle" class="linkbtn" type="button">Заполнить вручную</button></div><div id="manualMetaForm" class="manualMeta hidden"><p class="mergeNote">Если сервер не может открыть сайт, перенеси данные со страницы сюда. Карточка будет показывать только их.</p><label class="mergeLabel">Название<input id="mmTitle" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"></label><div class="manualMetaGrid"><label class="mergeLabel">Год<input id="mmYear" inputmode="numeric" maxlength="4" value="${esc(x.year||"")}"></label>${kind!=="movies"?`<label class="mergeLabel">Серий всего<input id="mmEpisodes" type="number" min="0" max="5000" value="${Number(x.episodesTotal||0)||""}"></label>`:""}</div><label class="mergeLabel">Постер — ссылка на картинку<input id="mmPoster" autocomplete="off" placeholder="https://…/poster.jpg" value="${esc(/^(https?:|\/api\/library\/posters\/)/i.test(x.poster||"")?x.poster:"")}"></label><label class="mergeLabel">Жанры через запятую<input id="mmGenres" autocomplete="off" value="${esc((x.genres||[]).filter(g=>typeof g==="string").join(", "))}"></label><label class="mergeLabel">Описание<textarea id="mmOverview" rows="4">${esc(x.overview&&!/^Локальная медиатека/.test(x.overview)?x.overview:"")}</textarea></label><button id="mmSave" class="softBtn wide">Сохранить карточку</button></div></details>`:""}</div></div><div class="detailSelectionPanel">${seasonMapHtml(x)}${collectionHtml(x)}<div class="detailReleases"><h2>Доступные релизы</h2><div class="detailLoader"><span class="spinner"></span> ${loading?"Открываем карточку…":"Выберите тайтл"}</div></div></div>`;
  if(keep)restoreDetailState(keep);
  applyItemRights(x);
  if(x.friendHub&&x.id){$('favDetail').parentElement.insertAdjacentHTML('afterend','<button id="recommendDownload" type="button" class="primary">Скачать у друга</button>');$('recommendDownload').onclick=()=>takeFromFriend({hubId:x.friendHub,name:x.friend||'друг'},x,$('recommendDownload'))}
  if(kind!=='games'){$('favDetail').parentElement.insertAdjacentHTML('afterend','<button id="recommendTitle" type="button" class="softBtn">Посоветовать</button>');$('recommendTitle').onclick=()=>openRecommend(x)}
  if($("familyHaveAdd"))$("familyHaveAdd").onclick=async()=>{let b=$("familyHaveAdd");await toggleMyLibrary(x,b);if(x.inMyLibrary)b.closest(".familyHave").innerHTML="<b>В вашей библиотеке</b><span>Файлы общие с семьёй, прогресс просмотра — ваш.</span>"};
+ preview33(x,mediaCardToken);
  $("favDetail").onclick=()=>addFavorite(x,$("favDetail"));syncCinemaFavorite(x,$("favDetail"));
  if($("watchMediaBtn"))$("watchMediaBtn").onclick=()=>{closeMediaCard();openWatchProject(x)};
  if($("collectionSplit"))loadCollectionSplit(x);
@@ -1910,6 +2031,7 @@ async function openWatchProject(item){
  closeWatchProject();watchProject={item:{...item,kind:item.kind||kind},season:null};let modal=document.createElement('div');modal.id='watchProjectModal';modal.className='watchProjectModal';
  modal.innerHTML=`<section class="watchProjectBox" role="dialog" aria-modal="true" aria-label="Просмотр проекта"><button id="watchClose" class="closeBtn watchClose" aria-label="Закрыть список серий"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><div class="watchHero"><div class="watchBackdrop">${posterImg(item.poster,item.title)}</div><div class="watchPoster">${posterImg(item.poster,item.title)}</div><div class="watchHeroText"><span class="watchEyebrow eyebrow">${item.owner&&item.owner!==window.mediahubAccount?.login?'Загрузил '+esc(item.owner):'Моя библиотека'}</span><h1>${esc(item.title||'Проект')}</h1><div class="watchFacts">${esc([item.year,genreText(item)].filter(Boolean).join(' · '))}</div><p>${esc(item.overview&&!item.overview.startsWith('/mnt/')?item.overview.slice(0,420):'Все скачанные серии, история и продолжение просмотра — в одном месте.')}</p><div class="watchHeroActions"><button id="watchContinue" class="primary" disabled>Подготавливаю просмотр…</button><button id="watchDetails" class="softBtn">О проекте</button></div><div id="watchSummary" class="watchSummary">Читаю медиатеку…</div></div></div><div class="watchEpisodeSection"><div class="watchEpisodeHead"><div><span class="watchEyebrow eyebrow">Смотреть</span><h2>Серии и сезоны</h2></div><div id="watchSeasons" class="watchSeasons"></div></div><p id="watchLast" class="watchLast"></p><div id="watchEpisodes" class="watchEpisodes"><div class="watchEmpty">Загружаю серии…</div></div></div></section>`;
  document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);
+ if(item.canEdit!==false&&item.path&&["anime","tv"].includes(item.kind||kind)){let follow=document.createElement("button");follow.textContent="Следить за сериями";follow.onclick=()=>season32(item);modal.querySelector(".watchHeroActions").append(follow)}
  if(item.canEdit!==false&&item.path){let meta=document.createElement("button");meta.type="button";meta.textContent="Найти обложку";meta.onclick=()=>cardPicker31({...item,kind:item.kind||kind});modal.querySelector(".watchHeroActions").append(meta)}
  if(uiSkin()==="cinematic"){let fav=document.createElement("button");fav.className="cineProjectFavorite";fav.setAttribute("aria-label","В избранное");fav.innerHTML=heartIcon(false);modal.querySelector(".watchHeroActions").append(fav);fav.onclick=()=>addFavorite(item,fav);syncCinemaFavorite(item,fav)}$("watchClose").onclick=closeWatchProject;modal.onclick=e=>{if(e.target===modal)closeWatchProject()};$("watchDetails").onclick=()=>{closeWatchProject();setKind(item.kind||kind);openMediaCard(item)};await refreshWatchProject();
 }
@@ -2252,13 +2374,9 @@ async function openMediaCard(x){
  $("mediaModal").querySelector(".detailbox").scrollTop=0;
  // Уже открывали — показываем готовую карточку без скелетона.
  renderMediaDetail(cached||x,!cached);
- // Поиск релизов стартует сразу, параллельно с догрузкой метаданных: раньше он
- // ждал ответа /api/media-details и терял на этом секунды.
- let relPromise=null;
- if(!$("searchProvider").value)relPromise=loadPrefetchedReleases(cached||x,token);
  let full=cached||x;
  activeCacheKey=cacheKey;
- try{full=await enrichMedia(cached||x)}catch(e){}
+ try{if(!String(x.externalId||"").startsWith("web:"))full=await enrichMedia(cached||x)}catch(e){}
  if(!mediaCardAlive(token))return;
  // Пока шла дозагрузка, к карточке привязали страницу: её данные главнее.
  if(pageCardToken===token)full=activeMedia;
@@ -2274,14 +2392,7 @@ async function openMediaCard(x){
   if(b){b.disabled=true;b.textContent="Добавляю…"}
   await addMedia(full);
  }
- let p=$("searchProvider").value;
- if(p){
-  try{
-   let r=await fetch(`/api/search/providers?q=${encodeURIComponent(full.title)}&kind=${kind}&provider=${p}`),j=await r.json();
-   if(!mediaCardAlive(token))return;
-   renderDetailReleases(j,j.length?"По выбранному источнику":"Совпадений у выбранного источника нет");
-  }catch(e){if(mediaCardAlive(token))renderDetailReleases([],"Ошибка поиска у выбранного источника")}
- }else await loadPrefetchedReleases(full,token);
+
 }
 async function addMedia(x){
  let id=x.externalId||x.external_id;if(!id)return toast("Сначала выбери карточку из каталога",true);
@@ -2882,7 +2993,7 @@ async function loadAdvancedPrefs(){
   $("prefShelfSize").value=j.homeShelfSize||18;
   $("prefStrictMatch").checked=j.strictReleaseMatch!==false;
   if($("prefSkipUnplayable"))$("prefSkipUnplayable").checked=j.skipUnplayable!==false;
-  $("prefPrefetch").checked=j.releasePrefetch!==false;
+  $("prefPrefetch").checked=true;
   $("prefNotesAuto").checked=j.notesAutoSearch!==false;
  }catch(e){}
 }
@@ -2901,7 +3012,7 @@ if($("saveAdvancedPrefs"))$("saveAdvancedPrefs").onclick=async()=>{
  fd.append("home_shelf_size",$("prefShelfSize").value);
  fd.append("strict_release_match",$("prefStrictMatch").checked?"1":"0");
  if($("prefSkipUnplayable"))fd.append("skip_unplayable",$("prefSkipUnplayable").checked?"1":"0");
- fd.append("release_prefetch",$("prefPrefetch").checked?"1":"0");
+ fd.append("release_prefetch","0");
  fd.append("notes_auto_search",$("prefNotesAuto").checked?"1":"0");
  try{let r=await fetch("/api/preferences",{method:"POST",body:fd}),j=await r.json();toast(j.message||j.detail||"Сохранено",!r.ok)}
  finally{b.disabled=false;b.textContent="Сохранить расширенные настройки"}
