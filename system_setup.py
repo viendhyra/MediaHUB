@@ -34,9 +34,12 @@ ENV_FILE = Path("/etc/mediahub.env")
 STORAGE_CONFIG_FILE = STATE_DIR / "storage.json"
 STORAGE_REQUEST_FILE = STATE_DIR / "storage-request.json"
 WORKSPACE_STORAGE_FILE = STATE_DIR / "workspace-storage.json"
+WORKSPACE_PREPARE_FILE = STATE_DIR / "workspace-prepare.json"
 FSTAB_FILE = Path("/etc/fstab")
 FSTAB_BEGIN = "# BEGIN MEDIAHUB STORAGE"
 FSTAB_END = "# END MEDIAHUB STORAGE"
+WORKSPACE_FSTAB_BEGIN = "# BEGIN MEDIAHUB WORKSPACE"
+WORKSPACE_FSTAB_END = "# END MEDIAHUB WORKSPACE"
 BRANCH_ROOT = Path("/mnt/mediahub-disks")
 
 RECOMMENDED = ["storage", "qbittorrent", "prowlarr", "radarr", "sonarr", "automation"]
@@ -149,6 +152,24 @@ def queue_storage_request(payload: Dict) -> None:
     _save_json(STORAGE_REQUEST_FILE, payload)
 
 
+def queue_workspace_prepare(disk: str, confirmation: str) -> Dict:
+    """Зафиксировать точный диск для очистки после проверки текущего оборудования."""
+    if disk != confirmation or not disk.startswith("/dev/"):
+        raise ValueError("Для очистки введите точный путь выбранного диска")
+    if WORKSPACE_STORAGE_FILE.exists():
+        raise ValueError("Файловый том уже закреплён. Сначала проверьте его данные и настройку")
+    row = next((x for x in _disk_rows() if x["path"] == disk), None)
+    if not row or not row.get("eligible"):
+        raise ValueError("Диск занят, защищён или недоступен для подготовки")
+    fingerprint = {"size": row["size"], "serial": row.get("serial") or "",
+                   "partitions": [(p["path"], p.get("uuid") or "", p.get("fstype") or "", p["size"])
+                                  for p in row.get("partitions", [])]}
+    payload = {"disk": disk, "fingerprint": fingerprint, "confirm": "ERASE"}
+    ensure_state_dir()
+    _save_json(WORKSPACE_PREPARE_FILE, payload)
+    return {"disk": disk, "sizeText": row.get("sizeText") or _human_bytes(row["size"])}
+
+
 def _run_json(cmd: List[str]) -> Dict:
     try:
         p = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=12)
@@ -219,6 +240,10 @@ def _disk_rows() -> List[Dict]:
     system_paths = _system_disk_paths()
     cfg = load_storage_config()
     member_uuids: Set[str] = {str(x.get("uuid", "")) for x in cfg.get("branches", []) if x.get("uuid")}
+    workspace_cfg = _load_json(WORKSPACE_STORAGE_FILE, {})
+    workspace_source = str(workspace_cfg.get("source") or "") if isinstance(workspace_cfg, dict) else ""
+    workspace_uuid = workspace_source[5:] if workspace_source.startswith("UUID=") else ""
+    workspace_device = workspace_source.split("[", 1)[0] if workspace_source.startswith("/dev/") else ""
     rows: List[Dict] = []
     critical_mounts = {"/", "/boot", "/boot/efi", "/usr", "/var", "/opt"}
     for disk in data.get("blockdevices") or []:
@@ -233,6 +258,8 @@ def _disk_rows() -> List[Dict]:
         swap = any(str(n.get("fstype") or "").lower() == "swap" for n in nodes)
         active_stack = any(str(n.get("type") or "").lower() in {"lvm","crypt","raid0","raid1","raid4","raid5","raid6","raid10","md"} for n in nodes if n is not disk)
         pool_member = bool(uuids & member_uuids)
+        workspace_member = bool((workspace_uuid and workspace_uuid in uuids) or
+                                (workspace_device and any((n.get("path") or "") == workspace_device for n in nodes)))
         mounted = bool(mounts)
         readonly = bool(int(disk.get("ro") or 0))
         removable = bool(int(disk.get("rm") or 0))
@@ -252,13 +279,14 @@ def _disk_rows() -> List[Dict]:
         reasons = []
         if system: reasons.append("системный диск")
         if pool_member: reasons.append("уже в MediaPool")
+        if workspace_member: reasons.append("уже в личных файлах")
         if mounted and not pool_member: reasons.append("есть смонтированные разделы")
         if swap: reasons.append("используется swap")
         if active_stack and not system: reasons.append("активный LVM/RAID/шифрованный том")
         if readonly: reasons.append("только чтение")
         if not device_present: reasons.append("устройство не передано в /dev")
         elif not device_writable: reasons.append("нет доступа на запись")
-        eligible = not (system or pool_member or mounted or swap or active_stack or readonly) and device_present and device_writable
+        eligible = not (system or pool_member or workspace_member or mounted or swap or active_stack or readonly) and device_present and device_writable
         rows.append({
             "name": disk.get("name") or "",
             "path": disk_path,
@@ -273,6 +301,7 @@ def _disk_rows() -> List[Dict]:
             "deviceWritable": device_writable,
             "system": system,
             "poolMember": pool_member,
+            "workspaceMember": workspace_member,
             "mounted": mounted,
             "eligible": eligible,
             "warning": ", ".join(reasons),
@@ -336,7 +365,50 @@ def _workspace_mount(path: Path) -> Tuple[str, str]:
     return "", ""
 
 
-def workspace_storage_status() -> Dict:
+def workspace_disk_inventory(disks: List[Dict], root: Path | None, media: Path) -> List[Dict]:
+    """Разметить видимые диски по назначению и выделить подходящие файловые тома."""
+    media_source = _workspace_mount(media)[1].split("[", 1)[0]
+    system_source = _workspace_mount(Path("/"))[1].split("[", 1)[0]
+    branch_sources = {_workspace_mount(Path(b["mountpoint"]))[1].split("[", 1)[0]
+                      for b in load_storage_config().get("branches", []) if b.get("mountpoint")}
+    blocked = {media_source, system_source} | branch_sources
+    result = []
+    for disk in disks:
+        choices = []
+        if not (disk.get("system") or disk.get("poolMember") or disk.get("workspaceMember") or disk.get("readonly")):
+            parts = disk.get("partitions") or []
+            volumes = parts + [{"path": disk.get("path"), "size": disk.get("size"),
+                                "fstype": (disk.get("filesystems") or [""])[0], "mounts": disk.get("mounts") or []}]
+            seen = set()
+            for part in volumes:
+                for mount in part.get("mounts") or []:
+                    if mount in seen or not mount.startswith(("/mnt/", "/srv/")):
+                        continue
+                    seen.add(mount)
+                    mounted_at, source = _workspace_mount(Path(mount))
+                    source_device = source.split("[", 1)[0]
+                    path = Path(mount)
+                    if (mounted_at == mount and source and source_device not in blocked and path != media
+                            and path not in media.parents and media not in path.parents):
+                        choices.append({"mount": mount, "partition": part.get("path") or disk.get("path"),
+                                        "size": int(part.get("size") or 0), "filesystem": part.get("fstype") or ""})
+        if disk.get("system"):
+            role = "system"
+        elif disk.get("poolMember") or str(media) in disk.get("mounts", []):
+            role = "media"
+        elif disk.get("workspaceMember") or (root and str(root) in disk.get("mounts", [])):
+            role = "workspace"
+        elif choices:
+            role = "available"
+        elif disk.get("mounted"):
+            role = "other"
+        else:
+            role = "unmounted"
+        result.append({**disk, "workspaceMounts": choices, "workspaceRole": role})
+    return result
+
+
+def workspace_storage_status(include_candidates: bool = True) -> Dict:
     """Показать разделение томов и остановить Workspace при подмене или пропаже тома."""
     cfg = _load_json(WORKSPACE_STORAGE_FILE, {})
     if not isinstance(cfg, dict):
@@ -353,13 +425,12 @@ def workspace_storage_status() -> Dict:
                     and source not in {_workspace_mount(media)[1], _workspace_mount(Path("/"))[1]})
     ready = bool(root and root.is_dir() and os.access(root, os.W_OK) and not root.is_symlink() and mount == cfg.get("mount")
                  and source == cfg.get("source") and mount != "/" and marker_ok and separate)
-    disks = _disk_rows()
-    choices = sorted({m for disk in disks if disk.get("mounted") and not (disk.get("system") or disk.get("poolMember") or disk.get("readonly"))
-                      for m in disk.get("mounts", []) if m.startswith(("/mnt/", "/srv/"))})
+    disks = workspace_disk_inventory(_disk_rows(), root, media) if include_candidates else []
+    choices = sorted({v["mount"] for disk in disks for v in disk["workspaceMounts"]})
     return {"configured": bool(root), "ready": ready, "root": str(root) if root else "",
             "mount": mount if ready else cfg.get("mount", ""), "source": source if ready else "",
             "stats": _mount_stats(root) if ready else {"total":0,"free":0,"used":0,"percent":0},
-            "mediaRoot": str(media_root()), "candidates": choices,
+            "mediaRoot": str(media_root()), "candidates": choices, "disks": disks,
             "message": "Том подключён" if ready else ("Том недоступен или изменился" if root else "Выберите отдельный смонтированный том")}
 
 
@@ -697,6 +768,90 @@ def storage_pool_job() -> int:
             if stopped:
                 _restart_units(stopped)
             write_state(running=False, ok=False, component="storage-pool", finished_at=now_iso(), message=str(e))
+            return 1
+
+
+def workspace_prepare_job() -> int:
+    """После повторной проверки очистить выбранный диск и подключить его как личный том."""
+    ensure_state_dir()
+    with LOCK_FILE.open("w") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            WORKSPACE_PREPARE_FILE.unlink(missing_ok=True)
+            return 2
+        LOG_FILE.write_text("", encoding="utf-8")
+        payload = _load_json(WORKSPACE_PREPARE_FILE, {})
+        WORKSPACE_PREPARE_FILE.unlink(missing_ok=True)
+        disk = payload.get("disk", "")
+        target = Path("/mnt/workspace")
+        write_state(running=True, ok=None, component="workspace-prepare", progress=2,
+                    current="check", message="Повторно проверяю выбранный диск")
+        try:
+            if payload.get("confirm") != "ERASE" or not disk.startswith("/dev/"):
+                raise RuntimeError("Нет подтверждённого запроса на подготовку диска")
+            if WORKSPACE_STORAGE_FILE.exists():
+                raise RuntimeError("Файловый том уже закреплён")
+            row = next((x for x in _disk_rows() if x["path"] == disk), None)
+            fingerprint = {"size": row["size"], "serial": row.get("serial") or "",
+                           "partitions": [[p["path"], p.get("uuid") or "", p.get("fstype") or "", p["size"]]
+                                          for p in row.get("partitions", [])]} if row else None
+            if not row or not row.get("eligible") or fingerprint != payload.get("fingerprint"):
+                raise RuntimeError("Диск изменился, занят или больше не доступен для очистки")
+            if target.is_symlink() or (_workspace_mount(target)[0] == str(target)):
+                raise RuntimeError("Точка /mnt/workspace уже занята")
+            if target.exists() and (not target.is_dir() or any(target.iterdir())):
+                raise RuntimeError("В /mnt/workspace уже есть данные. Выберите другой пустой путь вручную")
+            if not os.access(FSTAB_FILE, os.W_OK):
+                raise RuntimeError("Нет права сохранить постоянное подключение диска")
+            fstab_lines = FSTAB_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+            if any(len(fields) >= 2 and fields[1] == str(target) for line in fstab_lines
+                   if line.strip() and not line.lstrip().startswith("#") for fields in [line.split()]):
+                raise RuntimeError("В /etc/fstab уже есть подключение для /mnt/workspace; очистка не начата")
+            write_state(running=True, progress=12, current="tools", message="Проверяю инструменты подготовки")
+            for command in ("wipefs", "parted", "partprobe", "mkfs.ext4", "blkid", "mount", "umount", "udevadm", "tune2fs"):
+                if not shutil.which(command):
+                    raise RuntimeError(f"Не найдена утилита {command}; очистка не начата")
+            with tempfile.TemporaryDirectory(prefix=".workspace-mount-check-", dir="/mnt") as probe:
+                if run(["mount", "-t", "tmpfs", "-o", "size=1m", "tmpfs", probe], check=False).returncode != 0:
+                    raise RuntimeError("Система не разрешает монтирование дисков; очистка не начата")
+                run(["umount", probe])
+            write_state(running=True, progress=25, current=disk, message=f"Очищаю {disk} и создаю ext4")
+            run(["wipefs", "-a", disk])
+            run(["parted", "-s", disk, "mklabel", "gpt"])
+            run(["parted", "-s", "-a", "optimal", disk, "mkpart", "primary", "ext4", "1MiB", "100%"])
+            run(["partprobe", disk], check=False)
+            run(["udevadm", "settle"], check=False)
+            part = _partition_for_disk(disk)
+            write_state(running=True, progress=52, current=part, message="Форматирую файловый том")
+            run(["mkfs.ext4", "-F", "-L", "MHWorkspace", part])
+            run(["tune2fs", "-m", "0", part], check=False)
+            run(["udevadm", "settle"], check=False)
+            uuid_value = subprocess.check_output(["blkid", "-s", "UUID", "-o", "value", part], text=True, timeout=8).strip()
+            if not re.fullmatch(r"[A-Fa-f0-9-]{8,64}", uuid_value):
+                raise RuntimeError("Не удалось подтвердить UUID нового тома")
+            target.mkdir(parents=True, exist_ok=True, mode=0o700)
+            write_state(running=True, progress=75, current="mount", message="Подключаю том для личных файлов")
+            run(["mount", "-t", "ext4", part, str(target)])
+            target.chmod(0o700)
+            configure_workspace_storage(str(target))
+            old = FSTAB_FILE.read_text(encoding="utf-8", errors="replace")
+            pattern = re.compile(re.escape(WORKSPACE_FSTAB_BEGIN) + r".*?" + re.escape(WORKSPACE_FSTAB_END) + r"\n?", re.S)
+            block = (f"{WORKSPACE_FSTAB_BEGIN}\n# Managed by MediaHub Workspace.\n"
+                     f"UUID={uuid_value} {target} ext4 defaults,nofail,x-systemd.device-timeout=30 0 2\n"
+                     f"{WORKSPACE_FSTAB_END}\n")
+            backup = FSTAB_FILE.with_name("fstab.mediahub-workspace-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".bak")
+            shutil.copy2(FSTAB_FILE, backup)
+            temp = FSTAB_FILE.with_name("fstab.mediahub-workspace-tmp")
+            temp.write_text(pattern.sub("", old).rstrip() + "\n\n" + block, encoding="utf-8")
+            temp.replace(FSTAB_FILE)
+            run(["systemctl", "daemon-reload"], check=False)
+            write_state(running=False, ok=True, component="workspace-prepare", current="", progress=100,
+                        finished_at=now_iso(), message="Файловый том подготовлен и подключён")
+            return 0
+        except Exception as error:
+            log(f"✗ Не удалось подготовить файловый том: {error}")
+            write_state(running=False, ok=False, component="workspace-prepare", finished_at=now_iso(), message=str(error))
             return 1
 
 
@@ -1149,8 +1304,9 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
         proxy_send_timeout 3600s;
     }}'''
     upload=proxy.replace('location / {','location = /api/games/upload {\n        client_max_body_size 4097m;')
+    workspace_upload=proxy.replace('location / {','location = /api/workspace/upload {\n        client_max_body_size 2049m;')
     http=f'server {{ listen 80; listen [::]:80; server_name {domain}; {challenge} '
-    if not tls:return http+f'client_max_body_size 32m; {upload} {proxy} }}\n'
+    if not tls:return http+f'client_max_body_size 32m; {upload} {workspace_upload} {proxy} }}\n'
     return http+f'location / {{ return 301 {public_url}$request_uri; }} }}\n'+f'''server {{
     listen {tls_port} ssl; listen [::]:{tls_port} ssl; server_name {domain};
     ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;
@@ -1159,6 +1315,7 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
     error_page 497 =307 {public_url}$request_uri;
     client_max_body_size 32m;
     {upload}
+    {workspace_upload}
     {proxy}
 }}
 '''
@@ -1195,7 +1352,7 @@ def games_https_nginx_config(domain,backend_port=8091,tls_port=8092):
 
 
 def games_configure_https():
-    """Подключить сертификат хаба к играм и увеличить лимит только для загрузки .w2w."""
+    """Подключить HTTPS игр и потоковые маршруты больших загрузок хаба."""
     state_file=STATE_DIR/'games-https.json';main=Path('/etc/nginx/sites-available/mediahub-https')
     try:state=json.loads((STATE_DIR/'https.json').read_text())
     except (OSError,ValueError):return {'active':False,'message':'Сначала настройте HTTPS хаба'}
@@ -1211,7 +1368,8 @@ def games_configure_https():
     try:
         conf.write_text(games_https_nginx_config(domain,backend,tls_port))
         if not link.exists():link.symlink_to(conf)
-        if 'location = /api/games/upload' not in original:
+        updated=original
+        if 'location = /api/games/upload' not in updated:
             upload=f'''    location = /api/games/upload {{
         client_max_body_size 4097m;
         proxy_pass http://127.0.0.1:{hub_port};
@@ -1223,8 +1381,23 @@ def games_configure_https():
         proxy_send_timeout 900s;
     }}
 '''
-            if '    location / {' not in original:raise ValueError('Не удалось определить HTTPS-конфигурацию портала')
-            main.write_text(original.replace('    location / {',upload+'    location / {',1))
+            if '    location / {' not in updated:raise ValueError('Не удалось определить HTTPS-конфигурацию портала')
+            updated=updated.replace('    location / {',upload+'    location / {',1)
+        if 'location = /api/workspace/upload' not in updated:
+            workspace_upload=f'''    location = /api/workspace/upload {{
+        client_max_body_size 2049m;
+        proxy_pass http://127.0.0.1:{hub_port};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_request_buffering off;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }}
+'''
+            if '    location / {' not in updated:raise ValueError('Не удалось определить HTTPS-конфигурацию портала')
+            updated=updated.replace('    location / {',workspace_upload+'    location / {',1)
+        if updated!=original:main.write_text(updated)
         for args in (['nginx','-t'],['systemctl','reload','nginx']):
             result=subprocess.run(args,capture_output=True,text=True,timeout=30)
             if result.returncode:raise RuntimeError((result.stderr or result.stdout)[-400:])
@@ -1405,8 +1578,10 @@ def main() -> int:
             return 1
     if len(sys.argv) >= 2 and sys.argv[1] == "storage-pool":
         return storage_pool_job()
+    if len(sys.argv) >= 2 and sys.argv[1] == "workspace-prepare":
+        return workspace_prepare_job()
     if len(sys.argv) < 3 or sys.argv[1] != "install":
-        print("Usage: system_setup.py install <component|recommended> | storage-pool")
+        print("Usage: system_setup.py install <component|recommended> | storage-pool | workspace-prepare")
         return 2
     return install_job(sys.argv[2])
 

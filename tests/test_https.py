@@ -26,6 +26,7 @@ class HttpsTests(unittest.TestCase):
         for bad in ['example.ru;id','a.ru/path','a.ru:443','127.0.0.1','*.example.ru','a..ru','-bad.ru','a.ru\nlisten 22']:
             with self.assertRaises(ValueError,msg=bad):normalize(bad)
         config=self.scope['https_nginx_config']('hub.example.ru',8090,True)
+        self.assertIn('location = /api/workspace/upload {\n        client_max_body_size 2049m;',config)
         for value in ['listen 443 ssl','TLSv1.2 TLSv1.3','X-Forwarded-Proto $scheme','X-Forwarded-For $remote_addr','proxy_buffering off','proxy_read_timeout 3600s','/.well-known/acme-challenge/','return 301 https://hub.example.ru$request_uri']:
             self.assertIn(value,config)
         self.assertNotIn('$proxy_add_x_forwarded_for',config)
@@ -117,6 +118,7 @@ class GameHttpsTests(unittest.TestCase):
             exec(compile(ast.Module(body=nodes,type_ignores=[]),'system_setup.py','exec'),scope)
             result=scope['games_configure_https']();self.assertTrue(result['active']);self.assertEqual(result['url'],'https://hub.example.ru:8092')
             self.assertIn('location = /api/games/upload',main.read_text())
+            self.assertIn('location = /api/workspace/upload',main.read_text())
             previous_main=main.read_text();previous_games=games.read_text();fail[0]=True
             with self.assertRaises(RuntimeError):scope['games_configure_https']()
             self.assertEqual(main.read_text(),previous_main);self.assertEqual(games.read_text(),previous_games)

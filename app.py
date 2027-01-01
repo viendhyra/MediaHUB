@@ -1,6 +1,6 @@
 
 import os, re, shutil, subprocess, sqlite3, xml.etree.ElementTree as ET, json, hashlib, asyncio, sys, ipaddress, time
-import threading, secrets, hmac, zipfile, tempfile, stat
+import threading, secrets, hmac, zipfile, tempfile, stat, unicodedata
 from contextvars import ContextVar
 from urllib.parse import quote
 from pathlib import Path
@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
-from system_setup import component_status as setup_component_status, host_info as setup_host_info, read_state as setup_read_state, log_tail as setup_log_tail, RECOMMENDED as SETUP_RECOMMENDED, storage_overview as setup_storage_overview, queue_storage_request, workspace_storage_status, configure_workspace_storage
+from system_setup import component_status as setup_component_status, host_info as setup_host_info, read_state as setup_read_state, log_tail as setup_log_tail, RECOMMENDED as SETUP_RECOMMENDED, storage_overview as setup_storage_overview, queue_storage_request, workspace_storage_status, configure_workspace_storage, queue_workspace_prepare, WORKSPACE_PREPARE_FILE
 
 BASE_DIR=Path(__file__).resolve().parent
 VERSION_FILE=BASE_DIR/"VERSION.txt"
@@ -522,7 +522,7 @@ async def account_access(request:Request,call_next):
         if too_big:return JSONResponse({'detail':'Пакет превышает лимит загрузки игр'},status_code=413)
     if request.method not in {'GET','HEAD','OPTIONS'} and not bearer.startswith('Bearer ') and not api_key and request.headers.get('x-mediahub-auth')!='1':
         return JSONResponse({'detail':'Запрос требует подтверждения сессии'},status_code=403)
-    personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites')) or path in {'/api/player/progress','/api/player/watched','/api/player/preferences','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
+    personal=path.startswith(('/api/auth/','/api/my-library/','/api/favorites','/api/workspace/')) or path in {'/api/player/progress','/api/player/watched','/api/player/preferences','/api/remote/poll','/api/remote/state','/api/remote/send','/api/family/feed/seen','/api/friends/check','/api/friends/hide'}
     # «Семья»: скачивать может любой аккаунт; править — автор (проверка в самом маршруте).
     personal=personal or path.startswith('/api/recommendations') or path in FAMILY_USER_POSTS or bool(re.fullmatch(r'/api/friends/[0-9a-f]{16,64}/download|/api/friends/downloads/\d+/cancel',path))
     administrative=path.startswith(('/api/setup','/api/updates','/api/auth/accounts','/api/auth/addresses','/api/friends/me','/api/friends/add','/api/friends/remove','/api/family/summary','/api/family/owner','/api/activity','/api/service','/api/storage','/api/apps/tv-install','/api/preferences'))
@@ -600,8 +600,10 @@ def auth_switch(request:Request,login:str=Form(...)):
 @app.post('/api/auth/logout')
 def auth_logout(request:Request):
     """Завершить только текущую сессию; остальные аккаунты этого браузера остаются для выбора."""
-    with cache_db() as con:con.execute('delete from account_sessions where token_hash=?',(AUTH_TOKEN.get(),));con.commit()
-    response=JSONResponse({'ok':True});response.delete_cookie('mh_session')
+    with cache_db() as con:
+        con.execute('delete from account_sessions where token_hash=?',(AUTH_TOKEN.get(),))
+        con.execute('delete from workspace_sessions where account_token_hash=?',(AUTH_TOKEN.get(),));con.commit()
+    response=JSONResponse({'ok':True});response.delete_cookie('mh_session');response.delete_cookie('mh_workspace',path='/api/workspace')
     auth_set_known(response,request,[t for t in auth_known_tokens(request) if hashlib.sha256(t.encode()).hexdigest()!=AUTH_TOKEN.get()])
     return response
 
@@ -1737,6 +1739,11 @@ def cache_db():
     con.execute("create table if not exists account_sessions(token_hash text primary key,user_id integer not null,expires real not null)")
     # 22.92: постоянные ключи внешних программ; права — как у аккаунта-владельца.
     con.execute("create table if not exists account_api_keys(token_hash text primary key,user_id integer not null,name text not null,created_at real not null,last_used real not null default 0)")
+    con.execute("create table if not exists workspace_sessions(token_hash text primary key,user_id integer not null,account_token_hash text not null,expires real not null)")
+    con.execute("create table if not exists workspace_shares(id text primary key,owner_id integer not null,recipient_id integer not null,area text not null,path text not null,mode text not null,created_at real not null,unique(owner_id,recipient_id,area,path))")
+    con.execute("create table if not exists workspace_events(id integer primary key autoincrement,owner_id integer not null,actor_id integer not null,recipient_id integer not null default 0,area text not null,path text not null,action text not null,created_at real not null)")
+    if 'recipient_id' not in {r[1] for r in con.execute('pragma table_info(workspace_events)')}:
+        con.execute('alter table workspace_events add column recipient_id integer not null default 0')
     con.execute("""create table if not exists account_playback_history(
         user_id integer not null,path text not null,project text not null,position real not null,
         duration real not null,completed integer not null default 0,signature text not null,updated_at real not null,
@@ -3081,9 +3088,9 @@ async def setup_storage_disks(request:Request):
     return data
 
 @app.get("/api/setup/workspace/storage")
-async def setup_workspace_storage_status():
+async def setup_workspace_storage_status(request:Request):
     """Показать отдельный файловый том и его доступность в настройках хаба."""
-    return await asyncio.to_thread(workspace_storage_status)
+    return {**(await asyncio.to_thread(workspace_storage_status)),"localInstallAllowed":setup_request_allowed(request)}
 
 @app.post("/api/setup/workspace/storage")
 async def setup_workspace_storage_save(request:Request,root:str=Form(...)):
@@ -3093,6 +3100,19 @@ async def setup_workspace_storage_save(request:Request,root:str=Form(...)):
     except ValueError as exc:raise HTTPException(400,str(exc))
     log_activity("setup","Файловое хранилище",data["root"],True)
     return {**data,"ok":True,"message":"Том файлов закреплён. Медиатека не изменена."}
+
+@app.post("/api/setup/workspace/prepare")
+async def setup_workspace_prepare(request:Request,disk:str=Form(...),confirm:str=Form(...)):
+    """Поставить в очередь очистку выбранного физического диска для личных файлов."""
+    require_setup_access(request);auth_same_origin(request)
+    if setup_read_state().get("running"):
+        raise HTTPException(409,"Другая системная операция уже выполняется")
+    try:selected=await asyncio.to_thread(queue_workspace_prepare,disk,confirm)
+    except ValueError as exc:raise HTTPException(409,str(exc))
+    try:subprocess.Popen([sys.executable,str(SETUP_SCRIPT),"workspace-prepare"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+    except Exception:WORKSPACE_PREPARE_FILE.unlink(missing_ok=True);raise
+    log_activity("setup","Подготовка файлового диска",selected["disk"],True)
+    return {"ok":True,"message":"Подготовка диска началась. Все прежние данные на нём будут удалены.",**selected}
 
 @app.post("/api/setup/storage/pool")
 async def setup_storage_pool(
@@ -13167,3 +13187,306 @@ def games_requires_window(manifest):
     browser=manifest.get('browser') or {};required=browser.get('requires',[]) if isinstance(browser,dict) else []
     if not isinstance(required,list):required=[]
     return adapter.startswith('recomp:') or 'heroes3' in adapter or 'vcmi' in adapter or any(x in required for x in ('shared_array_buffer','threads','cross_origin_isolated','jspi','audio_worklet'))
+
+
+# Личное пространство использует отдельный том; путь из запроса никогда не становится абсолютным путём на сервере.
+WORKSPACE_AREAS={'files':'Файлы','photos':'Фото','videos':'Видео'}
+WORKSPACE_MAX_UPLOAD=2*1024**3
+
+def workspace_root():
+    """Открыть только закреплённый том, пока совпадают его источник и маркер."""
+    state=workspace_storage_status(False)
+    if not state['ready']:raise HTTPException(503,'Хранилище личных файлов не подключено')
+    return Path(state['root'])
+
+def workspace_area(value):
+    """Ограничить операции тремя отдельными областями личного пространства."""
+    if value not in WORKSPACE_AREAS:raise HTTPException(400,'Неизвестный раздел пространства')
+    return value
+
+def workspace_relative(value):
+    """Проверить относительный путь без выхода из личного корня и служебных каталогов."""
+    value=unicodedata.normalize('NFC',str(value or ''))
+    if not value:return ''
+    parts=value.split('/')
+    if len(value)>1024 or any(not p or p in {'.','..'} or len(p)>255 or p[-1] in {' ','.'} or '\\' in p or ':' in p or any(ord(c)<32 for c in p) or p.lower() in {'.git','.mediahub-workspace','.workspace-tmp'} for p in parts):
+        raise HTTPException(400,'Недопустимый путь или имя файла')
+    return '/'.join(parts)
+
+def workspace_file(root,owner,area,relative,create_base=False):
+    """Получить путь внутри области владельца и отказать при ссылке в любом сегменте."""
+    users=root/'users';person=users/str(int(owner));base=person/workspace_area(area)
+    if create_base:
+        for folder in (users,person,base):
+            if folder.is_symlink():raise HTTPException(409,'Путь хранилища изменён')
+            folder.mkdir(exist_ok=True,mode=0o700);folder.chmod(0o700)
+    if base.is_symlink() or base.resolve()!=base:raise HTTPException(409,'Путь хранилища изменён')
+    target=base
+    for part in workspace_relative(relative).split('/') if relative else []:
+        target=target/part
+        if target.is_symlink():raise HTTPException(400,'Ссылки внутри личного пространства запрещены')
+    return target
+
+def workspace_permission(con,owner,area,path,actor):
+    """Найти точный или унаследованный доступ к папке другого пользователя."""
+    if owner==actor:return 'edit'
+    rows=con.execute('select path,mode from workspace_shares where owner_id=? and recipient_id=? and area=?',(owner,actor,area)).fetchall()
+    grants=[r['mode'] for r in rows if path==r['path'] or r['path'] and path.startswith(r['path']+'/')]
+    return 'edit' if 'edit' in grants else 'view' if grants else ''
+
+def workspace_require(request):
+    """Требовать отдельную разблокировку текущей сессии аккаунта для файлов."""
+    token=request.headers.get('x-workspace-token','') or request.cookies.get('mh_workspace','')
+    if not token or len(token)>128:raise HTTPException(423,'Разблокируйте личное пространство')
+    with cache_db() as con:row=con.execute('select 1 from workspace_sessions where token_hash=? and user_id=? and account_token_hash=? and expires>?',(hashlib.sha256(token.encode()).hexdigest(),auth_user_id(),AUTH_TOKEN.get(),time.time())).fetchone()
+    if not row:raise HTTPException(423,'Разблокируйте личное пространство')
+    return auth_user_id()
+
+def workspace_access(request,owner,area,path,edit=False):
+    """Проверить владельца или выданное разрешение при каждом обращении к файлу."""
+    actor=workspace_require(request);area=workspace_area(area);path=workspace_relative(path)
+    with cache_db() as con:mode=workspace_permission(con,int(owner),area,path,actor)
+    if not mode or edit and mode!='edit':raise HTTPException(404,'Файл или папка недоступны')
+    return actor,path
+
+def workspace_entry(root,owner,area,path):
+    """Вернуть безопасные метаданные файла для списка и поиска."""
+    target=workspace_file(root,owner,area,path)
+    if not target.exists() or target.is_symlink():return None
+    st=target.stat()
+    return {'owner':owner,'area':area,'path':path,'name':target.name,'folder':target.is_dir(),'size':st.st_size if target.is_file() else 0,'updatedAt':st.st_mtime}
+
+def workspace_event(owner,actor,area,path,action,recipient=0):
+    """Записать изменение для последующей синхронизации клиентов."""
+    with cache_db() as con:con.execute('insert into workspace_events(owner_id,actor_id,recipient_id,area,path,action,created_at) values(?,?,?,?,?,?,?)',(owner,actor,recipient,area,path,action,time.time()));con.commit()
+
+def workspace_publish_file(temp,target):
+    """Запретить перезапись при публикации файла даже без поддержки жёстких ссылок."""
+    try:os.link(temp,target);return
+    except FileExistsError:raise HTTPException(409,'Файл уже существует')
+    except OSError:pass
+    try:
+        fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    except FileExistsError:raise HTTPException(409,'Файл уже существует')
+    try:
+        with os.fdopen(fd,'wb') as out,temp.open('rb') as source:
+            shutil.copyfileobj(source,out,1024*1024);out.flush();os.fsync(out.fileno())
+    except Exception:target.unlink(missing_ok=True);raise
+
+@app.get('/api/workspace/status')
+def workspace_status(request:Request):
+    """Показать готовность тома и состояние отдельной разблокировки без выдачи файлов."""
+    state=workspace_storage_status(False)
+    try:workspace_require(request);unlocked=True
+    except HTTPException:unlocked=False
+    return {'ready':state['ready'],'configured':state['configured'],'unlocked':unlocked,'user':auth_public(AUTH_USER.get())['login']}
+
+@app.post('/api/workspace/unlock')
+async def workspace_unlock(request:Request,password:str=Form(...)):
+    """Разблокировать файлы паролем текущего аккаунта, независимо от смены профиля."""
+    auth_same_origin(request);user=AUTH_USER.get()
+    client=bool(request.headers.get('authorization','').startswith('Bearer ') or request.headers.get('x-api-key'))
+    if not (request.cookies.get('mh_session') or client) or len(password)>256:raise HTTPException(403,'Войдите в аккаунт с паролем')
+    address=request.client.host if request.client else ''
+    key='workspace:'+str(user['id'])+':'+address;now=time.time()
+    attempts=[t for t in AUTH_FAILURES.get(key,[]) if now-t<600]
+    if len(attempts)>=10:raise HTTPException(429,'Слишком много попыток. Повторите через 10 минут')
+    AUTH_FAILURES[key]=attempts+[now]
+    stored=user['password_hash'];calculated=await asyncio.to_thread(auth_password,password,stored.split(':')[0])
+    if not hmac.compare_digest(stored,calculated):raise HTTPException(401,'Неверный пароль')
+    workspace_root();AUTH_FAILURES.pop(key,None);token=secrets.token_urlsafe(32)
+    with cache_db() as con:
+        con.execute('delete from workspace_sessions where expires<?',(now,))
+        con.execute('insert into workspace_sessions values(?,?,?,?)',(hashlib.sha256(token.encode()).hexdigest(),user['id'],AUTH_TOKEN.get(),now+12*3600));con.commit()
+    response=JSONResponse({'ok':True,**({'workspaceToken':token,'expiresIn':12*3600} if client else {})},headers={'Cache-Control':'no-store'})
+    if not client:response.set_cookie('mh_workspace',token,max_age=12*3600,httponly=True,samesite='strict',secure=request.url.scheme=='https',path='/api/workspace')
+    return response
+
+@app.get('/api/workspace/items')
+def workspace_items(request:Request,area:str='files',owner:int=0,path:str=''):
+    """Показать только собственную папку или папку, которой поделились с аккаунтом."""
+    owner=owner or auth_user_id();actor,path=workspace_access(request,owner,area,path)
+    root=workspace_root();folder=workspace_file(root,owner,area,path,create_base=owner==actor)
+    if not folder.is_dir():raise HTTPException(404,'Папка не найдена')
+    items=[]
+    for child in sorted(folder.iterdir(),key=lambda x:(not x.is_dir(),x.name.casefold())):
+        if len(items)>=500:break
+        if child.name.startswith('.workspace-') or child.is_symlink():continue
+        rel=path+'/'+child.name if path else child.name
+        with cache_db() as con:allowed=workspace_permission(con,owner,area,rel,actor)
+        if allowed:items.append(workspace_entry(root,owner,area,rel))
+    return {'owner':owner,'area':area,'path':path,'items':[x for x in items if x]}
+
+@app.get('/api/workspace/shared')
+def workspace_shared(request:Request):
+    """Перечислить только явно открытые текущему аккаунту папки и файлы."""
+    actor=workspace_require(request);root=workspace_root()
+    with cache_db() as con:rows=con.execute('select s.*,a.login from workspace_shares s join accounts a on a.id=s.owner_id where s.recipient_id=? order by s.created_at desc',(actor,)).fetchall()
+    return {'items':[{**workspace_entry(root,r['owner_id'],r['area'],r['path']),'mode':r['mode'],'ownerName':r['login']} for r in rows if workspace_entry(root,r['owner_id'],r['area'],r['path'])]}
+
+@app.post('/api/workspace/folder')
+def workspace_create_folder(request:Request,area:str=Form('files'),owner:int=Form(0),parent:str=Form(''),name:str=Form(...)):
+    """Создать папку только в своей области или в папке с правом редактирования."""
+    auth_same_origin(request)
+    owner=owner or auth_user_id();actor,parent=workspace_access(request,owner,area,parent,True)
+    name=workspace_relative(name)
+    if not name or '/' in name:raise HTTPException(400,'Укажите одно имя папки')
+    root=workspace_root();folder=workspace_file(root,owner,area,parent,create_base=owner==actor)
+    if not folder.is_dir():raise HTTPException(404,'Родительская папка не найдена')
+    rel=parent+'/'+name if parent else name;target=workspace_file(root,owner,area,rel)
+    try:target.mkdir(mode=0o700)
+    except FileExistsError:raise HTTPException(409,'Такое имя уже существует')
+    try:workspace_event(owner,actor,area,rel,'folder')
+    except Exception:target.rmdir();raise
+    return workspace_entry(root,owner,area,rel)
+
+@app.post('/api/workspace/upload')
+async def workspace_upload(request:Request,area:str='files',owner:int=0,parent:str='',name:str=''):
+    """Потоком принять новый файл на отдельный том и записать событие синхронизации."""
+    auth_same_origin(request)
+    owner=owner or auth_user_id();actor,parent=workspace_access(request,owner,area,parent,True)
+    name=workspace_relative(name)
+    if not name or '/' in name:raise HTTPException(400,'Недопустимое имя файла')
+    try:
+        if int(request.headers.get('content-length','0'))>WORKSPACE_MAX_UPLOAD:raise HTTPException(413,'Файл слишком большой для первой версии')
+    except ValueError:raise HTTPException(400,'Некорректный размер файла')
+    root=workspace_root();folder=workspace_file(root,owner,area,parent,create_base=owner==actor)
+    if not folder.is_dir():raise HTTPException(404,'Родительская папка не найдена')
+    rel=parent+'/'+name if parent else name;target=workspace_file(root,owner,area,rel)
+    if target.exists():raise HTTPException(409,'Файл уже существует. Выберите другое имя до появления версий.')
+    tmp_dir=root/'.workspace-tmp'
+    if tmp_dir.is_symlink():raise HTTPException(409,'Временная папка хранилища изменена')
+    tmp_dir.mkdir(mode=0o700,exist_ok=True);tmp_dir.chmod(0o700)
+    temp=tmp_dir/secrets.token_hex(20);size=0;digest=hashlib.sha256()
+    try:
+        with temp.open('xb') as out:
+            async for chunk in request.stream():
+                if not chunk:continue
+                size+=len(chunk)
+                if size>WORKSPACE_MAX_UPLOAD:raise HTTPException(413,'Файл слишком большой для первой версии')
+                digest.update(chunk);out.write(chunk)
+            out.flush();os.fsync(out.fileno())
+        temp.chmod(0o600)
+        if area=='photos' and not workspace_preview_type(temp,name).startswith('image/') or area=='videos' and not workspace_preview_type(temp,name).startswith('video/'):
+            raise HTTPException(415,'В этом разделе принимаются только подходящие фото или видео')
+        workspace_root()
+        await asyncio.to_thread(workspace_publish_file,temp,target)
+        try:workspace_event(owner,actor,area,rel,'upload')
+        except Exception:target.unlink(missing_ok=True);raise
+    finally:temp.unlink(missing_ok=True)
+    return {**workspace_entry(root,owner,area,rel),'sha256':digest.hexdigest()}
+
+def workspace_preview_type(path:Path,name:str):
+    """Разрешить встроенный просмотр только проверенных изображений и видео."""
+    with path.open('rb') as file:head=file.read(16)
+    ext=Path(name).suffix.lower()
+    if ext in {'.jpg','.jpeg'} and head.startswith(b'\xff\xd8\xff'):return 'image/jpeg'
+    if ext=='.png' and head.startswith(b'\x89PNG\r\n\x1a\n'):return 'image/png'
+    if ext=='.webp' and head[:4]==b'RIFF' and head[8:12]==b'WEBP':return 'image/webp'
+    if ext=='.mp4' and head[4:8]==b'ftyp':return 'video/mp4'
+    if ext=='.webm' and head.startswith(b'\x1a\x45\xdf\xa3'):return 'video/webm'
+    return 'application/octet-stream'
+
+@app.api_route('/api/workspace/content',methods=['GET','HEAD'])
+def workspace_content(request:Request,area:str='files',owner:int=0,path:str='',download:bool=False):
+    """Отдать разрешённый файл с Range для просмотра и перемотки видео."""
+    owner=owner or auth_user_id();_,path=workspace_access(request,owner,area,path)
+    target=workspace_file(workspace_root(),owner,area,path)
+    if not target.is_file():raise HTTPException(404,'Файл не найден')
+    size=target.stat().st_size;start=0;end=max(0,size-1);status=200
+    raw=request.headers.get('range','')
+    if raw:
+        match=re.fullmatch(r'bytes=(\d*)-(\d*)',raw)
+        if not match or not size:raise HTTPException(416,'Недопустимый диапазон',headers={'Content-Range':f'bytes */{size}'})
+        if match.group(1):
+            start=int(match.group(1));end=min(end,int(match.group(2))) if match.group(2) else end
+        elif match.group(2):start=max(0,size-int(match.group(2)))
+        else:raise HTTPException(416,'Недопустимый диапазон',headers={'Content-Range':f'bytes */{size}'})
+        if start>=size or end<start:raise HTTPException(416,'Недопустимый диапазон',headers={'Content-Range':f'bytes */{size}'})
+        status=206
+    media=workspace_preview_type(target,target.name) if not download else 'application/octet-stream'
+    disposition='attachment' if download or media=='application/octet-stream' else 'inline'
+    headers={'Accept-Ranges':'bytes','Content-Length':str(end-start+1 if size else 0),'Content-Disposition':f"{disposition}; filename*=UTF-8''{quote(target.name)}",'X-Content-Type-Options':'nosniff'}
+    if status==206:headers['Content-Range']=f'bytes {start}-{end}/{size}'
+    if request.method=='HEAD':return Response(status_code=status,media_type=media,headers=headers)
+    def chunks():
+        """Читать только запрошенный участок открытого файла."""
+        with target.open('rb') as file:
+            file.seek(start);remaining=end-start+1 if size else 0
+            while remaining:
+                data=file.read(min(1024*1024,remaining))
+                if not data:break
+                remaining-=len(data);yield data
+    return StreamingResponse(chunks(),status_code=status,media_type=media,headers=headers)
+
+@app.get('/api/workspace/shares')
+def workspace_shares(request:Request,area:str='files',path:str=''):
+    """Показать владельцу доступы к выбранному файлу или папке."""
+    actor=workspace_require(request);area=workspace_area(area);path=workspace_relative(path)
+    with cache_db() as con:rows=con.execute('select s.id,s.mode,a.login from workspace_shares s join accounts a on a.id=s.recipient_id where s.owner_id=? and s.area=? and s.path=?',(actor,area,path)).fetchall()
+    return {'items':[dict(r) for r in rows]}
+
+@app.post('/api/workspace/shares')
+def workspace_share(request:Request,area:str=Form('files'),path:str=Form(...),login:str=Form(...),mode:str=Form('view')):
+    """Дать названному аккаунту просмотр или редактирование конкретного пути."""
+    auth_same_origin(request)
+    actor=workspace_require(request);area=workspace_area(area);path=workspace_relative(path)
+    if not path or mode not in {'view','edit'}:raise HTTPException(400,'Выберите файл или папку и право доступа')
+    target=workspace_file(workspace_root(),actor,area,path)
+    if not target.exists():raise HTTPException(404,'Файл или папка не найдены')
+    if target.is_file() and mode=='edit':raise HTTPException(400,'Редактирование доступно для папок')
+    with cache_db() as con:
+        recipient=con.execute('select id from accounts where login=?',(login.strip().casefold(),)).fetchone()
+        if not recipient or recipient['id']==actor:raise HTTPException(400,'Выберите другого существующего пользователя')
+        share_id=secrets.token_hex(16)
+        con.execute('insert into workspace_shares(id,owner_id,recipient_id,area,path,mode,created_at) values(?,?,?,?,?,?,?) on conflict(owner_id,recipient_id,area,path) do update set mode=excluded.mode',(share_id,actor,recipient['id'],area,path,mode,time.time()));con.commit()
+    workspace_event(actor,actor,area,path,'share',recipient['id'])
+    return {'ok':True,'mode':mode}
+
+@app.delete('/api/workspace/shares/{share_id}')
+def workspace_unshare(request:Request,share_id:str):
+    """Отозвать доступ без удаления исходного файла владельца."""
+    auth_same_origin(request)
+    actor=workspace_require(request)
+    with cache_db() as con:
+        row=con.execute('select area,path,recipient_id from workspace_shares where id=? and owner_id=?',(share_id,actor)).fetchone()
+        if not row:raise HTTPException(404,'Доступ не найден')
+        con.execute('delete from workspace_shares where id=?',(share_id,));con.commit()
+    workspace_event(actor,actor,row['area'],row['path'],'unshare',row['recipient_id'])
+    return {'ok':True}
+
+@app.get('/api/workspace/search')
+def workspace_search(request:Request,q:str='',area:str='all'):
+    """Искать по именам только в собственных и открытых пользователю файлах."""
+    actor=workspace_require(request);root=workspace_root();query=q.strip().casefold()
+    if len(query)<2:raise HTTPException(400,'Введите не меньше двух букв')
+    if area!='all':workspace_area(area)
+    areas=list(WORKSPACE_AREAS) if area=='all' else [area]
+    roots=[(actor,a,'') for a in areas]
+    with cache_db() as con:roots += [(r['owner_id'],r['area'],r['path']) for r in con.execute('select owner_id,area,path from workspace_shares where recipient_id=?',(actor,)) if r['area'] in areas]
+    found=[];visited=0;seen=set();deadline=time.monotonic()+1.0;limited=False
+    for owner,section,rel in roots:
+        start=workspace_file(root,owner,section,rel,create_base=owner==actor)
+        if not start.exists():continue
+        paths=[start] if start.is_file() else (Path(base)/name for base,dirs,files in os.walk(start,followlinks=False) for name in (dirs+files) if not name.startswith('.workspace-'))
+        for item in paths:
+            visited+=1
+            if visited>10000 or len(found)>=100 or time.monotonic()>deadline:limited=True;break
+            if item.is_symlink() or query not in item.name.casefold():continue
+            path=item.relative_to(root/'users'/str(owner)/section).as_posix();key=(owner,section,path)
+            if key in seen:continue
+            seen.add(key);entry=workspace_entry(root,owner,section,path)
+            if entry:
+                with cache_db() as con:entry['mode']=workspace_permission(con,owner,section,path,actor)
+                found.append(entry)
+        if limited:break
+    return {'items':found,'limited':limited}
+
+@app.get('/api/workspace/changes')
+def workspace_changes(request:Request,after:int=Query(0,ge=0)):
+    """Отдать курсор изменений для будущих клиентов синхронизации."""
+    actor=workspace_require(request)
+    with cache_db() as con:
+        rows=con.execute('select * from workspace_events where id>? order by id limit 300',(after,)).fetchall()
+        visible=[dict(r) for r in rows if ((r['owner_id']==actor or r['recipient_id']==actor) if r['action'] in {'share','unshare'} else bool(workspace_permission(con,r['owner_id'],r['area'],r['path'],actor)))]
+    return {'items':visible,'nextCursor':rows[-1]['id'] if rows else after}

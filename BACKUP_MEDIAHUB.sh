@@ -16,6 +16,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/etc-systemd"
 
 if [[ -f /etc/mediahub.env ]]; then cp -a /etc/mediahub.env "$TMP/"; fi
+if [[ -f /etc/fstab ]]; then cp -a /etc/fstab "$TMP/"; fi
 DB_PATH="$(env_value MEDIAHUB_CACHE_DB)"
 DB_PATH="${DB_PATH:-/var/lib/mediahub/cache.db}"
 DATA_DIR="$(dirname "$DB_PATH")"
@@ -45,6 +46,8 @@ Restore /etc/mediahub.env first. The MEDIAHUB_CACHE_DB path inside it determines
 where mediahub.db belongs. Restore the database to that path (avatars/ next to it), then restart:
   systemctl daemon-reload
   systemctl restart mediahub
+The archive also contains fstab. Review disk UUIDs and mountpoints before restoring it.
+Personal Workspace files are not included in this configuration archive; back them up to a separate destination.
 Uploaded game packages are mirrored in $DIR/games-packages.
 
 The archive contains API keys/secrets. Keep it private.
