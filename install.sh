@@ -228,7 +228,34 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 
+# Ежедневная резервная копия базы и настроек; папка — MEDIAHUB_BACKUP_DIR в /etc/mediahub.env.
+install -m 755 "$SRC/BACKUP_MEDIAHUB.sh" "$APPDIR/BACKUP_MEDIAHUB.sh"
+cat > /etc/systemd/system/mediahub-backup.service <<EOF
+[Unit]
+Description=MediaHub daily backup
+RequiresMountsFor=$MEDIA_ROOT_VALUE
+
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=$APPDIR/BACKUP_MEDIAHUB.sh
+EOF
+cat > /etc/systemd/system/mediahub-backup.timer <<'EOF'
+[Unit]
+Description=MediaHub daily backup
+
+[Timer]
+OnCalendar=*-*-* 04:30
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 systemctl daemon-reload
+systemctl enable --now mediahub-backup.timer >/dev/null
 systemctl enable mediahub-games.service >/dev/null
 systemctl restart mediahub-games.service
 PYTHONPATH="$APPDIR" "$APPDIR/venv/bin/python" -c 'from system_setup import games_configure_https; print(games_configure_https().get("message",""))'

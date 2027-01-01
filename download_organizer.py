@@ -481,6 +481,21 @@ def remove_empty_dirs(root):
     try:root.rmdir()
     except OSError:pass
 
+def mark_removed_jobs(con,jobs,torrents,now=None):
+    """Раздачу удалили из qBittorrent вручную — снять с задачи «скачивается», иначе она висит в загрузках вечно.
+    Пустой список не трогаем: qBittorrent сразу после запуска ещё не загрузил раздачи; свежие задачи ждут час."""
+    present={str(t.get("hash") or "").lower() for t in torrents}
+    if not present:return False
+    cutoff=(now or datetime.now(timezone.utc).timestamp())-3600;changed=False
+    for h,job in jobs.items():
+        if job.get("status")!="downloading" or str(h).lower() in present:continue
+        try:created=datetime.fromisoformat(str(job.get("created_at") or "")).timestamp()
+        except ValueError:created=0
+        if created<cutoff:
+            con.execute("update download_jobs set status='removed',error=? where hash=?",("Раздача удалена из qBittorrent",h));changed=True
+    return changed
+
+
 def main():
     """Разложить завершённые загрузки qBittorrent по медиатеке."""
     for p in [INBOX/"movies",INBOX/"tv",INBOX/"anime",INBOX/"manual",MOVIES,TV,ANIME]: p.mkdir(parents=True,exist_ok=True)
@@ -562,6 +577,7 @@ def main():
                             (h,cat,title,season,t.get("name") or "",cat,"error",job.get("created_at") or stamp,str(e)))
                 con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,0)",(stamp,"organizer-error",title,str(e)));changed=True
                 print("organize failed:",e)
+        changed=mark_removed_jobs(con,jobs,torrents) or changed
         if changed: con.commit()
     c.close()
 

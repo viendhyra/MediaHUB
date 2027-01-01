@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#131314">
 <title>MediaHub v{{ app_version }}</title>
+<link rel="icon" href="/static/favicon.svg?v={{ app_version }}" type="image/svg+xml">
+<link rel="icon" href="/static/favicon-32.png?v={{ app_version }}" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ app_version }}">
 <script>try{if(localStorage.getItem("mhUiSkin")!=="classic"){document.documentElement.dataset.ui="cinematic";document.querySelector('meta[name="theme-color"]').content="#0C0B0A"}}catch(e){}</script>
 <link rel="stylesheet" href="/static/app.css?v={{ app_version }}-recommendations">
 
@@ -63,6 +66,8 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <symbol id="ic-fullscreen-exit" viewBox="0 0 24 24"><path d="M8 3h2v7H3V8h5zm6 0h2v5h5v2h-7zM3 14h7v7H8v-5H3zm11 0h7v2h-5v5h-2z"/></symbol>
 <symbol id="ic-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 8a5 5 0 0 1 0 8v-2.7a2 2 0 0 0 0-2.6zM17 4.5a9 9 0 0 1 0 15v-2.4a7 7 0 0 0 0-10.2z"/></symbol>
 <symbol id="ic-muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm12-2 3 3 3-3 1.4 1.4-3 3 3 3L21 15.8l-3-3-3 3-1.4-1.4 3-3-3-3z"/></symbol>
+<symbol id="ic-check" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+<symbol id="ic-chapters" viewBox="0 0 24 24"><path d="M17 3H7a2 2 0 0 0-2 2v16l7-3 7 3V5a2 2 0 0 0-2-2z"/></symbol>
 <symbol id="ic-episodes" viewBox="0 0 24 24"><path d="M3 5h3v3H3zm5 0h13v2H8zM3 11h3v3H3zm5 0h13v2H8zM3 17h3v3H3zm5 0h13v2H8z"/></symbol>
 <symbol id="ic-back-ten" viewBox="0 0 24 24"><path d="M8 3v3a8 8 0 1 1-4 7H2a10 10 0 1 0 6-9V1L3 5z"/><text x="8" y="16" font-size="8" font-family="Arial" font-weight="700">10</text></symbol>
 <symbol id="ic-forward-ten" viewBox="0 0 24 24"><path d="M16 3v3a8 8 0 1 0 4 7h2a10 10 0 1 1-6-9V1l5 4z"/><text x="8" y="16" font-size="8" font-family="Arial" font-weight="700">10</text></symbol>
@@ -90,6 +95,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <symbol id="ic-cine-refresh" viewBox="0 0 24 24"><path d="M20 8A9 9 0 1 0 21 14 M20 3v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="ic-cine-services" viewBox="0 0 24 24"><path d="M3 3h18v7H3z M3 14h18v7H3z M7 6.5h.01 M7 17.5h.01 M12 6.5h5 M12 17.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="ic-cine-settings" viewBox="0 0 24 24"><path d="M4 7h16 M4 17h16 M8 4v6 M16 14v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="ic-cine-chapters" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
 <symbol id="ic-cine-episodes" viewBox="0 0 24 24"><path d="M8 4h13v14H8z M3 8v13h14 M12 8l5 3-5 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="ic-cine-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z M16 8c3 2 3 6 0 8 M19 5c5 4 5 10 0 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="ic-cine-fullscreen" viewBox="0 0 24 24"><path d="M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -463,7 +469,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
   <div id="friendsAdd" class="friendsBlock hidden"><h2>Добавить друга</h2>
    <form id="friendsAddForm" class="friendsForm"><label>Адрес хаба друга<input name="address" required placeholder="друг.ddns.net:18090" spellcheck="false"></label><label>Код друга<input name="code" required placeholder="MH-XXXX-XXXX-XXXX" spellcheck="false" autocomplete="off"></label><label>Ваш адрес для друга<input name="my_address" id="friendsAddMine" spellcheck="false"></label><button class="primary">Добавить</button></form></div>
   <p id="friendsSetupMessage" role="status"></p></section>
-<section class="panel" id="hubAccount"><h2>Аккаунт</h2><div class="accountHead"><span id="accountAvatarNow"></span><p id="accountName"></p></div><label class="activityToggle"><input id="activityShow" type="checkbox"> Показывать семье, что я сейчас смотрю</label><div class="avatarEditor"><h3>Аватарка</h3><div id="avatarPresets" class="avatarPresets" role="group" aria-label="Готовые аватарки"></div><div class="accountActions"><label class="avatarUpload"><input id="avatarFile" type="file" accept="image/*" hidden>Загрузить фото</label><button id="avatarLetter" type="button">Буква вместо аватарки</button></div></div><form id="accountPasswordForm"><label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сменить пароль</button></form><div class="accountActions"><button id="accountSwitch" type="button">Сменить аккаунт</button><button id="accountLogout" type="button">Выйти</button></div><div id="accountAdmin" class="hidden"><h3>Аккаунты</h3><form id="accountCreateForm"><label>Новый логин<input name="login" autocomplete="off" required maxlength="64"></label><label>Пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Создать аккаунт</button></form><form id="accountResetForm"><label>Аккаунт<select name="user_id" id="accountList"></select></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сбросить пароль</button></form></div><div id="familySummary" class="hidden"><h3>Семья: сводка</h3><div id="familySummaryUsers" class="familySummaryUsers"></div><h4>Нет ни в чьей библиотеке</h4><p class="familySummaryHint">Эти тайтлы все убрали из своих библиотек. Их можно отдать другому участнику или удалить с диска, чтобы освободить место.</p><div id="familyOrphans" class="friendsList"></div><button id="familySummaryRefresh" type="button" class="softBtn">Пересчитать место</button></div><div id="accountAddresses" class="hidden"><h3>Адреса подключения</h3><p>Дома приложение подключается по домашнему адресу, вне дома — по внешнему. Выбор происходит само.</p><p>В домашней сети: <span id="accountLanAddresses"></span></p><form id="accountAddressForm"><label>Внешние адреса — IP или домен с портом, по одному в строке<textarea name="external" rows="3" maxlength="1200" placeholder="http://мой-дом.ddns.net:18090" spellcheck="false"></textarea></label><button>Сохранить адреса</button></form><p id="accountAddressWarn" class="accountWarn hidden" role="alert"></p><details><summary>Как открыть доступ из интернета</summary><ol><li>На роутере пробросьте внешний порт, например 18090, на адрес сервера в домашней сети и порт 8090.</li><li>Если внешний IP роутера меняется, включите на роутере DDNS (KeenDNS, No-IP и т. п.) и впишите сюда полученное имя с портом.</li><li>Задайте всем аккаунтам надёжные пароли: по http пароль передаётся без шифрования. Вход снаружи с паролем admin запрещён.</li><li>В приложении внешний адрес добавится сам после входа дома. Вне дома его можно ввести на экране подключения.</li></ol></details></div><p id="accountMessage" role="status"></p></section>
+<section class="panel" id="hubAccount"><h2>Аккаунт</h2><div class="accountHead"><span id="accountAvatarNow"></span><p id="accountName"></p></div><label class="activityToggle"><input id="activityShow" type="checkbox"> Показывать семье, что я сейчас смотрю</label><div class="avatarEditor"><h3>Аватарка</h3><div id="avatarPresets" class="avatarPresets" role="group" aria-label="Готовые аватарки"></div><div class="accountActions"><label class="avatarUpload"><input id="avatarFile" type="file" accept="image/*" hidden>Загрузить фото</label><button id="avatarLetter" type="button">Буква вместо аватарки</button></div></div><form id="accountPasswordForm"><label>Текущий пароль<input name="current_password" type="password" autocomplete="current-password" required maxlength="256"></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сменить пароль</button></form><div id="accountApiKeys"><h3>API-ключи</h3><p class="familySummaryHint">Ключ даёт внешней программе (Home Assistant, скрипт, бот) те же права, что у этого аккаунта. Заголовок <code>X-Api-Key: ключ</code> или <code>Authorization: Bearer ключ</code>. Список всех команд — <a href="/docs" target="_blank" rel="noopener">/docs</a>, описание — <a href="/openapi.json" target="_blank" rel="noopener">/openapi.json</a>.</p><div id="apiKeyList" class="friendsList"></div><form id="apiKeyForm"><label>Название ключа<input name="name" autocomplete="off" required maxlength="64" placeholder="Home Assistant"></label><button>Создать ключ</button></form><p id="apiKeyNew" class="hidden" role="status"></p></div><div class="accountActions"><button id="accountSwitch" type="button">Сменить аккаунт</button><button id="accountLogout" type="button">Выйти</button></div><div id="accountAdmin" class="hidden"><h3>Аккаунты</h3><form id="accountCreateForm"><label>Новый логин<input name="login" autocomplete="off" required maxlength="64"></label><label>Пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Создать аккаунт</button></form><form id="accountResetForm"><label>Аккаунт<select name="user_id" id="accountList"></select></label><label>Новый пароль<input name="password" type="password" autocomplete="new-password" required minlength="4" maxlength="256"></label><button>Сбросить пароль</button></form></div><div id="familySummary" class="hidden"><h3>Семья: сводка</h3><div id="familySummaryUsers" class="familySummaryUsers"></div><h4>Нет ни в чьей библиотеке</h4><p class="familySummaryHint">Эти тайтлы все убрали из своих библиотек. Их можно отдать другому участнику или удалить с диска, чтобы освободить место.</p><div id="familyOrphans" class="friendsList"></div><button id="familySummaryRefresh" type="button" class="softBtn">Пересчитать место</button></div><div id="accountAddresses" class="hidden"><h3>Адреса подключения</h3><p>Дома приложение подключается по домашнему адресу, вне дома — по внешнему. Выбор происходит само.</p><p>В домашней сети: <span id="accountLanAddresses"></span></p><form id="accountAddressForm"><label>Внешние адреса — IP или домен с портом, по одному в строке<textarea name="external" rows="3" maxlength="1200" placeholder="http://мой-дом.ddns.net:18090" spellcheck="false"></textarea></label><button>Сохранить адреса</button></form><p id="accountAddressWarn" class="accountWarn hidden" role="alert"></p><details><summary>Как открыть доступ из интернета</summary><ol><li>На роутере пробросьте внешний порт, например 18090, на адрес сервера в домашней сети и порт 8090.</li><li>Если внешний IP роутера меняется, включите на роутере DDNS (KeenDNS, No-IP и т. п.) и впишите сюда полученное имя с портом.</li><li>Задайте всем аккаунтам надёжные пароли: по http пароль передаётся без шифрования. Вход снаружи с паролем admin запрещён.</li><li>В приложении внешний адрес добавится сам после входа дома. Вне дома его можно ввести на экране подключения.</li></ol></details></div><p id="accountMessage" role="status"></p></section>
     <section class="uiSkinCard" id="hubInterface" aria-labelledby="uiSkinTitle"><div><span class="hubEyebrow">ЭТО УСТРОЙСТВО</span><h2 id="uiSkinTitle">Интерфейс</h2><p>«Кино» — тёплый тёмный интерфейс с прозрачными панелями и крупными обложками. Выбор действует только на этом устройстве.</p></div><div class="uiSkinOptions" role="radiogroup" aria-label="Интерфейс"><button type="button" class="uiSkinOption" data-skin="classic" role="radio"><span class="uiSkinSwatch classic"></span><span><b>Классический</b><small>Как раньше</small></span></button><button type="button" class="uiSkinOption" data-skin="cinematic" role="radio"><span class="uiSkinSwatch cinematic"></span><span><b>Кино</b><small>Тёплый кинозал</small></span></button></div></section>
     <div class="hubSettingsGrid">
       <article class="hubSettingsCard" id="hubApps"><span class="hubEyebrow">ТВ · ТЕЛЕФОН · ПЛАНШЕТ</span><h2>MediaHUB с вами</h2><p>Одно приложение для Android и Android TV. Подключите устройство к той же сети, что и сервер.</p><div id="hubApkInfo">Проверяю приложение…</div><a id="hubApkDownload" class="primary hidden" download>Скачать APK</a><div class="hubAddress"><small>Адрес вашего хаба</small><code id="hubDeviceAddress"></code><button id="hubCopyAddress" type="button">Копировать</button></div><section class="hubTvInstall" aria-labelledby="hubTvTitle"><h3 id="hubTvTitle">Установить на телевизор</h3><p>Сервер сам поставит приложение на Android TV по сети — как через компьютер, но без программ и кабелей. Введите IP телевизора, например 192.168.1.50.</p><div class="hubTvRow"><input id="hubTvAddress" inputmode="decimal" autocomplete="off" placeholder="IP телевизора" aria-label="IP-адрес телевизора"><button id="hubTvInstall" class="primary" type="button">Установить на ТВ</button></div><details><summary>Android 11+ и Google TV: подключение с кодом</summary><p>Если в «Для разработчиков» есть только «Беспроводная отладка»: включите её и впишите в поле выше IP:порт с её экрана. В первый раз нажмите «Подключение с кодом» и перепишите сюда адрес и код с этого окна.</p><div class="hubTvRow"><input id="hubTvPairAddress" inputmode="decimal" autocomplete="off" placeholder="IP:порт сопряжения" aria-label="Адрес сопряжения"><input id="hubTvPairCode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Код из 6 цифр" aria-label="Код сопряжения"></div></details><div id="hubTvState" class="hubTvState" role="status" aria-live="polite"></div><details><summary>Как включить отладку на телевизоре</summary><ol><li>Подключите ТВ к той же сети, что и сервер. IP телевизора: Настройки → Сеть и Интернет → ваша сеть.</li><li>Включите режим разработчика: Настройки → Об устройстве (или Система → О системе) → 7 раз нажмите «Сборка».</li><li>Настройки → Для разработчиков: включите «Отладка по USB» и, если есть, «Отладка по сети» или «ADB по сети».</li><li>На Google TV и Android 11+ вместо этого включите «Беспроводная отладка» и используйте подключение с кодом выше.</li><li>Нажмите «Установить на ТВ». На экране ТВ появится «Разрешить отладку?» — отметьте «Всегда разрешать с этого компьютера» и нажмите OK.</li><li>После установки отладку можно выключить. Для следующих обновлений включите её снова и повторите.</li></ol></details><details><summary>Установить вручную через файл</summary><ol><li>Скачайте APK на телефон или компьютер и перенесите на ТВ через USB или Send Files to TV.</li><li>На Android TV / Google TV разрешите установку из выбранного файлового менеджера и откройте APK.</li><li>Запустите MediaHUB и введите адрес хаба выше. Управляйте пультом: стрелки и OK.</li></ol><p>На Samsung Tizen и LG webOS APK не устанавливается. Используйте браузер ТВ, если он поддерживает воспроизведение, либо Android TV приставку.</p></details></section><details><summary>Телефон и планшет</summary><ol><li>Нажмите «Скачать APK» на Android 7.0 или новее.</li><li>Разрешите браузеру установку этого приложения, откройте скачанный APK.</li><li>Введите адрес хаба. На iPhone / iPad откройте хаб в Safari и добавьте на домашний экран.</li></ol></details></article>
@@ -715,15 +721,30 @@ let friendsNew=[],homeDownloads=[];
 /** «Скачивается» на главной: круги прогресса обновляются раз в 6 секунд, пока главная открыта. */
 async function loadHomeDownloads(){
  clearTimeout(window.homeDlTimer);
- try{let r=await fetch("/api/downloads/active",{cache:"no-store"});if(!r.ok)return;let j=await r.json();
+ try{let r=await fetch("/api/downloads/active",{cache:"no-store"});if(!r.ok)throw Error();let j=await r.json();
   let gone=homeDownloads.some(x=>!j.some(y=>dlKey(y)===dlKey(x))),added=j.some(y=>!homeDownloads.some(x=>dlKey(x)===dlKey(y)));homeDownloads=j;
   // Докачалось — перечитать главную: тайтл появится в «Новом».
   if(gone&&activePage==="home"){loadHome();return}
   if(added&&homeData.sections?.length)renderHome(homeData);
   else j.forEach(x=>{let o=document.querySelector(`#homeSections .dlOverlay[data-dl="${CSS.escape(dlKey(x))}"]`);if(o)o.innerHTML=downloadRing(x)});
   if(j.length&&activePage==="home")window.homeDlTimer=setTimeout(loadHomeDownloads,6000);
- }catch(e){}
+ }catch(e){if(homeDownloads.length&&activePage==="home")window.homeDlTimer=setTimeout(loadHomeDownloads,15000)}
 }
+/** Автообновление: раз в 15 с сверяем отпечаток библиотеки и загрузок и тихо перечитываем открытую страницу. */
+let changesStamp="";
+async function pollChanges(){
+ clearTimeout(window.changesTimer);
+ // Во время просмотра не опрашиваем: закрытие плеера само перечитывает главную и проект.
+ try{if(document.visibilityState==="visible"&&!webPlayer&&!document.body.classList.contains("auth-pending")){let r=await fetch("/api/changes",{cache:"no-store"});if(r.ok){let {stamp}=await r.json();if(changesStamp&&stamp!==changesStamp)refreshOpenPage();changesStamp=stamp}}}catch(e){}
+ finally{window.changesTimer=setTimeout(pollChanges,15000)}
+}
+function refreshOpenPage(){
+ if(watchProject)refreshWatchProject();
+ if(activePage==="home")loadHome();
+ else if(activePage==="library")refreshLibraryDownloads();
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")pollChanges()});
+accountReady.then(ok=>{if(ok)pollChanges()});
 /** Свежие тайтлы с полок друзей, которых у нас нет. Главная рисуется сразу, ряд друзей — следом. */
 async function loadFriendsNew(){try{let r=await fetch("/api/friends/new",{cache:"no-store"});if(!r.ok)return;let j=await r.json(),had=friendsNew.length;friendsNew=j;if((j.length||had)&&homeData.sections?.length)renderHome(homeData)}catch(e){}}
 function withFriendsNew(sections){
@@ -952,15 +973,16 @@ function decorateDownloads(){
  if(any)window.libDownloadsTimer=setTimeout(refreshLibraryDownloads,6000);
 }
 async function refreshLibraryDownloads(){
+ clearTimeout(window.libDownloadsTimer);
  if(!libraryMode||activePage!=="library"||$("q").value.trim()||collSelect)return;
  try{let r=await fetch(`/api/library-cached?kind=${kind}${libScopeQuery()}`,{cache:"no-store"});if(!r.ok)throw Error();let j=await r.json();
-  let keys=list=>list.filter(x=>x.downloading).map(dlKey).sort().join("|");
-  // Загрузка закончилась или началась новая — перерисовать, иначе только обновить круги.
-  if(keys(j)!==keys(current)||j.length!==current.length){renderCatalog(j,true);$("msg").textContent=`В библиотеке: ${j.length}`;return}
+  let keys=list=>list.map(x=>dlKey(x)+(x.downloading?"~":"")+(x.awaitingFiles?"?":"")).sort().join("|");
+  // Новый тайтл, появились файлы, загрузка закончилась или началась — перерисовать, иначе только обновить круги.
+  if(keys(j)!==keys(current)){renderCatalog(j,true);$("msg").textContent=`В библиотеке: ${j.length}`;return}
   j.filter(n=>n.downloading).forEach(n=>{let x=current.find(c=>dlKey(c)===dlKey(n));if(!x)return;Object.assign(x,{downloadProgress:n.downloadProgress,downloadLabel:n.downloadLabel});
    let o=document.querySelector(`#cards .dlOverlay[data-dl="${CSS.escape(dlKey(n))}"]`);if(o)o.innerHTML=downloadRing(x)});
-  window.libDownloadsTimer=setTimeout(refreshLibraryDownloads,6000);
- }catch(e){window.libDownloadsTimer=setTimeout(refreshLibraryDownloads,15000)}
+  if(j.some(x=>x.downloading))window.libDownloadsTimer=setTimeout(refreshLibraryDownloads,6000);
+ }catch(e){if(current.some(x=>x.downloading))window.libDownloadsTimer=setTimeout(refreshLibraryDownloads,15000)}
 }
 /** «Семья»: под карточкой — кто загрузил и кнопка «В мою библиотеку» / «Убрать из моей». */
 function decorateFamily(){
@@ -1648,7 +1670,7 @@ async function refreshWatchProject(){
    $("watchSummary").innerHTML=`${f.completed?"Просмотрено":started?`Остановились на ${playerClock(f.position)} из ${playerClock(f.duration)}`:"Ещё не смотрели"} · ${esc(f.sizeHuman||"")}<span class="collProgress watchMovieProgress"><i style="width:${f.completed?100:f.progress||0}%"></i></span>`;
    let again=$("watchRestart");
    if((started||f.completed)&&!again){$("watchContinue").insertAdjacentHTML("afterend",'<button id="watchRestart" class="softBtn">С начала</button>');again=$("watchRestart")}
-   if(again)again.onclick=()=>{let fd=new FormData();fd.append("path",f.path);fd.append("position","0");fd.append("duration",String(f.duration||0));fetch("/api/player/progress",{method:"POST",body:fd}).finally(()=>openWebPlayer(owner.item.path,f.path))};
+   if(again)again.onclick=()=>{let fd=new FormData();fd.append("path",f.path);fd.append("position","0");fd.append("duration",String(f.duration||1));fetch("/api/player/progress",{method:"POST",body:fd}).finally(()=>openWebPlayer(owner.item.path,f.path))};
    if(f.completed)$("watchContinue").textContent="Смотреть снова";
   }
   // Фильм из коллекции — ссылка на всю серию.
@@ -1687,16 +1709,17 @@ async function openWatchProject(item){
 let webPlayer=null,webPlayerToken=0;
 // Встроенный просмотр: отдельное окно не мешает карточке дозагрузить данные.
 /** Форматировать время, включая неизвестную длительность. */
-function playerClock(value){if(!Number.isFinite(value))return "--:--:--";let n=Math.floor(Math.max(0,value||0));return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,"0")).join(":")}
+function playerClock(value){if(!Number.isFinite(value))return "--:--";let n=Math.floor(Math.max(0,value||0)),h=Math.floor(n/3600),ms=[Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,"0")).join(":");return h?h+":"+ms:ms}
 /** Вернуть абсолютную позицию после серверной перемотки. */
 function playerPosition(){return webPlayer?(webPlayer.offset||0)+$("wpVideo").currentTime:0}
-function savePlayerProgress(ended=false){
- // keepalive сохраняет позицию при уходе вместе с обязательным заголовком сессии.
+function savePlayerProgress(ended=false,leaving=false){
+ // keepalive только при уходе: Chrome считает такие запросы в квоте 64 КБ на страницу,
+ // и после ~120 сохранений раз в 5 с fetch с keepalive отказывал до перезагрузки — позиция переставала записываться.
  if(!webPlayer?.session||!webPlayer.ready)return;
  let v=$("wpVideo"),duration=webPlayer.session.duration||v.duration,position=playerPosition();
  if(!Number.isFinite(duration)||duration<=0||!Number.isFinite(position))return;
  let body=new FormData();body.append("path",webPlayer.session.file);body.append("position",String(position));body.append("duration",String(duration));body.append("ended",ended?"1":"0");
- return fetch("/api/player/progress",{method:"POST",body,keepalive:true}).then(r=>{if(!r.ok)throw new Error("Не удалось сохранить позицию");return r}).catch(()=>{if(webPlayer)$("wpStatus").textContent="Позиция пока не сохранена: проверь подключение"});
+ return fetch("/api/player/progress",{method:"POST",body,keepalive:leaving}).then(async r=>{await r.text();if(!r.ok)throw new Error("Не удалось сохранить позицию");return r}).catch(()=>{if(webPlayer)$("wpStatus").textContent="Позиция пока не сохранена: проверь подключение"});
 }
 /** Отменить поток и освободить браузерный источник. */
 function stopPlayerSource(){
@@ -1730,8 +1753,8 @@ async function startPlayerSource(position=0,autoplay=true){
  stopPlayerSource();owner.lastPosition=position;owner.lastMovement=Date.now();owner.wantsPlay=autoplay;let controller=new AbortController();owner.abort=controller;const signal=controller.signal;
  owner.offset=compatible?position:0;owner.ready=false;owner.ended=false;
  status.textContent=compatible?"Подготавливаю совместимый поток…":"Открываю видео…";
- v.controls=false;
- $("wpSeek").max=String(session.duration||1);$("wpSeek").value=String(position);$("wpSeek").style.setProperty("--seek",`${100*position/Math.max(1,session.duration||1)}%`);$("wpTime").textContent=`${playerClock(position)} / ${playerClock(session.duration)}`;
+ v.controls=false;$("webPlayerModal").classList.add("wpBusy");
+ updatePlayerTime(position,session.duration);
  const tracks=()=>{
   v.querySelectorAll("track").forEach(t=>t.remove());let selected=$("wpSubtitles").value;
   if(!selected)return;
@@ -1765,7 +1788,24 @@ async function startPlayerSource(position=0,autoplay=true){
    if(!started&&source.buffered.length&&source.buffered.end(source.buffered.length-1)-Math.max(skip,source.buffered.start(0))>=2){started=true;v.currentTime=Math.max(skip,source.buffered.start(0));owner.ready=true;status.textContent=copy?"Исходное качество":"Совместимый просмотр · "+(quality==="auto"?session.defaultQuality:quality)+"p";if(autoplay)v.play().catch(()=>{status.textContent="Нажми «Воспроизвести»"})}
   }
   if(!signal.aborted&&media.readyState==="open"){media.endOfStream();if(!started&&source.buffered.length){v.currentTime=Math.min(Math.max(skip,source.buffered.start(0)),source.buffered.end(source.buffered.length-1)-.05);owner.ready=true;if(autoplay)v.play().catch(()=>{status.textContent="Нажми «Воспроизвести»"})}}
- }catch(e){if(!signal.aborted){status.textContent=e.message||"Ошибка потока";controller.abort()}}
+ }catch(e){if(!signal.aborted){status.textContent=e.message||"Ошибка потока";$("webPlayerModal")?.classList.remove("wpBusy");controller.abort()}}
+}
+/** Шкала, время и загруженная часть; позиция абсолютная, даже в совместимом потоке со сдвигом. */
+function updatePlayerTime(p,duration){
+ let d=Number.isFinite(duration)&&duration>0?duration:1,seek=$("wpSeek"),v=$("wpVideo");if(!seek)return;
+ seek.max=String(d);seek.value=String(p);seek.style.setProperty("--seek",`${Math.min(100,100*p/d)}%`);
+ $("wpTimeNow").textContent=playerClock(p);$("wpTimeTotal").textContent=d>1?playerClock(d):"--:--";
+ let end=0,base=webPlayer&&$("wpCompatible").checked?webPlayer.offset||0:0;for(let i=0;i<v.buffered.length;i++)if(v.buffered.start(i)<=v.currentTime+1)end=Math.max(end,v.buffered.end(i));
+ $("wpBuffered").style.width=`${end?Math.min(100,100*(base+end)/d):0}%`;
+}
+/** Короткая подсказка поверх видео: громкость, перемотка, скорость. */
+function playerOsd(text){let o=$("wpOsd");if(!o)return;o.textContent=text;o.classList.add("on");clearTimeout(o.timer);o.timer=setTimeout(()=>o.classList.remove("on"),900)}
+function playerVolume(delta){let v=$("wpVideo");v.muted=false;v.volume=Math.min(1,Math.max(0,Math.round((v.volume+delta)*20)/20));$("wpVolume").value=String(v.volume);playerOsd(`Громкость ${Math.round(v.volume*100)}%`)}
+/** Название серии из имени файла без номера, качества и тегов релиза. */
+function playerEpisodeName(x){
+ let n=String(x?.name||x?.rel||"").split(/[\\/]/).pop().replace(/\.[^.]+$/,""),m=n.match(/(?:s\d{1,3}[ ._-]*e\d{1,4}|\b\d{1,2}x\d{1,3}\b|(?:серия|episode|ep)[ ._-]*\d+)(.*)$/i);
+ let t=(m?m[1]:"").replace(/\[[^\]]*\]|\([^)]*\)/g," ").replace(/[._]+/g," ").replace(/\b(?:2160p|1080p|720p|480p|web-?dl|web-?rip|bd-?rip|hdtv|x26[45]|h ?26[45]|hevc|avc|aac|ac3|10bit)\b.*$/i,"").replace(/^[\s\-–—:]+|[\s\-–—:]+$/g,"").replace(/\s{2,}/g," ");
+ return t.length>1&&!/^\d+$/.test(t)?t:"";
 }
 /** Перемотать локальный буфер либо запросить поток с новой позиции. */
 async function seekWebPlayer(position){
@@ -1783,40 +1823,61 @@ function recoverWebPlayer(){
  let now=Date.now();if(now-(owner.lastRecovery||0)<30000)return;
  if((owner.recoveries||0)>=3){owner.wantsPlay=false;$("wpStatus").textContent="Соединение прерывается. Нажми воспроизведение или выбери меньший поток.";return}
  let position=owner.ready?playerPosition():owner.lastPosition;
- owner.lastRecovery=now;owner.recoveries=(owner.recoveries||0)+1;
+ owner.lastRecovery=now;owner.recoveries=(owner.recoveries||0)+1;owner.stalls=(owner.stalls||0)+1;
+ // Второй обрыв за серию — канал не тянет: дальше 480p. Выбор не сохраняется, следующая серия снова начнёт с «Авто».
+ let quality=$("wpQuality");if(owner.stalls>=2&&quality&&!quality.disabled&&quality.value!=="480"){$("wpCompatible").checked=true;quality.value="480";$("wpBitrate").value="0";toast("Связь нестабильна — переключаю на 480p")}
  savePlayerProgress();startPlayerSource(position||0,true);
 }
-/** Показать одну панель, сохраняя доступ к плееру и фокус кнопки. */
-/** Панель глав и пропуск работают только с проверенными временными метками файла. */
-function setupCinemaPlayer(modal){if(uiSkin()!=="cinematic")return;let chapters=document.createElement("section");chapters.id="wpChaptersPanel";chapters.className="wpDrawer";chapters.hidden=true;chapters.setAttribute("aria-label","Главы видео");chapters.innerHTML=`<div class="wpDrawerHead"><div><small>НАВИГАЦИЯ</small><h2>Главы видео</h2></div><button class="wpIconBtn" id="wpChaptersClose" aria-label="Закрыть главы">${icon("ic-close")}</button></div><div id="wpChapterList" class="wpChapterList"></div>`;modal.querySelector(".webPlayerBox").append(chapters);let toggle=document.createElement("button");toggle.id="wpChaptersToggle";toggle.className="wpIconBtn";toggle.setAttribute("aria-label","Главы видео");toggle.setAttribute("aria-expanded","false");toggle.innerHTML=icon("ic-episodes");modal.querySelector(".wpActions").prepend(toggle);toggle.onclick=()=>{renderCinemaChapters();togglePlayerPanel("wpChaptersPanel")};$("wpChaptersClose").onclick=()=>{togglePlayerPanel();toggle.focus()};let skip=document.createElement("button");skip.id="wpSkip";skip.className="wpSkip";skip.hidden=true;modal.querySelector(".webPlayerBox").append(skip);skip.onclick=()=>{let chapter=webPlayer?.skipChapter;if(chapter){webPlayer.skipChapter=null;skip.hidden=true;seekWebPlayer(Number(chapter.end)+.3)}}}
 /** Названия заставок и титров совпадают с распознаванием в Android. */
 function cinemaSkipChapter(chapters,position){return (chapters||[]).find(c=>Number.isFinite(Number(c.start))&&Number.isFinite(Number(c.end))&&Number(c.end)>Number(c.start)&&position>=Number(c.start)&&position<Number(c.end)-2&&/(^|[^a-zа-яё])(op|opening|intro|заставк|опенинг|начальн|ed|ending|outro|credits|эндинг|титры|концовк)/i.test(c.title||""))||null}
-/** Обновляет доступность пропуска по текущей позиции, а не по таймеру. */
-function updateCinemaSkip(position){let button=$("wpSkip");if(!button||!webPlayer)return;let chapter=cinemaSkipChapter(webPlayer.session?.chapters,position);webPlayer.skipChapter=chapter;button.hidden=!chapter||$("webPlayerModal").classList.contains("wpPanelOpen");if(chapter){let label=/(ed|ending|outro|credits|эндинг|титры|концовк)/i.test(chapter.title)?"Пропустить титры":"Пропустить заставку";button.innerHTML=icon("ic-skip-next")+`<span>${label}</span>`}}
-/** Выбор главы сохраняет сценарий просмотра и закрывает панель. */
-function renderCinemaChapters(){let host=$("wpChapterList");if(!host)return;let chapters=webPlayer?.session?.chapters||[];host.innerHTML=chapters.map((x,i)=>`<button class="cineChapter" data-chapter="${i}"><span>${playerClock(x.start)}</span><b>${esc(x.title)}</b>${icon("ic-play")}</button>`).join("")||'<p>В этом файле нет глав.</p>';host.querySelectorAll("button").forEach(b=>b.onclick=()=>{let c=chapters[+b.dataset.chapter];togglePlayerPanel();seekWebPlayer(Number(c.start))})}
+/** Пропуск по текущей позиции; карточка «Далее» его заменяет. */
+function updateCinemaSkip(position){let button=$("wpSkip");if(!button||!webPlayer)return;let chapter=cinemaSkipChapter(webPlayer.session?.chapters,position);webPlayer.skipChapter=chapter;button.hidden=!chapter||!$("wpUpNext").hidden||$("webPlayerModal").classList.contains("wpPanelOpen");if(chapter){let label=/(ed|ending|outro|credits|эндинг|титры|концовк)/i.test(chapter.title)?"Пропустить титры":"Пропустить заставку";button.innerHTML=icon("ic-skip-next")+`<span>${label}</span>`}}
+/** Выбор главы закрывает панель и перематывает. */
+function renderCinemaChapters(){let host=$("wpChapterList");if(!host)return;let chapters=webPlayer?.session?.chapters||[],p=playerPosition();host.innerHTML=chapters.map((x,i)=>`<button class="cineChapter ${p>=x.start&&p<x.end?'current':''}" data-chapter="${i}"><span>${playerClock(x.start)}</span><b>${esc(x.title)}</b>${icon("ic-play")}</button>`).join("")||'<p>В этом файле нет глав.</p>';host.querySelectorAll("button").forEach(b=>b.onclick=()=>{let c=chapters[+b.dataset.chapter];togglePlayerPanel();seekWebPlayer(Number(c.start))})}
+/** Показать одну панель, сохраняя доступ к плееру и фокус кнопки. */
 function togglePlayerPanel(panel=""){
  let modal=$("webPlayerModal");if(!modal)return;
  let opening=panel&&$(panel).hidden;
- ["wpEpisodesPanel","wpSettingsPanel","wpChaptersPanel"].forEach(id=>{if($(id))$(id).hidden=!(opening&&id===panel)});if($("wpChaptersToggle"))$("wpChaptersToggle").setAttribute("aria-expanded",String(opening&&panel==="wpChaptersPanel"));
- $("wpEpisodesToggle").setAttribute("aria-expanded",String(opening&&panel==="wpEpisodesPanel"));
- $("wpSettingsToggle").setAttribute("aria-expanded",String(opening&&panel==="wpSettingsPanel"));
+ modal.querySelectorAll(".wpDrawer").forEach(d=>d.hidden=!(opening&&d.id===panel));
+ modal.querySelectorAll("[aria-controls]").forEach(b=>b.setAttribute("aria-expanded",String(opening&&b.getAttribute("aria-controls")===panel)));
  modal.classList.toggle("wpPanelOpen",!!opening);modal.classList.remove("wpIdle");
- if(uiSkin()==="cinematic")updateCinemaSkip(playerPosition());
- if(opening)$(panel).querySelector("button")?.focus();
+ updateUpNext(playerPosition());updateCinemaSkip(playerPosition());
+ if(!opening)return;
+ if(panel==="wpSettingsPanel")renderPlayerChips();
+ let current=$(panel).querySelector(".current,[aria-pressed=true]");current?.scrollIntoView({block:"center"});(current||$(panel).querySelector("button"))?.focus({preventScroll:true});
 }
-/** Карточки скачанных серий с кадром, прогрессом и фильтром сезона. */
+/** Кнопки-варианты поверх скрытых select: значение и обработчики остаются в select. */
+function renderPlayerChips(){
+ document.querySelectorAll("#wpSettingsPanel select").forEach(sel=>{
+  let host=sel.nextElementSibling;if(!host?.classList.contains("wpChips"))return;
+  host.innerHTML=[...sel.options].map(o=>`<button type="button" class="wpChip" data-value="${esc(o.value)}" aria-pressed="${o.value===sel.value}" ${sel.disabled?"disabled":""}>${esc(o.textContent)}</button>`).join("");
+  host.querySelectorAll("button").forEach(b=>b.onclick=()=>{if(sel.value===b.dataset.value)return;sel.value=b.dataset.value;sel.onchange?.();renderPlayerChips()});
+ });
+}
+/** Список серий выбранного сезона: кадр, номер, название из файла и прогресс. */
 function renderPlayerEpisodes(data,season){
- let owner=webPlayer;if(!owner?.session)return;
- let files=data.items||[],seasons=[...new Set(files.map(x=>Number(x.season)||0))].sort((a,b)=>a-b);
+ let owner=webPlayer;if(!owner?.session)return;owner.episodes=data.items||[];
+ let files=owner.episodes,seasons=[...new Set(files.map(x=>Number(x.season)||0))].sort((a,b)=>a-b);
  if(season===undefined)season=Number(files.find(x=>x.path===owner.session.file)?.season)||0;
- $("wpSeasons").innerHTML=seasons.map(n=>`<button class="softBtn ${n===season?'active':''}" data-season="${n}">${n?'Сезон '+n:'Видео'}</button>`).join("");
+ $("wpSeasons").hidden=seasons.length<2;
+ $("wpSeasons").innerHTML=seasons.map(n=>`<button class="wpChip" data-season="${n}" aria-pressed="${n===season}">${n?'Сезон '+n:'Видео'}</button>`).join("");
  $("wpSeasons").querySelectorAll("button").forEach(b=>b.onclick=()=>renderPlayerEpisodes(data,Number(b.dataset.season)));
- $("wpEpisodeGrid").innerHTML=files.filter(x=>(Number(x.season)||0)===season).map(x=>{
-  let index=files.indexOf(x),current=x.path===owner.session.file,label=`Серия ${x.episode||files.filter(y=>(Number(y.season)||0)===season).indexOf(x)+1}`,progress=x.duration?Math.min(100,100*x.position/x.duration):Number(x.progress)||0;
-  return `<button class="wpEpisode ${current?'current':''}" data-index="${index}" aria-current="${current?'true':'false'}" title="${esc(x.name||x.rel)}"><div class="wpEpisodeArt"><img loading="lazy" src="${esc(x.thumb||'/api/player/thumbnail?path='+encodeURIComponent(x.path))}" alt="Кадр серии"><span>${current?'Сейчас смотрите':x.completed?'Просмотрено':'▶'}</span><i style="width:${progress}%"></i></div><b>${esc(label)}</b><small>${x.duration?playerClock(x.duration):esc(x.rel||'')}</small></button>`;
+ let list=files.filter(x=>(Number(x.season)||0)===season),watched=list.filter(x=>x.completed).length;
+ $("wpEpisodesCount").textContent=`${list.length} ${plural(list.length,"серия","серии","серий")}${watched?` · просмотрено ${watched}`:""}`;
+ $("wpEpisodeGrid").innerHTML=list.map((x,i)=>{
+  let index=files.indexOf(x),current=x.path===owner.session.file,progress=x.duration?Math.min(100,100*x.position/x.duration):Number(x.progress)||0,name=playerEpisodeName(x);
+  let meta=current?"Сейчас смотрите":x.completed?"Просмотрено":progress>1&&x.duration?`Осталось ${playerClock(x.duration-x.position)}`:x.sizeHuman||"";
+  return `<button class="wpEpisode ${current?'current':''} ${x.completed?'done':''}" data-index="${index}" aria-current="${current}" title="${esc(x.name||x.rel)}"><span class="wpEpisodeArt"><img loading="lazy" src="${esc(x.thumb||'/api/player/thumbnail?path='+encodeURIComponent(x.path))}" alt="">${current?`<span>${icon("ic-play")}</span>`:x.completed?`<span>${icon("ic-check")}</span>`:""}${progress&&!x.completed?`<i style="width:${progress}%"></i>`:""}</span><span class="wpEpisodeText"><b>Серия ${x.episode||i+1}</b>${name?`<em>${esc(name)}</em>`:""}<small>${esc(meta)}</small></span></button>`;
  }).join("")||'<p>В этом сезоне нет видео.</p>';
  $("wpEpisodeGrid").querySelectorAll("button").forEach(b=>b.onclick=()=>openWebPlayer(owner.project,files[Number(b.dataset.index)].path,true));
+}
+/** Карточка следующей серии за 30 секунд до конца. */
+function updateUpNext(p){
+ let card=$("wpUpNext"),o=webPlayer;if(!card||!o?.session)return;
+ let s=o.session,d=s.duration||$("wpVideo").duration,i=s.items.findIndex(x=>x.path===s.file),next=s.items[i+1];
+ let show=!!next&&!o.upNextClosed&&d>90&&d-p<=30&&!$("webPlayerModal").classList.contains("wpPanelOpen");
+ if(show&&card.hidden){let info=(o.episodes||[]).find(x=>x.path===next.path)||next;card.querySelector("img").src=info.thumb||'/api/player/thumbnail?path='+encodeURIComponent(next.path);card.querySelector("b").textContent=`${next.season?'Сезон '+next.season+' · ':''}Серия ${next.episode||i+2}`;card.querySelector("em").textContent=playerEpisodeName(info)}
+ card.hidden=!show;
 }
 /** Обновить пиктограммы без удаления доступных названий кнопок. */
 function syncPlayerButtons(){
@@ -1838,54 +1899,81 @@ function playerSubtitleLabel(session,subtitle){let stem=session.file.split(/[\\/
 async function openWebPlayer(project,file="",reuse=false){
  let modal=reuse?$("webPlayerModal"):null,prefs=modal?{volume:$("wpVideo").volume,muted:$("wpVideo").muted,autoNext:$("wpAutoNext").checked,quality:$("wpQuality").value,bitrate:$("wpBitrate").value,audio:$("wpAudio").value}:null;
  if(modal&&webPlayer){savePlayerProgress();stopPlayerSource();clearInterval(webPlayer.timer);clearTimeout(webPlayer.hudTimer);webPlayer=null}else{closeWebPlayer(false);modal=document.createElement("div");modal.id="webPlayerModal"}
- let token=++webPlayerToken;modal.className="webPlayerModal";
- modal.innerHTML=`<div class="webPlayerBox"><div class="wpHead"><div class="wpHeading"><small>MEDIAHUB</small><b id="wpTitle">Открываю проект…</b></div><button id="wpClose" class="wpIconBtn" aria-label="Закрыть плеер" title="Закрыть">${icon("ic-close")}</button></div><video id="wpVideo" playsinline preload="metadata" tabindex="0"></video><div class="wpCenter"><button id="wpCenterPlay" class="wpCenterPlay" aria-label="Воспроизвести" title="Воспроизвести">${icon("ic-play")}</button></div><div class="wpBottom"><div class="wpTimeline"><input id="wpSeek" aria-label="Позиция просмотра" type="range" min="0" max="1" step="1" value="0"></div><div class="wpControls"><div class="wpTransport"><button id="wpPlay" class="wpIconBtn" aria-label="Воспроизвести" title="Воспроизвести (Пробел)">${icon("ic-play")}</button><button id="wpPrevious" class="wpIconBtn" aria-label="Предыдущая серия" title="Предыдущая серия">${icon("ic-skip-previous")}</button><button id="wpBackTen" class="wpIconBtn wpSeekBtn" aria-label="Назад на 10 секунд" title="Назад на 10 секунд">${icon("ic-back-ten")}</button><button id="wpForwardTen" class="wpIconBtn wpSeekBtn" aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд">${icon("ic-forward-ten")}</button><div class="wpVolumeGroup"><button id="wpMute" class="wpIconBtn" aria-label="Выключить звук" title="Выключить звук">${icon("ic-volume")}</button><label class="wpVolumeLabel"><span class="wpSrOnly">Громкость</span><input id="wpVolume" aria-label="Громкость" type="range" min="0" max="1" step="0.05" value="1"></label></div><span id="wpTime" class="wpTime">00:00 / 00:00</span></div><div class="wpActions"><button id="wpNext" class="wpIconBtn wpNextBtn" aria-label="Следующая серия" title="Следующая серия">${icon("ic-skip-next")}<span>Следующая</span></button><button id="wpEpisodesToggle" class="wpIconBtn" aria-label="Серии" title="Серии" aria-expanded="false" aria-controls="wpEpisodesPanel">${icon("ic-episodes")}</button><button id="wpSettingsToggle" class="wpIconBtn" aria-label="Настройки" title="Настройки" aria-expanded="false" aria-controls="wpSettingsPanel">${icon("ic-settings")}</button><button id="wpFull" class="wpIconBtn" aria-label="Полный экран" title="Полный экран">${icon("ic-fullscreen")}</button></div></div><div class="wpPlaybackStatus"><span id="wpStatus" role="status">Читаю файлы…</span></div></div><section id="wpEpisodesPanel" class="wpDrawer" hidden aria-label="Выбор серии"><div class="wpDrawerHead"><div><small>ПЛЕЙЛИСТ</small><h2>Серии</h2></div><button class="wpIconBtn wpDrawerClose" aria-label="Закрыть выбор серии">${icon("ic-close")}</button></div><div id="wpSeasons" class="wpSeasons"></div><div id="wpEpisodeGrid" class="wpEpisodeGrid">Загружаю превью…</div></section><section id="wpSettingsPanel" class="wpDrawer" hidden aria-label="Настройки просмотра"><div class="wpDrawerHead"><div><small>НАСТРОЙКИ</small><h2>Ваш просмотр</h2></div><button class="wpIconBtn wpDrawerClose" aria-label="Закрыть настройки">${icon("ic-close")}</button></div><div class="wpOptions"><label>Качество<select id="wpQuality"><option value="auto">Авто</option></select></label><label>Скорость просмотра<select id="wpSpeed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label><label>Скорость потока<select id="wpBitrate"><option value="0">Без лимита</option><option value="1000">1 Мбит/с</option><option value="2000">2 Мбит/с</option><option value="4000">4 Мбит/с</option><option value="8000">8 Мбит/с</option><option value="12000">12 Мбит/с</option><option value="20000">20 Мбит/с</option></select></label><label>Серия / файл<select id="wpFiles"></select></label><label>Звуковая дорожка<select id="wpAudio"></select></label><label>Субтитры<select id="wpSubtitles"><option value="">Выключены</option></select></label></div><div class="wpFooter"><label><input id="wpCompatible" type="checkbox"> Совместимый режим</label><label><input id="wpAutoNext" type="checkbox" checked> Следующая серия автоматически</label></div><p class="wpSettingsHint">Пробел — пауза · ← / → — 10 секунд.<br>При частой буферизации выберите 480p.</p></section></div>`;
- if(!modal.isConnected)document.body.append(modal);webPlayer={project,offset:0,ready:false};setupCinemaPlayer(modal);
- if(prefs){$("wpVolume").value=String(prefs.volume);$("wpVideo").volume=prefs.volume;$("wpVideo").muted=prefs.muted}
- $("wpEpisodesToggle").onclick=()=>togglePlayerPanel("wpEpisodesPanel");$("wpSettingsToggle").onclick=()=>togglePlayerPanel("wpSettingsPanel");
- modal.querySelectorAll(".wpDrawerClose").forEach(b=>b.onclick=()=>{let episodes=!$("wpEpisodesPanel").hidden;togglePlayerPanel();$(episodes?"wpEpisodesToggle":"wpSettingsToggle").focus()});
- let v=$("wpVideo");$("wpClose").onclick=closeWebPlayer;syncPlayerButtons();
+ let token=++webPlayerToken;modal.className="webPlayerModal wpPaused wpBusy";
+ let title=watchProject?.item?.path===project&&watchProject.item.title||String(project).split(/[\\/]/).filter(Boolean).pop()||"MediaHub";
+ const chips=(label,select,stack="")=>`<div class="wpField"><span>${label}</span>${select}<div class="wpChips ${stack}"></div></div>`;
+ modal.innerHTML=`<div class="webPlayerBox"><video id="wpVideo" playsinline preload="metadata" tabindex="0"></video><div class="wpSpinner" aria-hidden="true"></div><div id="wpOsd" class="wpOsd" aria-hidden="true"></div><div class="wpCenter"><button id="wpCenterPlay" class="wpCenterPlay" aria-label="Воспроизвести" title="Воспроизвести">${icon("ic-play")}</button></div>
+<div class="wpHead"><button id="wpClose" class="wpIconBtn wpBack" aria-label="Закрыть плеер" title="Закрыть (Esc)">${icon("ic-chevron-left")}</button><div class="wpHeading"><small class="wpBrand"><img src="/static/favicon.svg" alt="">MediaHub</small><b id="wpTitle">${esc(title)}</b><span id="wpSubtitle">Открываю…</span></div></div>
+<button id="wpSkip" class="wpSkip" hidden></button>
+<aside id="wpUpNext" class="wpUpNext" hidden aria-label="Следующая серия"><img alt=""><div><small>Далее</small><b></b><em></em><div class="wpUpNextActions"><button id="wpUpNextPlay" class="wpChip" aria-pressed="true">${icon("ic-play")}Смотреть</button><button id="wpUpNextClose" class="wpChip">Скрыть</button></div></div></aside>
+<div class="wpBottom"><div class="wpTimeline"><span id="wpTimeNow">00:00</span><div class="wpSeekWrap"><div id="wpBuffered"></div><input id="wpSeek" aria-label="Позиция просмотра" type="range" min="0" max="1" step="1" value="0"><div id="wpMarks"></div><output id="wpSeekTip"></output></div><span id="wpTimeTotal">--:--</span></div>
+<div class="wpControls"><div class="wpTransport"><button id="wpPlay" class="wpIconBtn wpPlayBtn" aria-label="Воспроизвести" title="Воспроизвести (Пробел)">${icon("ic-play")}</button><button id="wpBackTen" class="wpIconBtn wpSeekBtn" aria-label="Назад на 10 секунд" title="Назад на 10 секунд (←)">${icon("ic-back-ten")}</button><button id="wpForwardTen" class="wpIconBtn wpSeekBtn" aria-label="Вперёд на 10 секунд" title="Вперёд на 10 секунд (→)">${icon("ic-forward-ten")}</button><div class="wpVolumeGroup"><button id="wpMute" class="wpIconBtn" aria-label="Выключить звук" title="Выключить звук (M)">${icon("ic-volume")}</button><label class="wpVolumeLabel"><span class="wpSrOnly">Громкость</span><input id="wpVolume" aria-label="Громкость" type="range" min="0" max="1" step="0.05" value="1"></label></div><span class="wpPlaybackStatus" id="wpStatus" role="status">Читаю файлы…</span></div>
+<div class="wpActions"><button id="wpPrevious" class="wpIconBtn wpEpisodeNav" aria-label="Предыдущая серия" title="Предыдущая серия (P)">${icon("ic-skip-previous")}</button><button id="wpNext" class="wpIconBtn wpNextBtn wpEpisodeNav" aria-label="Следующая серия" title="Следующая серия (N)">${icon("ic-skip-next")}<span>Далее</span></button><button id="wpChaptersToggle" class="wpIconBtn" hidden aria-label="Главы" title="Главы" aria-expanded="false" aria-controls="wpChaptersPanel">${icon("ic-chapters")}</button><button id="wpEpisodesToggle" class="wpIconBtn wpEpisodesBtn wpEpisodeNav" aria-label="Серии" title="Серии" aria-expanded="false" aria-controls="wpEpisodesPanel">${icon("ic-episodes")}<span>Серии</span></button><button id="wpSettingsToggle" class="wpIconBtn" aria-label="Настройки" title="Настройки" aria-expanded="false" aria-controls="wpSettingsPanel">${icon("ic-settings")}</button><button id="wpFull" class="wpIconBtn" aria-label="Полный экран" title="Полный экран (F)">${icon("ic-fullscreen")}</button></div></div></div>
+<section id="wpEpisodesPanel" class="wpDrawer" hidden aria-label="Выбор серии"><div class="wpDrawerHead"><div><small id="wpEpisodesCount">Плейлист</small><h2>Серии</h2></div><button class="wpIconBtn wpDrawerClose" aria-label="Закрыть выбор серии">${icon("ic-close")}</button></div><div id="wpSeasons" class="wpSeasons"></div><div id="wpEpisodeGrid" class="wpEpisodeGrid">Загружаю список…</div></section>
+<section id="wpChaptersPanel" class="wpDrawer" hidden aria-label="Главы видео"><div class="wpDrawerHead"><div><small>Навигация</small><h2>Главы</h2></div><button class="wpIconBtn wpDrawerClose" aria-label="Закрыть главы">${icon("ic-close")}</button></div><div id="wpChapterList" class="wpChapterList"></div></section>
+<section id="wpSettingsPanel" class="wpDrawer" hidden aria-label="Настройки просмотра"><div class="wpDrawerHead"><div><small id="wpSettingsScope">Настройки</small><h2>Просмотр</h2></div><button class="wpIconBtn wpDrawerClose" aria-label="Закрыть настройки">${icon("ic-close")}</button></div><div class="wpOptions">
+${chips("Качество",'<select id="wpQuality"><option value="auto">Авто</option></select>')}
+${chips("Скорость",'<select id="wpSpeed"><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>')}
+${chips("Озвучка",'<select id="wpAudio"></select>',"wpStack")}
+${chips("Субтитры",'<select id="wpSubtitles"><option value="">Выключены</option></select>',"wpStack")}
+<label class="wpSwitch"><span>Следующая серия автоматически</span><input id="wpAutoNext" type="checkbox" checked></label>
+<details class="wpMore"><summary>Если видео тормозит</summary><label class="wpSwitch"><span>Совместимый режим<small>сервер перекодирует видео под браузер</small></span><input id="wpCompatible" type="checkbox"></label>${chips("Скорость потока",'<select id="wpBitrate"><option value="0">Без лимита</option><option value="1000">1 Мбит/с</option><option value="2000">2 Мбит/с</option><option value="4000">4 Мбит/с</option><option value="8000">8 Мбит/с</option><option value="12000">12 Мбит/с</option><option value="20000">20 Мбит/с</option></select>')}</details>
+</div><p class="wpSettingsHint"><kbd>Пробел</kbd> пауза · <kbd>←</kbd><kbd>→</kbd> 10 секунд · <kbd>↑</kbd><kbd>↓</kbd> громкость · <kbd>F</kbd> весь экран · <kbd>M</kbd> звук · <kbd>N</kbd> следующая серия</p></section></div>`;
+ if(!modal.isConnected)document.body.append(modal);webPlayer={project,offset:0,ready:false};applyCinematicIcons(modal);
+ let v=$("wpVideo"),saved=null;try{saved=JSON.parse(localStorage.getItem("mhPlayerVolume")||"null")}catch(e){}
+ let volume=prefs||saved;if(volume){v.volume=Math.min(1,Math.max(0,Number(volume.volume)||0));v.muted=!!volume.muted;$("wpVolume").value=String(v.volume)}
+ $("wpEpisodesToggle").onclick=()=>togglePlayerPanel("wpEpisodesPanel");$("wpSettingsToggle").onclick=()=>togglePlayerPanel("wpSettingsPanel");$("wpChaptersToggle").onclick=()=>{renderCinemaChapters();togglePlayerPanel("wpChaptersPanel")};
+ modal.querySelectorAll(".wpDrawerClose").forEach(b=>b.onclick=()=>{let open=modal.querySelector(".wpDrawer:not([hidden])");togglePlayerPanel();modal.querySelector(`[aria-controls="${open?.id}"]`)?.focus()});
+ $("wpSettingsPanel").addEventListener("change",()=>renderPlayerChips());
+ $("wpClose").onclick=()=>closeWebPlayer();syncPlayerButtons();
+ $("wpSkip").onclick=()=>{let chapter=webPlayer?.skipChapter;if(chapter){webPlayer.skipChapter=null;$("wpSkip").hidden=true;seekWebPlayer(Number(chapter.end)+.3)}};
+ $("wpUpNextClose").onclick=()=>{if(webPlayer)webPlayer.upNextClosed=true;$("wpUpNext").hidden=true};
  $("wpPlay").onclick=()=>{if(!webPlayer.ready)return;v.paused?v.play().catch(()=>{}):v.pause()};
  $("wpFull").onclick=()=>{document.fullscreenElement?document.exitFullscreen():modal.requestFullscreen().catch(()=>toast("Полный экран недоступен",true))};
- $("wpCenterPlay").onclick=()=>$("wpPlay").click();$("wpBackTen").onclick=()=>seekWebPlayer(playerPosition()-10);$("wpForwardTen").onclick=()=>seekWebPlayer(playerPosition()+10);
+ $("wpCenterPlay").onclick=()=>$("wpPlay").click();
+ $("wpBackTen").onclick=()=>{seekWebPlayer(playerPosition()-10);playerOsd("− 10 сек")};$("wpForwardTen").onclick=()=>{seekWebPlayer(playerPosition()+10);playerOsd("+ 10 сек")};
  $("wpMute").onclick=()=>{v.muted=!v.muted;syncPlayerButtons()};
- $("wpVolume").oninput=e=>{v.volume=Number(e.target.value);v.muted=false;syncPlayerButtons()};v.onvolumechange=syncPlayerButtons;
- $("wpSeek").oninput=()=>{if(webPlayer)webPlayer.seeking=true};
+ $("wpVolume").oninput=e=>{v.volume=Number(e.target.value);v.muted=false;syncPlayerButtons()};
+ v.onvolumechange=()=>{syncPlayerButtons();try{localStorage.setItem("mhPlayerVolume",JSON.stringify({volume:v.volume,muted:v.muted}))}catch(e){}};
+ let wrap=modal.querySelector(".wpSeekWrap"),tip=$("wpSeekTip");
+ wrap.onpointermove=e=>{let s=webPlayer?.session,d=s?.duration||v.duration,r=wrap.getBoundingClientRect();if(!d||!r.width)return;let x=Math.min(Math.max(0,e.clientX-r.left),r.width),t=d*x/r.width,c=(s.chapters||[]).find(c=>t>=c.start&&t<c.end);tip.style.left=Math.min(Math.max(x,44),r.width-44)+"px";tip.innerHTML=(c?`<small>${esc(c.title)}</small>`:"")+playerClock(t)};
+ $("wpSeek").oninput=e=>{if(webPlayer)webPlayer.seeking=true;let d=Number(e.target.max)||1;e.target.style.setProperty("--seek",`${100*e.target.value/d}%`);$("wpTimeNow").textContent=playerClock(Number(e.target.value))};
  $("wpSeek").onchange=e=>{if(webPlayer)webPlayer.seeking=false;seekWebPlayer(Number(e.target.value))};
- $("wpFiles").onchange=e=>openWebPlayer(project,e.target.value,true);
  $("wpAudio").onchange=()=>{let t=webPlayer?.session?.audio.find(x=>String(x.index)===$("wpAudio").value);if(t)saveWebPlayerPreferences({audioLabel:t.label,audioLanguage:t.language||''});savePlayerProgress();let p=playerPosition();$("wpCompatible").checked=true;startPlayerSource(p,!v.paused)};
  $("wpCompatible").onchange=()=>{if(!$("wpCompatible").checked){$("wpBitrate").value="0";$("wpQuality").value="auto"}savePlayerProgress();startPlayerSource(playerPosition(),!v.paused)};
  $("wpBitrate").onchange=()=>{savePlayerProgress();$("wpCompatible").checked=true;startPlayerSource(playerPosition(),!v.paused)};
  $("wpQuality").onchange=()=>{savePlayerProgress();let p=playerPosition();$("wpCompatible").checked=true;startPlayerSource(p,!v.paused)};
  $("wpSubtitles").onchange=()=>{let s=webPlayer?.session,t=s?.subtitles.find(x=>x.path===$("wpSubtitles").value);saveWebPlayerPreferences(t?{textEnabled:true,textLabel:playerSubtitleLabel(s,t),textLanguage:'',textRoleFlags:0}:{textEnabled:false});webPlayer?.tracks?.()};
- $("wpSpeed").onchange=()=>{v.defaultPlaybackRate=+$("wpSpeed").value;v.playbackRate=+$("wpSpeed").value;saveWebPlayerPreferences({speed:+$("wpSpeed").value})};
+ $("wpSpeed").onchange=()=>{v.defaultPlaybackRate=+$("wpSpeed").value;v.playbackRate=+$("wpSpeed").value;playerOsd(`Скорость ${$("wpSpeed").value}×`);saveWebPlayerPreferences({speed:+$("wpSpeed").value})};
  $("wpAutoNext").onchange=()=>saveWebPlayerPreferences({autoplayNext:$("wpAutoNext").checked});
  ["wpQuality","wpBitrate","wpCompatible"].forEach(id=>{let apply=$(id).onchange;$(id).onchange=()=>{apply();saveWebPlayerPreferences({quality:$("wpQuality").value,bitrate:+$("wpBitrate").value,compatible:$("wpCompatible").checked})}});
  const adjacent=step=>{let s=webPlayer?.session;if(!s)return;let i=s.items.findIndex(x=>x.path===s.file);if(i>=0&&s.items[i+step])openWebPlayer(project,s.items[i+step].path,true)};
- $("wpPrevious").onclick=()=>adjacent(-1);$("wpNext").onclick=()=>adjacent(1);
- v.ontimeupdate=()=>{if(!webPlayer?.ready||webPlayer.seeking)return;let duration=webPlayer.session.duration||v.duration,p=playerPosition();updateCinemaSkip(p);$("wpSeek").max=String(Number.isFinite(duration)?duration:1);$("wpSeek").value=String(p);$("wpTime").textContent=`${playerClock(p)} / ${playerClock(duration)}`;$("wpSeek").style.setProperty("--seek",`${Math.min(100,100*p/Math.max(1,duration))}%`)};
- const showControls=()=>{if(!webPlayer)return;modal.classList.remove("wpIdle");clearTimeout(webPlayer.hudTimer);webPlayer.hudTimer=setTimeout(()=>{if(webPlayer&&webPlayer.ready&&!v.paused&&!modal.classList.contains("wpPanelOpen")&&!modal.querySelector("button:focus-visible,input:focus,select:focus"))modal.classList.add("wpIdle")},2800)};
+ $("wpPrevious").onclick=()=>adjacent(-1);$("wpNext").onclick=()=>adjacent(1);$("wpUpNextPlay").onclick=()=>adjacent(1);
+ v.ontimeupdate=()=>{if(!webPlayer?.ready||webPlayer.seeking)return;let p=playerPosition();updatePlayerTime(p,webPlayer.session.duration||v.duration);updateUpNext(p);updateCinemaSkip(p)};
+ v.onprogress=()=>{if(webPlayer?.ready&&!webPlayer.seeking)updatePlayerTime(playerPosition(),webPlayer.session.duration||v.duration)};
+ const showControls=()=>{if(!webPlayer)return;modal.classList.remove("wpIdle");clearTimeout(webPlayer.hudTimer);webPlayer.hudTimer=setTimeout(()=>{if(webPlayer&&webPlayer.ready&&!v.paused&&!modal.classList.contains("wpPanelOpen")&&!modal.querySelector("button:focus-visible,input:focus-visible,select:focus"))modal.classList.add("wpIdle")},3000)};
  modal.onpointermove=showControls;modal.onpointerleave=()=>{if(webPlayer?.ready&&!v.paused&&!modal.classList.contains("wpPanelOpen"))modal.classList.add("wpIdle")};modal.onpointerdown=showControls;modal.onfocusin=showControls;modal.onkeydown=showControls;
  modal.onfullscreenchange=()=>{modal.classList.remove("wpIdle");syncPlayerButtons();if(!document.fullscreenElement&&webPlayer)webPlayer.fullscreenExit=Date.now();showControls()};
- v.onclick=()=>{v.focus();if(webPlayer?.ready)v.paused?v.play().catch(()=>{}):v.pause()};v.ondblclick=()=>$("wpFull").click();
- v.onplay=()=>{if(webPlayer){webPlayer.wantsPlay=true;webPlayer.lastMovement=Date.now()}syncPlayerButtons();showControls()};v.onpause=()=>{syncPlayerButtons();showControls();if(webPlayer?.ready&&!v.ended){webPlayer.wantsPlay=false;savePlayerProgress()}};
- v.onplaying=()=>{if(webPlayer?.ready)$("wpStatus").textContent=$("wpCompatible").checked?"Совместимый просмотр · "+($("wpQuality").value==="auto"?"авто":$("wpQuality").value):"Прямой просмотр"};
- v.onwaiting=()=>{showControls();if(webPlayer?.ready&&!v.paused)$("wpStatus").textContent="Буферизация… При частых паузах выбери качество 480p."};
+ v.onclick=()=>{v.focus();if(modal.classList.contains("wpPanelOpen")){togglePlayerPanel();return}if(webPlayer?.ready)v.paused?v.play().catch(()=>{}):v.pause()};v.ondblclick=()=>$("wpFull").click();
+ v.onplay=()=>{if(webPlayer){webPlayer.wantsPlay=true;webPlayer.lastMovement=Date.now()}syncPlayerButtons();showControls()};v.onpause=()=>{modal.classList.remove("wpBusy");syncPlayerButtons();showControls();if(webPlayer?.ready&&!v.ended){webPlayer.wantsPlay=false;savePlayerProgress()}};
+ v.oncanplay=()=>modal.classList.remove("wpBusy");
+ v.onplaying=()=>{modal.classList.remove("wpBusy");if(webPlayer?.ready)$("wpStatus").textContent=$("wpCompatible").checked?"Совместимый · "+($("wpQuality").value==="auto"?"авто":$("wpQuality").value+"p"):""};
+ v.onwaiting=()=>{showControls();if(webPlayer?.ready&&!v.paused){modal.classList.add("wpBusy");$("wpStatus").textContent="Буферизация… При частых паузах выбери 480p"}};
  v.onended=()=>{if(!webPlayer?.ready)return;if(webPlayer.session.duration&&playerPosition()<webPlayer.session.duration-5){$("wpStatus").textContent="Переподключаю поток…";recoverWebPlayer();return}webPlayer.ended=true;webPlayer.wantsPlay=false;savePlayerProgress(true);if($("wpAutoNext").checked)adjacent(1)};
- v.onerror=()=>{if(!webPlayer?.session||!v.getAttribute("src"))return;if(!$("wpCompatible").checked&&webPlayer.session.transcodeAvailable){let p=playerPosition();$("wpCompatible").checked=true;startPlayerSource(p)}else $("wpStatus").textContent="Видео не открылось. Попробуй другой браузер или совместимый режим."};
+ v.onerror=()=>{if(!webPlayer?.session||!v.getAttribute("src"))return;modal.classList.remove("wpBusy");if(!$("wpCompatible").checked&&webPlayer.session.transcodeAvailable){let p=playerPosition();$("wpCompatible").checked=true;startPlayerSource(p)}else $("wpStatus").textContent="Видео не открылось. Попробуй другой браузер или совместимый режим."};
  try{
   await webPlayerPreferencesSave;if(token!==webPlayerToken)return;
   let r=await fetch(`/api/player/session?path=${encodeURIComponent(project)}&file=${encodeURIComponent(file)}`),s=await r.json();if(token!==webPlayerToken)return;
   if(!r.ok)throw new Error(s.detail||"Не удалось открыть проект");webPlayer.session=s;
-  let current=s.items.find(x=>x.path===s.file),caption=current?.episode?`Сезон ${current.season||1} · Серия ${current.episode}`:`Сезон ${current?.season||1} · Серия ${s.items.filter(x=>x.season===current?.season).findIndex(x=>x.path===s.file)+1}`;
-  $("wpTitle").textContent=caption;$("wpTitle").title=current?.name||s.file;
+  let single=s.items.length<2,current=s.items.find(x=>x.path===s.file),number=current?.episode||s.items.filter(x=>x.season===current?.season).findIndex(x=>x.path===s.file)+1;
+  const caption=info=>{let name=playerEpisodeName(info);return single?name:[current?.season?`Сезон ${current.season}`:"",`Серия ${number}`,name].filter(Boolean).join(" · ")};
+  $("wpSubtitle").textContent=caption(current);$("wpTitle").title=current?.name||s.file;modal.classList.toggle("wpSingle",single);
   renderPlayerEpisodes({items:s.items});
-  fetch(`/api/player/project?path=${encodeURIComponent(project)}`).then(r=>r.ok?r.json():null).then(data=>{if(data&&token===webPlayerToken){$("wpTitle").textContent=(watchProject?.item?.path===project?watchProject.item.title+" · ":"")+caption;renderPlayerEpisodes(data)}}).catch(()=>{});
-  $("wpFiles").innerHTML=s.items.map(x=>`<option value="${esc(x.path)}" ${x.path===s.file?'selected':''}>${esc(x.rel)}</option>`).join("");
-  $("wpAudio").innerHTML=s.audio.map(x=>`<option value="${x.index}" ${x.index===(s.defaultAudio||0)?'selected':''}>${esc(x.label)} (${esc(x.codec)}${x.external?', отдельный файл':''})</option>`).join("")||'<option value="0">Без звука</option>';
+  fetch(`/api/player/project?path=${encodeURIComponent(project)}`).then(r=>r.ok?r.json():null).then(data=>{if(data&&token===webPlayerToken)renderPlayerEpisodes(data)}).catch(()=>{});
+  $("wpAudio").innerHTML=s.audio.map(x=>`<option value="${x.index}" ${x.index===(s.defaultAudio||0)?'selected':''}>${esc(x.label)}${x.external?' · отдельный файл':''}</option>`).join("")||'<option value="0">Без звука</option>';
   $("wpAudio").disabled=!s.transcodeAvailable||s.audio.length<2;
-  $("wpQuality").innerHTML='<option value="auto">Авто</option><option value="480">480p · быстрее</option><option value="720">720p</option>'+(s.remux?'<option value="original">Оригинал</option>':'');$("wpQuality").disabled=!s.transcodeAvailable;$("wpBitrate").disabled=!s.transcodeAvailable;
-  $("wpSubtitles").innerHTML='<option value="">Выключены</option>'+s.subtitles.map(x=>`<option value="${esc(x.path)}">${esc(x.label)}</option>`).join("");
+  $("wpQuality").innerHTML='<option value="auto">Авто</option><option value="480">480p</option><option value="720">720p</option>'+(s.remux?'<option value="original">Оригинал</option>':'');$("wpQuality").disabled=!s.transcodeAvailable;$("wpBitrate").disabled=!s.transcodeAvailable;
+  $("wpSubtitles").innerHTML='<option value="">Выключены</option>'+s.subtitles.map(x=>`<option value="${esc(x.path)}">${esc(playerSubtitleLabel(s,x)||x.label)}</option>`).join("");
   $("wpCompatible").checked=!s.direct;$("wpCompatible").disabled=!s.transcodeAvailable;
   let saved=s.preferences||{};$("wpBitrate").value=String(saved.bitrate||0);if([...$("wpQuality").options].some(x=>x.value===saved.quality))$("wpQuality").value=saved.quality;
   let audio=s.audio.find(x=>x.label===saved.audioLabel);if(audio)$("wpAudio").value=String(audio.index);
@@ -1893,8 +1981,11 @@ async function openWebPlayer(project,file="",reuse=false){
   if(saved.autoplayNext!==undefined)$("wpAutoNext").checked=saved.autoplayNext;
   $("wpSpeed").value=String(saved.speed||1);v.defaultPlaybackRate=saved.speed||1;v.playbackRate=saved.speed||1;
   if(s.transcodeAvailable&&(saved.compatible===true||(saved.compatible===undefined&&audio)||+$("wpBitrate").value||["480","720"].includes($("wpQuality").value)))$("wpCompatible").checked=true;
-  $("wpSettingsPanel").querySelector('.wpSettingsHint').prepend(document.createTextNode((s.preferencesLabel||'Для этого фильма')+' · настройки сохраняются автоматически. '));
+  $("wpSettingsScope").textContent=(s.preferencesLabel||'Для этого фильма')+' · сохраняются сами';
   if(s.audio.find(x=>String(x.index)===$("wpAudio").value)?.external&&s.transcodeAvailable)$("wpCompatible").checked=true;
+  renderPlayerChips();
+  let d=s.duration||0,chapters=s.chapters||[];$("wpChaptersToggle").hidden=!chapters.length;
+  $("wpMarks").innerHTML=d?chapters.filter(c=>c.start>1&&c.start<d-1).map(c=>`<i style="left:${100*c.start/d}%"></i>`).join(""):"";
   let index=s.items.findIndex(x=>x.path===s.file);$("wpPrevious").disabled=index<=0;$("wpNext").disabled=index<0||index===s.items.length-1;
   if(!s.direct&&!s.transcodeAvailable)throw new Error("Этот формат требует FFmpeg и FFprobe на сервере");
   webPlayer.timer=setInterval(()=>{
@@ -1904,13 +1995,17 @@ async function openWebPlayer(project,file="",reuse=false){
    if(owner.wantsPlay&&!owner.ended&&now-owner.lastMovement>30000)recoverWebPlayer();
   },5000);
   await startPlayerSource(s.position);
- }catch(e){if(token===webPlayerToken)$("wpStatus").textContent=e.message||"Ошибка плеера"}
+ }catch(e){if(token===webPlayerToken){modal.classList.remove("wpBusy");$("wpStatus").textContent=e.message||"Ошибка плеера"}}
 }
-window.addEventListener("pagehide",()=>savePlayerProgress());
+window.addEventListener("pagehide",()=>savePlayerProgress(false,true));
+// Мобильный браузер может выгрузить свёрнутую вкладку без pagehide.
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")savePlayerProgress(false,true)});
+// Клавиши по физическим кнопкам (e.code): работают и в русской раскладке.
 document.addEventListener("keydown",e=>{
- if(!webPlayer||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
- if(uiSkin()==="cinematic"&&($("webPlayerModal").classList.contains("wpPanelOpen")||e.target.closest("button")))return;
- if(e.key===" "||e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();if(e.key===" ")$("wpPlay").click();else seekWebPlayer(playerPosition()+(e.key==="ArrowRight"?10:-10))}
+ if(!webPlayer||e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if($("webPlayerModal").classList.contains("wpPanelOpen")||(e.target.closest?.("button,summary")&&["Space","Enter"].includes(e.code)))return;
+ const keys={Space:()=>$("wpPlay").click(),KeyK:()=>$("wpPlay").click(),ArrowLeft:()=>$("wpBackTen").click(),KeyJ:()=>$("wpBackTen").click(),ArrowRight:()=>$("wpForwardTen").click(),KeyL:()=>$("wpForwardTen").click(),ArrowUp:()=>playerVolume(.05),ArrowDown:()=>playerVolume(-.05),KeyM:()=>{$("wpMute").click();playerOsd($("wpVideo").muted?"Звук выключен":"Звук включён")},KeyF:()=>$("wpFull").click(),KeyN:()=>$("wpNext").click(),KeyP:()=>$("wpPrevious").click()};
+ if(!keys[e.code])return;e.preventDefault();keys[e.code]();
 });
 function closeMediaCard(){mediaCardToken++;pendingAddRequest=null;$("mediaModal").classList.add("hidden")}
 // Удаление тайтла работает одинаково из карточки и из строки библиотеки:
@@ -2196,7 +2291,8 @@ async function loadPendingTracked(){
 }
 async function loadDownloads(){
  if(downloadTimer){clearTimeout(downloadTimer);downloadTimer=null}
- let r=await fetch("/api/downloads"),j=await r.json();
+ // Сетевой сбой не должен навсегда останавливать обновление страницы: повторяем позже, прежний список остаётся.
+ let j;try{let r=await fetch("/api/downloads",{cache:"no-store"});j=await r.json();if(!r.ok)throw Error()}catch(e){if(activePage==="downloads"){clearTimeout(downloadTimer);downloadTimer=setTimeout(loadDownloads,10000)}return}
  $("downloads").innerHTML=!j.configured?"<div class='emptyState'>qBittorrent недоступен. Проверь «Настройки» → qBittorrent или настройки подключения.</div>":j.items.map(x=>`<article class="dl dlV18 ${x.meta?"hasMeta":""}">${x.meta?`<div class="dlPoster">${posterImg(x.meta.poster,x.meta.title||x.name)}</div>`:""}<div><b>${esc(x.meta?.title||x.name)}${x.meta?.year?` <small>${esc(x.meta.year)}</small>`:""}</b><small>${esc(x.category||"без категории")} · ${esc(x.state||"")}${x.owner&&x.owner!==window.mediahubAccount?.login?" · запустил "+esc(x.owner):""}</small>${x.meta?.overview?`<p class="dlOverview">${esc(x.meta.overview.slice(0,180))}</p>`:""}${x.meta?.source_url?`<small><a class="linkbtn" href="${esc(x.meta.source_url)}" target="_blank" rel="noopener">Источник</a></small>`:""}</div><div><div class="bar"><span style="width:${x.progress}%"></span></div><small>Осталось ${fmt(x.amount_left)} · ETA ${fmtTime(x.eta)}</small></div><div>${x.progress}%<br><small>↓ ${fmt(x.dlspeed)}/s · ↑ ${fmt(x.upspeed)}/s<br>Seeds ${x.seeders??0} · Peers ${x.peers??0} · Ratio ${x.ratio??0}</small></div><div class="dlActions"><button class="pause" data-hash="${x.hash}">Пауза</button><button class="resume" data-hash="${x.hash}">Старт</button><button class="recheckDl" data-hash="${x.hash}">Проверить</button><button class="deleteDl dangerBtn" data-hash="${x.hash}">Убрать</button><button class="deleteDlFiles dangerBtn" data-hash="${x.hash}">Убрать с файлами</button></div></article>`).join("")||"<div class='emptyState'>Загрузок нет.</div>";
  document.querySelectorAll(".pause,.resume,.recheckDl,.deleteDl,.deleteDlFiles").forEach(b=>b.onclick=async()=>{
   let action=b.classList.contains("pause")?"pause":b.classList.contains("resume")?"resume":b.classList.contains("recheckDl")?"recheck":b.classList.contains("deleteDlFiles")?"delete-files":"delete";
@@ -2205,7 +2301,8 @@ async function loadDownloads(){
   let fd=new FormData();fd.append("hashes",b.dataset.hash);fd.append("action",action);await fetch("/api/download-action",{method:"POST",body:fd});loadDownloads()});
  loadPendingTracked();
  if(!torrentProjects.length)loadTorrentProjects();
- if(activePage==="downloads")downloadTimer=setTimeout(loadDownloads,3000)
+ // Кнопка действия и таймер могут вызвать загрузку одновременно — оставляем одну цепочку опроса.
+ if(activePage==="downloads"){clearTimeout(downloadTimer);downloadTimer=setTimeout(loadDownloads,3000)}
 }
 
 /* ---- v21.3 свой торрент ---- */
@@ -2842,7 +2939,7 @@ document.addEventListener("keydown",e=>{
  else if(!$("releaseModal").classList.contains("hidden"))$("releaseModal").classList.add("hidden");
  else if(!$("importModal").classList.contains("hidden"))$("importModal").classList.add("hidden");
 });
-async function loadAccount(){try{let r=await fetch('/api/auth/me'),u=await r.json();if(!r.ok)return;$('accountName').textContent=u.login+(u.isAdmin?' · администратор':'');$('accountAvatarNow').replaceChildren(avatarNode(u,'large'));$('activityShow').checked=u.showActivity!==false;document.querySelectorAll('.avatarPreset').forEach(b=>b.classList.toggle('active',!u.avatar&&+b.dataset.preset===u.avatarPreset));$('accountAdmin').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin){let r=await fetch('/api/auth/accounts'),j=await r.json();$('accountList').innerHTML=j.items.filter(x=>x.id!==u.id).map(x=>`<option value="${x.id}">${esc(x.login)}</option>`).join('');$('accountResetForm').classList.toggle('hidden',!$('accountList').options.length);loadAccountAddresses()}$('accountAddresses').classList.toggle('hidden',!u.isAdmin);$('familySummary').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin)loadFamilySummary()}catch(e){}}
+async function loadAccount(){try{let r=await fetch('/api/auth/me'),u=await r.json();if(!r.ok)return;$('accountName').textContent=u.login+(u.isAdmin?' · администратор':'');$('accountAvatarNow').replaceChildren(avatarNode(u,'large'));$('activityShow').checked=u.showActivity!==false;loadApiKeys();document.querySelectorAll('.avatarPreset').forEach(b=>b.classList.toggle('active',!u.avatar&&+b.dataset.preset===u.avatarPreset));$('accountAdmin').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin){let r=await fetch('/api/auth/accounts'),j=await r.json();$('accountList').innerHTML=j.items.filter(x=>x.id!==u.id).map(x=>`<option value="${x.id}">${esc(x.login)}</option>`).join('');$('accountResetForm').classList.toggle('hidden',!$('accountList').options.length);loadAccountAddresses()}$('accountAddresses').classList.toggle('hidden',!u.isAdmin);$('familySummary').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin)loadFamilySummary()}catch(e){}}
 async function loadFamilySummary(refresh){
  try{let r=await fetch('/api/family/summary'+(refresh?'?refresh=1':'')),j=await r.json();if(!r.ok)return;
   $('familySummaryUsers').replaceChildren(...j.users.map(u=>{let d=document.createElement('div');d.className='familyItem';let t=document.createElement('div');t.innerHTML=`<b>${esc(u.login)}${u.isAdmin?' · администратор':''}</b><small>загрузил ${u.uploaded} · в библиотеке ${u.library} · ${fmt(u.bytes)}</small>`;d.append(avatarNode(u),t);return d}));
@@ -2992,6 +3089,9 @@ async function openFamilyPanel(){
 $('familyBell').onclick=e=>{e.stopPropagation();openFamilyPanel()};
 document.addEventListener('click',e=>{if(!$('familyPanel').contains(e.target)&&!$('familyBell').contains(e.target)){$('familyPanel').classList.add('hidden');$('familyBell').setAttribute('aria-expanded','false')}});
 for(let [id,url] of [['accountPasswordForm','password'],['accountCreateForm','accounts'],['accountResetForm','password']])$(id).onsubmit=async e=>{e.preventDefault();if(id==='accountResetForm'&&!$('accountList').value)return;let b=e.target.querySelector('button');b.disabled=true;try{let r=await fetch('/api/auth/'+url,{method:'POST',body:new FormData(e.target)}),j=await r.json();$('accountMessage').textContent=r.ok?'Сохранено':j.detail;if(r.ok){e.target.reset();loadAccount()}}catch(e){$('accountMessage').textContent='Сервер недоступен'}finally{b.disabled=false}};
+async function loadApiKeys(){try{let r=await fetch('/api/auth/api-keys'),j=await r.json();if(!r.ok)return;$('apiKeyList').innerHTML=j.items.map(k=>`<div class="friendCard"><div class="friendInfo"><b>${esc(k.name)}</b><small>${k.lastUsed?'Использован '+new Date(k.lastUsed*1000).toLocaleString('ru-RU'):'Не использовался'}</small></div><div class="friendActions"><button type="button" class="danger" data-key="${k.id}">Отозвать</button></div></div>`).join('')||'<p>Ключей нет</p>'}catch(e){}}
+$('apiKeyList').onclick=async e=>{let id=e.target.dataset?.key;if(!id||!confirm('Отозвать ключ? Программы с ним потеряют доступ.'))return;let f=new FormData();f.append('id',id);let r=await fetch('/api/auth/api-keys/delete',{method:'POST',body:f});$('accountMessage').textContent=r.ok?'Ключ отозван':(await r.json()).detail;loadApiKeys()};
+$('apiKeyForm').onsubmit=async e=>{e.preventDefault();try{let r=await fetch('/api/auth/api-keys',{method:'POST',body:new FormData(e.target)}),j=await r.json();if(!r.ok){$('accountMessage').textContent=j.detail;return}e.target.reset();$('apiKeyNew').replaceChildren('Ключ «'+j.name+'» — скопируйте сейчас, больше он не покажется: ',Object.assign(document.createElement('code'),{textContent:j.token,style:'user-select:all;word-break:break-all'}));$('apiKeyNew').classList.remove('hidden');loadApiKeys()}catch(e){$('accountMessage').textContent='Сервер недоступен'}};
 $('accountLogout').onclick=async()=>{await fetch('/api/auth/logout',{method:'POST'});location.reload()};
 accountReady.then(ok=>{if(ok){loadAccount();setKind(kind);applyModeUI();refreshProviderSelect();if(libraryMode){showPage("library")}else loadHome()}});
 

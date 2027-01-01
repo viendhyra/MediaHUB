@@ -73,7 +73,6 @@ main{max-width:none;margin-left:82px;padding:20px}.hidden{display:none!important
  .qualityShow{grid-template-columns:64px minmax(0,1fr)}.seasonQuality{grid-template-columns:1fr auto}.seasonQuality .upgradeBtn{grid-column:1/-1;width:100%}.qualityState{text-align:right}
 }
 
-
 /* v13 mobile polish */
 @media(max-width:900px){
  main{padding:14px}
@@ -862,65 +861,19 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 .manualMeta textarea{width:100%;min-height:90px;resize:vertical;font:inherit;font-size:13px;padding:9px 11px;border-radius:var(--g-r-sm);background:transparent;color:var(--g-text);border:1px solid var(--g-outline)}
 .manualMetaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
 .manualMeta .softBtn{min-height:42px;font-weight:600}
-/* Встроенный плеер: поверх карточки и мобильной навигации. */
-.webPlayerModal{position:fixed;inset:0;z-index:120;background:#080a0fed;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;color:#edf2ff}
-.webPlayerBox{width:min(1200px,100%);background:#151922;border:1px solid #353c49;border-radius:18px;overflow:hidden}
-.wpHead{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:12px 18px}.wpHead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#wpVideo{display:block;width:100%;height:min(64vh,675px);background:#000;object-fit:contain}
-.wpTimeline{display:flex;align-items:center;gap:12px;padding:12px 18px}.wpTimeline input{flex:1;min-width:0}.wpTimeline span{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
-.wpControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 18px 12px}.wpControls label{display:flex;gap:8px;align-items:center;font-size:13px}.wpControls input{width:85px}
-.wpOptions{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;padding:0 18px 12px}.wpOptions label{display:grid;gap:5px;min-width:0;font-size:13px}.wpOptions select{width:100%;min-width:0}
-.wpFooter{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:10px 18px 16px;font-size:13px}.wpFooter label{display:flex;gap:6px;align-items:center}.wpFooter input{width:auto}.wpFooter span{flex:1;min-width:180px;color:#abc9ff}.watchMediaBtn{margin:0 8px 12px 0}
-.webPlayerModal:fullscreen .webPlayerBox{width:100%;height:100%;border:0;border-radius:0}.webPlayerModal:fullscreen{padding:0}.webPlayerModal:fullscreen #wpVideo{height:calc(100vh - 255px);max-height:none}
-@media(max-width:650px){.webPlayerModal{padding:0}.webPlayerBox{border-radius:0;border:0;min-height:100%}.wpOptions{grid-template-columns:1fr}.wpHead,.wpControls,.wpTimeline{padding-left:10px;padding-right:10px}#wpVideo{height:42vh}.wpControls button{font-size:12px}.wpTimeline span{font-size:11px}.wpFooter{gap:10px}.webPlayerModal:fullscreen #wpVideo{height:45vh}}
+
+.watchMediaBtn{margin:0 8px 12px 0}
+
 /* Просмотр отделён от действий с файлами: в витрине остаются постер и фильм. */
 .libraryShelf{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:22px}.libraryCard{border:1px solid #ffffff0c;background:linear-gradient(160deg,#252833,#191b22);border-radius:20px;overflow:hidden;transition:transform .2s,border-color .2s}.libraryCard:hover{transform:translateY(-4px);border-color:#a9c8ff55}.libraryCard .content{padding:15px;display:flex;flex-direction:column;gap:12px}.libraryCard .cardTop{min-height:48px}.libraryCard .cardTop h3{margin:0;font-size:15px;line-height:1.45}.cardTitleBtn{padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}.libraryCard .metaLine{font-size:11px;line-height:1.4;min-height:30px;max-height:30px;overflow:hidden;color:#aab0c0}.libraryCard .wide{margin-top:auto}.libraryPlayMark{position:absolute;left:50%;top:50%;transform:translate(-50%,-35%);height:54px;width:54px;display:grid;place-items:center;border-radius:50%;background:#b4cdffed;color:#1b2b46;opacity:0;transition:opacity .2s,transform .2s;font-size:20px;box-shadow:0 8px 35px #0006}.libraryCard:hover .libraryPlayMark,.libraryCard:focus-within .libraryPlayMark{opacity:1;transform:translate(-50%,-50%)}
 .watchProjectModal{position:fixed;inset:0;z-index:110;overflow:auto;background:#05070cdc;padding:30px 22px;backdrop-filter:blur(12px);color:#f1f3fc}.watchProjectBox{position:relative;max-width:1180px;margin:auto;border:1px solid #ffffff12;border-radius:26px;overflow:hidden;background:#14171f;box-shadow:0 30px 100px #0008}.watchClose{position:absolute;right:18px;top:16px;z-index:3;border:1px solid #ffffff22;background:#151922a0;color:#fff;border-radius:50%;font-size:26px;width:42px;height:42px;cursor:pointer}.watchHero{position:relative;display:grid;grid-template-columns:195px 1fr;gap:34px;align-items:center;min-height:340px;padding:42px;isolation:isolate}.watchBackdrop{position:absolute;inset:0;z-index:-1;overflow:hidden}.watchBackdrop img,.watchBackdrop .posterStub{width:100%;height:100%;object-fit:cover;opacity:.22;filter:blur(18px);transform:scale(1.15)}.watchBackdrop:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#15192380,#14171fbe),linear-gradient(0deg,#14171f,transparent 60%)}.watchPoster{aspect-ratio:2/3;border-radius:15px;overflow:hidden;box-shadow:0 16px 45px #0007}.watchPoster img,.watchPoster .posterStub{width:100%;height:100%;object-fit:cover}.watchEyebrow{font-size:10px;font-weight:700;letter-spacing:2.5px;color:#a7bbdf}.watchHeroText h1{font-size:clamp(26px,3.4vw,43px);line-height:1.15;margin:12px 0 16px;max-width:750px}.watchFacts{color:#bbc2d4;font-size:13px}.watchHeroText p{font-size:14px;line-height:1.7;max-width:680px;color:#c2c8d7;margin:16px 0 22px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.watchHeroActions{display:flex;gap:10px;flex-wrap:wrap}.watchHeroActions button{min-height:44px;padding:0 22px}.watchSummary{font-size:12px;color:#a0acc3;margin-top:17px}.watchEpisodeSection{padding:0 42px 38px}.watchEpisodeHead{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap}.watchEpisodeHead h2{margin:8px 0 0;font-size:24px}.watchSeasons{display:flex;gap:8px;flex-wrap:wrap}.watchSeason{border:1px solid #ffffff17;background:#232732;color:#c1cadc;border-radius:12px;padding:10px 15px;font-size:12px;cursor:pointer}.watchSeason span{margin-left:9px;opacity:.55}.watchSeason.active{background:#aac9ff;color:#162c4b;border-color:transparent;font-weight:700}.watchLast{font-size:12px;color:#95a1b8;line-height:1.6;margin:18px 0 24px;overflow-wrap:anywhere}.watchEpisodes{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:18px}.episodeCard{padding:0;text-align:left;background:#21252f;color:#eff3ff;border:1px solid #ffffff10;border-radius:14px;overflow:hidden;cursor:pointer;transition:border-color .2s,transform .2s}.episodeCard:hover,.episodeCard:focus-visible{border-color:#b2ceff;transform:translateY(-3px)}.episodeArt{position:relative;aspect-ratio:16/9;overflow:hidden;background:linear-gradient(135deg,#303d59,#1a2233)}.episodeArt img,.episodeArt .posterStub{width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:.36}.episodeArt:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#151b32b0,transparent)}.episodeNumber{position:absolute;left:15px;bottom:12px;font-size:38px;font-weight:800;color:#ffffffda;z-index:1;letter-spacing:-2px}.episodePlay{position:absolute;right:15px;bottom:19px;background:#c0d5ff;color:#17263f;width:33px;height:33px;display:grid;place-items:center;border-radius:50%;z-index:1;font-size:13px}.episodeState{position:absolute;right:10px;top:10px;font-size:10px;padding:5px 8px;border-radius:7px;background:#151b2edb;color:#c8dcff;z-index:1}.episodeProgress{position:absolute;bottom:0;left:0;right:0;height:3px;background:#ffffff20;z-index:2}.episodeProgress i{display:block;height:100%;background:#a9c8ff}.episodeCard.watched .episodeProgress i{background:#78c89d}.episodeBody{padding:13px 15px;display:grid;gap:7px}.episodeBody b{font-size:14px}.episodeBody span{font-size:11px;color:#9ba6bb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.episodeBody small{font-size:11px;color:#c2cee4}.watchEmpty{padding:35px;color:#a9b5ca;grid-column:1/-1;text-align:center}
-.wpOptions{grid-template-columns:1fr 2fr 1fr 1fr}
-/* Полный экран отдан видео; панели лежат поверх него и не уменьшают кадр. */
-.webPlayerModal:fullscreen{display:block;padding:0;overflow:hidden;background:#000}.webPlayerModal:fullscreen .webPlayerBox{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-width:none;border:0;border-radius:0;background:#000}.webPlayerModal:fullscreen #wpVideo{position:absolute;inset:0;width:100%;height:100%;max-height:none;outline:none}.webPlayerModal:fullscreen .wpHead{position:absolute;top:0;left:0;right:0;z-index:2;padding:18px 22px 50px;background:linear-gradient(#000b,transparent);transition:opacity .25s,transform .25s}.webPlayerModal:fullscreen .wpBottom{position:absolute;left:0;right:0;bottom:0;z-index:2;padding-top:50px;max-height:60vh;overflow:auto;background:linear-gradient(transparent,#080c17eb 35%);transition:opacity .25s,transform .25s}.webPlayerModal:fullscreen.wpIdle .wpHead{opacity:0;transform:translateY(-12px);pointer-events:none}.webPlayerModal:fullscreen.wpIdle .wpBottom{opacity:0;transform:translateY(12px);pointer-events:none}.webPlayerModal:fullscreen.wpIdle{cursor:none}.webPlayerModal:fullscreen .wpControls button,.webPlayerModal:fullscreen .wpOptions select{background:#262d3dd9}.webPlayerModal:fullscreen .wpControls .primary{background:#a9c8ff;color:#172a48}
-@media(max-width:650px){.libraryShelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.libraryCard .content{padding:11px}.libraryCard .cardTop h3{font-size:13px}.watchProjectModal{padding:0}.watchProjectBox{border-radius:0;min-height:100%;border:0}.watchHero{grid-template-columns:85px 1fr;gap:18px;padding:60px 20px 25px;min-height:270px}.watchHeroText h1{font-size:24px}.watchHeroText p{-webkit-line-clamp:3;font-size:12px}.watchPoster{align-self:start}.watchHeroActions{margin-left:-103px;margin-top:22px}.watchEpisodeSection{padding:15px 20px 30px}.watchEpisodes{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.episodeNumber{font-size:28px}.episodeBody{padding:12px}.wpOptions{grid-template-columns:1fr 1fr}.webPlayerModal:fullscreen #wpVideo{height:100%}.webPlayerModal:fullscreen .wpBottom{max-height:65vh}.webPlayerModal:fullscreen .wpOptions,.webPlayerModal:fullscreen .wpFooter{display:none}.webPlayerModal:fullscreen .wpHead{padding:12px 12px 35px}.webPlayerModal:fullscreen .wpBottom{padding-top:30px}}
 
-.libraryShelf{align-items:stretch}.libraryCard{display:flex;flex-direction:column}.libraryCard .content{flex:1}.libraryCard .cardTitleBtn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:44px}.webPlayerModal:fullscreen{width:100vw;height:100vh;height:100dvh}
+@media(max-width:650px){.libraryShelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.libraryCard .content{padding:11px}.libraryCard .cardTop h3{font-size:13px}.watchProjectModal{padding:0}.watchProjectBox{border-radius:0;min-height:100%;border:0}.watchHero{grid-template-columns:85px 1fr;gap:18px;padding:60px 20px 25px;min-height:270px}.watchHeroText h1{font-size:24px}.watchHeroText p{-webkit-line-clamp:3;font-size:12px}.watchPoster{align-self:start}.watchHeroActions{margin-left:-103px;margin-top:22px}.watchEpisodeSection{padding:15px 20px 30px}.watchEpisodes{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.episodeNumber{font-size:28px}.episodeBody{padding:12px}}
 
-/* Плеер: спокойная панель управления, карточки серий и выдвижные настройки. */
-.webPlayerBox{position:relative;width:min(1280px,100%);max-height:96dvh;overflow:auto;background:#10141c;border-radius:24px;box-shadow:0 24px 100px #0008}
-.wpHead{min-height:62px;background:#141923}.wpHeading{display:grid;gap:5px;min-width:0}.wpHeading small,.wpDrawerHead small{font-size:10px;letter-spacing:1.8px;color:#8ba7cf}.wpHeading b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
-#wpVideo{height:min(62dvh,calc(100vw * .5625));max-height:62dvh;background:#000;animation:wpFrameIn .22s ease-out}
-.wpControls{gap:8px;flex-wrap:wrap}.wpControls button{min-height:42px}.wpVolumeLabel{margin-left:auto}.wpPlaybackStatus{padding:0 18px 14px;color:#91a3be;font-size:12px;min-height:24px}
-.wpDrawer[hidden]{display:none!important}.wpDrawer{position:absolute;z-index:5;right:12px;top:12px;bottom:12px;width:min(400px,calc(100% - 24px));overflow:auto;padding:20px;border:1px solid #465268;border-radius:20px;background:#151c29fa;box-shadow:-20px 0 80px #0009;animation:wpPanelIn .2s ease-out;overscroll-behavior:contain}
-.wpDrawerHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}.wpDrawerHead h2{margin:6px 0 0;font-size:24px}.wpDrawerClose{font-size:24px;min-width:44px;min-height:44px}
-.wpDrawer .wpOptions{display:grid!important;grid-template-columns:1fr;padding:0;gap:18px}.wpDrawer select{min-height:46px;background:#222c3e;border-radius:12px}.wpDrawer .wpFooter{display:grid!important;padding:24px 0;gap:18px}.wpSettingsHint{font-size:12px;color:#a4b1c7;line-height:1.7}
-.wpSeasons{display:flex;gap:6px;overflow:auto;padding-bottom:14px}.wpSeasons button{white-space:nowrap}.wpSeasons .active{background:#a8c7fa;color:#062e6f}
-.wpEpisodeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}.wpEpisode{display:grid;gap:5px;padding:6px;border-radius:14px;background:#202a3b;color:#e4eafa;text-align:left;border:2px solid transparent;min-width:0;transition:background .18s,transform .18s}.wpEpisode:hover{background:#303f56;transform:translateY(-2px)}.wpEpisode:focus-visible,.wpEpisode.current{border-color:#a8c7fa;outline:none}.wpEpisode b{font-size:14px;padding:4px 4px 0}.wpEpisode small{font-size:11px;color:#9fafc6;padding:0 4px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wpEpisodeArt{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:9px;background:linear-gradient(135deg,#29446b,#17202e)}.wpEpisodeArt img{width:100%;height:100%;object-fit:cover}.wpEpisodeArt span{position:absolute;bottom:8px;left:6px;background:#071020b8;border-radius:6px;padding:3px 6px;font-size:10px}.wpEpisodeArt i{position:absolute;left:0;bottom:0;height:3px;background:#a8c7fa}
-.webPlayerModal:fullscreen .wpDrawer{top:24px;bottom:24px;right:24px}.webPlayerModal:fullscreen.wpPanelOpen .wpBottom{padding-right:min(440px,45vw)}
-@keyframes wpPanelIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}@keyframes wpFrameIn{from{opacity:.35}to{opacity:1}}
-@media(max-width:650px){.webPlayerBox{max-height:100dvh;border-radius:0}.wpHeading b{font-size:13px}.wpControls{gap:6px}.wpControls button{padding:8px 12px}.wpVolumeLabel{display:none}.wpDrawer{top:8px;right:8px;bottom:8px}.webPlayerModal:fullscreen .wpDrawer{top:8px;right:8px;bottom:8px}.webPlayerModal:fullscreen.wpPanelOpen .wpBottom{padding-right:0}.webPlayerModal:fullscreen.wpPanelOpen .wpBottom{visibility:hidden}}
-@media(prefers-reduced-motion:reduce){.wpDrawer,#wpVideo{animation:none}.wpEpisode{transition:none}.wpEpisode:hover{transform:none}}
+.libraryShelf{align-items:stretch}.libraryCard{display:flex;flex-direction:column}.libraryCard .content{flex:1}.libraryCard .cardTitleBtn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:44px}
 
-/* v21.50 — кинематографичный плеер: видео и лёгкое управление поверх кадра. */
-.webPlayerModal{background:rgba(3,5,9,.94);padding:24px;overflow:hidden}
-.webPlayerModal .webPlayerBox{position:relative;width:min(1440px,calc((100dvh - 48px) * 16 / 9),100%);aspect-ratio:16/9;height:auto;min-height:0;max-height:calc(100dvh - 48px);overflow:hidden;border:1px solid #ffffff16;border-radius:16px;background:#000;box-shadow:0 28px 110px #0009}
-.webPlayerModal #wpVideo{position:absolute;inset:0;height:100%;width:100%;max-height:none;object-fit:contain}
-.webPlayerModal .wpHead,.webPlayerModal:fullscreen .wpHead{position:absolute;inset:0 0 auto;z-index:2;padding:22px 24px 48px;min-height:0;background:linear-gradient(#000a,transparent);transition:opacity .25s,transform .25s;pointer-events:none}
-.wpHead>*{pointer-events:auto}.wpHeading{gap:6px;max-width:calc(100% - 64px)}.wpHeading small{font-size:9px;letter-spacing:2.5px;color:#ffffff8a}.wpHeading b{font-size:17px;line-height:1.4;font-weight:500;text-shadow:0 2px 10px #000a}
-.webPlayerModal .wpBottom,.webPlayerModal:fullscreen .wpBottom{position:absolute;inset:auto 0 0;z-index:2;padding:52px 24px 16px;max-height:none;overflow:visible;background:linear-gradient(transparent,#0005 30%,#000b);transition:opacity .25s,transform .25s}
-.webPlayerModal .wpTimeline{padding:0;gap:0;height:24px}.webPlayerModal #wpSeek{appearance:none;-webkit-appearance:none;margin:0;width:100%;height:3px;min-height:3px;border:0;border-radius:6px;background:linear-gradient(to right,#e9f2ff 0 var(--seek,0%),#ffffff38 var(--seek,0%) 100%);accent-color:#fff;cursor:pointer;padding:0;box-shadow:0 0 0 8px transparent;transition:height .15s}
-.webPlayerModal #wpSeek:hover,.webPlayerModal #wpSeek:focus-visible{height:5px}.webPlayerModal #wpSeek::-webkit-slider-thumb{appearance:none;width:10px;height:10px;background:#fff;border:0;border-radius:50%;box-shadow:0 0 8px #0004;transition:transform .15s}.webPlayerModal #wpSeek::-moz-range-thumb{width:10px;height:10px;background:#fff;border:0;border-radius:50%}.webPlayerModal #wpSeek:hover::-webkit-slider-thumb{transform:scale(1.3)}
-.webPlayerModal .wpControls{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:12px;padding:0}.wpTransport,.wpActions{display:flex;align-items:center;gap:6px;min-width:0}.wpActions{margin-left:auto}.wpTime{font-size:12px;font-variant-numeric:tabular-nums;color:#ffffffca;white-space:nowrap;margin-left:8px}
-.webPlayerModal .wpIconBtn,.webPlayerModal:fullscreen .wpControls .wpIconBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:40px;height:40px;min-height:40px;flex-shrink:0;padding:8px;border:0;border-radius:10px;background:transparent;color:#fff;cursor:pointer;transition:background .18s,transform .18s;color-scheme:dark}
-.webPlayerModal .wpIconBtn .mhIcon{width:23px;height:23px;fill:currentColor;flex-shrink:0}.webPlayerModal .wpIconBtn:hover{background:#ffffff16}.webPlayerModal .wpIconBtn:active{transform:scale(.94)}.webPlayerModal .wpIconBtn:focus-visible{outline:2px solid #fff;outline-offset:3px;background:#ffffff16}.webPlayerModal .wpIconBtn:disabled{opacity:.3;cursor:default}.webPlayerModal .wpIconBtn[aria-expanded=true]{background:#ffffff24}
-.webPlayerModal .wpNextBtn{width:auto;padding:8px 10px}.wpNextBtn span{font-size:12px;font-weight:500}.wpVolumeGroup{display:flex;align-items:center;gap:0}.webPlayerModal .wpVolumeLabel{margin:0;display:flex;max-width:0;opacity:0;overflow:hidden;transition:max-width .2s,opacity .2s}.wpVolumeGroup:hover .wpVolumeLabel,.wpVolumeGroup:focus-within .wpVolumeLabel{max-width:76px;opacity:1}.webPlayerModal #wpVolume{appearance:none;-webkit-appearance:none;padding:0;width:66px;height:3px;min-height:3px;border:0;border-radius:4px;margin:0 8px 0 2px;background:linear-gradient(to right,#fff 0 var(--volume,100%),#ffffff38 var(--volume,100%) 100%);accent-color:#fff}.webPlayerModal #wpVolume::-webkit-slider-thumb{appearance:none;width:8px;height:8px;background:#fff;border-radius:50%;border:0}
-.wpSrOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.webPlayerModal .wpPlaybackStatus{padding:4px 0 0;min-height:16px;font-size:10px;color:#ffffff78}.wpCenter{position:absolute;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .18s}.wpPaused .wpCenter{opacity:1}.wpPanelOpen .wpCenter{opacity:0}.wpCenterPlay{display:grid;place-items:center;width:68px;height:68px;border-radius:50%;border:1px solid #ffffff30;background:#15191d70;color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:auto;cursor:pointer;box-shadow:0 8px 30px #0003;transition:background .2s,transform .2s}.wpCenterPlay:hover{background:#30373c90;transform:scale(1.06)}.wpCenterPlay .mhIcon{height:30px;width:30px;fill:currentColor}.wpCenterPlay:focus-visible{outline:2px solid #fff;outline-offset:4px}.wpIdle .wpCenter{opacity:0;pointer-events:none}.wpIdle .wpCenterPlay{pointer-events:none}
-.webPlayerModal.wpIdle .wpHead,.webPlayerModal:fullscreen.wpIdle .wpHead{opacity:0;transform:translateY(-8px);pointer-events:none}.webPlayerModal.wpIdle .wpHead>*{pointer-events:none}.webPlayerModal.wpIdle .wpBottom,.webPlayerModal:fullscreen.wpIdle .wpBottom{opacity:0;transform:translateY(8px);pointer-events:none}.webPlayerModal.wpIdle{cursor:none}
-.webPlayerModal .wpDrawer,.webPlayerModal:fullscreen .wpDrawer{position:absolute;top:16px;right:16px;bottom:16px;width:min(350px,calc(100% - 32px));padding:22px;border:1px solid #ffffff1c;border-radius:16px;background:rgba(18,22,28,.78);backdrop-filter:blur(18px) saturate(115%);-webkit-backdrop-filter:blur(18px) saturate(115%);box-shadow:0 12px 60px #0005;color:#fff}
-.wpDrawerHead{margin-bottom:18px}.wpDrawerHead small{font-size:9px;color:#ffffff70;letter-spacing:2px}.wpDrawerHead h2{font-size:20px;font-weight:500;letter-spacing:-.3px}.webPlayerModal .wpDrawerClose{width:34px;height:34px;min-height:34px;background:#ffffff08;border-radius:50%}.webPlayerModal .wpDrawerClose .mhIcon{width:19px;height:19px}.webPlayerModal .wpDrawer select{background:#ffffff0c;border:1px solid #ffffff18;border-radius:9px;min-height:42px;color:#fff;font-size:13px}.webPlayerModal .wpDrawer option{background:#1b2028;color:#fff}.wpDrawer label{color:#ffffffbd}.wpDrawer .wpOptions{gap:16px}.wpDrawer .wpFooter{font-size:12px}.wpSettingsHint{color:#ffffff68}.wpSeasons{padding-bottom:12px}.webPlayerModal .wpSeasons button{background:#ffffff08;border:1px solid #ffffff0b;border-radius:8px;min-height:32px;padding:6px 10px;color:#ffffffab;font-size:12px;font-weight:500}.webPlayerModal .wpSeasons .active{background:#ffffff1f;border-color:#ffffff3a;color:#fff}
-.webPlayerModal .wpEpisode{padding:0 0 6px;border-radius:10px;background:transparent;border:1px solid transparent;gap:4px}.webPlayerModal .wpEpisode:hover{background:#ffffff0c;transform:none}.webPlayerModal .wpEpisode.current{border-color:#ffffff70;background:#ffffff08}.wpEpisodeGrid{gap:12px}.wpEpisodeArt{border-radius:9px}.wpEpisodeArt span{font-size:9px;background:#0008;backdrop-filter:blur(4px)}.wpEpisodeArt i{height:2px;background:#fff}.wpEpisode b{font-size:12px;font-weight:500}.wpEpisode small{font-size:10px;color:#ffffff70}.webPlayerModal:fullscreen.wpPanelOpen .wpBottom{padding-right:24px}.wpPanelOpen .wpHead,.wpPanelOpen .wpBottom{visibility:hidden}
-.webPlayerModal:fullscreen .webPlayerBox{width:100%;height:100%;max-height:none;aspect-ratio:auto;border-radius:0;border:0}.webPlayerModal:fullscreen{padding:0}
-@media(max-width:800px){.wpSeekBtn{display:none!important}.wpNextBtn span{display:none}.wpTime{font-size:11px;margin-left:2px}.wpTransport,.wpActions{gap:2px}.webPlayerModal .wpIconBtn{width:36px;height:36px;min-height:36px;padding:7px}.webPlayerModal .wpNextBtn{width:36px;padding:7px}.webPlayerModal .wpControls{gap:4px}}
-@media(max-width:650px){.webPlayerModal{padding:10px}.webPlayerModal .webPlayerBox{width:100%;aspect-ratio:16/9;min-height:0;border-radius:12px;max-height:calc(100dvh - 20px)}.webPlayerModal .wpHead,.webPlayerModal:fullscreen .wpHead{padding:12px 12px 36px}.wpHeading small{display:none}.wpHeading b{font-size:12px}.webPlayerModal .wpBottom,.webPlayerModal:fullscreen .wpBottom{padding:35px 10px 6px}.wpTime{font-size:10px}.webPlayerModal .wpIconBtn{width:32px;height:32px;min-height:32px;padding:6px}.webPlayerModal .wpIconBtn .mhIcon{width:20px;height:20px}.webPlayerModal .wpNextBtn{width:32px;padding:6px}.webPlayerModal .wpVolumeLabel{display:none}.webPlayerModal .wpPlaybackStatus{font-size:9px;min-height:12px}.wpCenterPlay{height:50px;width:50px}.wpCenterPlay .mhIcon{height:25px;width:25px}.webPlayerModal .wpDrawer{position:fixed;top:auto;right:10px;bottom:10px;width:calc(100% - 20px);max-height:80dvh;height:580px;border-radius:16px;padding:18px}.webPlayerModal:fullscreen .wpDrawer{position:absolute;top:8px;bottom:8px;right:8px;width:min(340px,calc(100% - 16px));height:auto;max-height:none}.webPlayerModal:fullscreen .webPlayerBox{width:100%;height:100%;max-height:none;border-radius:0}}
-@media(prefers-reduced-motion:reduce){.webPlayerModal .wpIconBtn,.wpVolumeLabel,.wpHead,.wpBottom,.wpCenter,.wpCenterPlay{transition:none}}
+
+
 /* Настройки: основные действия видны сразу, дополнительные раскрываются. */
 .hubSettingsIntro{padding:28px 0 20px;max-width:850px}.hubSettingsIntro h2{font-size:clamp(24px,4vw,34px);margin:8px 0 10px;letter-spacing:-.6px}.hubSettingsIntro p,.hubSettingsCard>p{line-height:1.65;color:var(--muted,#94a3b8)}.hubEyebrow{font-size:11px;font-weight:700;letter-spacing:1.5px;color:#86b7ff}.hubQuickLinks,.hubActions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.hubQuickLinks a{border:1px solid #ffffff18;border-radius:24px;padding:9px 16px;color:inherit;text-decoration:none}.hubSettingsGrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:24px}.hubSettingsCard{padding:24px;border:1px solid #ffffff18;border-radius:22px;background:linear-gradient(145deg,#1c2943aa,#11182788);min-width:0}.hubSettingsCard h2{margin:9px 0 14px}.hubSettingsCard a.primary{display:inline-flex;margin:12px 0;padding:11px 18px;border-radius:12px;text-decoration:none}.hubSettingsCard details{margin:16px 0;border-top:1px solid #ffffff12;padding-top:14px}.hubSettingsCard summary,.hubAdvancedConnections summary,#isoPanel>summary{cursor:pointer;font-weight:600;line-height:1.5}.hubSettingsCard ol{padding-left:22px}.hubSettingsCard li{padding:5px 0;line-height:1.6}.hubAddress{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#0002;padding:14px;border-radius:14px;margin:12px 0}.hubAddress small{width:100%;color:#a9b7ce}.hubAddress code{overflow-wrap:anywhere}.hubHash{display:block;overflow-wrap:anywhere;font-size:11px;margin-top:10px}.hubReleaseNotes{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 inherit;background:#0002;padding:14px;border-radius:12px;max-height:280px;overflow:auto}.hubAdvancedConnections{margin-top:18px}.hubAdvancedConnections .integrationGrid{margin-top:18px}.hubSettingsCard button:focus-visible,.hubSettingsCard a:focus-visible,summary:focus-visible{outline:2px solid #87b6ff;outline-offset:4px}@media(max-width:760px){.hubSettingsGrid{grid-template-columns:1fr}.hubSettingsCard{padding:20px}.hubQuickLinks{gap:7px}.hubQuickLinks a{padding:8px 12px}}
 
@@ -1401,35 +1354,7 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 :root[data-ui="cinematic"] .dlV18{align-items:start}
 :root[data-ui="cinematic"] .dlV18 b{font-size:17px;line-height:1.4}
 :root[data-ui="cinematic"] .dlV18 small{font-size:12px;line-height:1.7}
-/* Управление видео — те же кнопки, что у нативного «Кино», без изменения классического HUD. */
-:root[data-ui="cinematic"] .wpHead{padding:24px 28px 65px;background:linear-gradient(#000b,transparent)}
-:root[data-ui="cinematic"] .wpHeading b{font-size:24px;line-height:1.3}
-:root[data-ui="cinematic"] .wpBottom{padding:70px 28px 24px;background:linear-gradient(transparent,#000e)}
-:root[data-ui="cinematic"] .wpControls{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-:root[data-ui="cinematic"] .wpTransport{display:flex;align-items:center;gap:10px;padding:8px;background:rgba(13,15,19,.7);border:1px solid var(--c-line-hi);border-radius:28px;backdrop-filter:blur(18px)}
-:root[data-ui="cinematic"] .wpActions{display:flex;align-items:center;gap:10px}
-:root[data-ui="cinematic"] .wpIconBtn{width:52px;min-width:52px;height:52px;min-height:52px;padding:12px;border:1px solid var(--c-line-hi);border-radius:18px;background:rgba(23,26,32,.92);color:var(--g-text);backdrop-filter:blur(18px)}
-:root[data-ui="cinematic"] .wpIconBtn:hover{background:var(--c-surface-hi);border-color:var(--c-primary)}
-:root[data-ui="cinematic"] #wpPlay{background:var(--g-text);color:var(--c-canvas);border:0;border-radius:22px}
-:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen){position:relative}
-:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen):after{content:"10";position:absolute;right:2px;bottom:2px;font-size:9px;background:var(--c-surface-plus);border-radius:4px;padding:1px 3px;color:var(--g-text)}
-:root[data-ui="cinematic"] .wpNextBtn{width:auto;gap:8px}
-:root[data-ui="cinematic"] .wpTime{font-size:12px;min-width:112px;font-variant-numeric:tabular-nums;padding:0 8px}
-:root[data-ui="cinematic"] .wpCenterPlay{width:84px;height:84px;border-radius:28px;background:rgba(236,239,244,.94);color:var(--c-canvas);border:1px solid #fff5;box-shadow:0 16px 60px #0008}
-:root[data-ui="cinematic"] .wpCenterPlay .mhIcon{width:36px;height:36px}
-:root[data-ui="cinematic"] .wpDrawer{top:24px;right:24px;bottom:24px;width:420px;max-width:calc(100% - 48px);max-height:none;border:1px solid var(--c-line-hi);border-radius:28px;background:rgba(13,15,19,.97);backdrop-filter:blur(24px);padding:24px;box-shadow:var(--c-shadow-lift)}
-:root[data-ui="cinematic"] .wpDrawerHead h2{font-size:26px}
-:root[data-ui="cinematic"] .wpOptions label{font-size:13px;line-height:1.5;color:var(--g-text2)}
-:root[data-ui="cinematic"] .wpOptions select{min-height:48px;padding:10px;margin-top:8px}
-:root[data-ui="cinematic"] .wpEpisode{border-radius:18px;border:1px solid var(--c-line);background:var(--c-surface-plus);padding-bottom:12px}
-:root[data-ui="cinematic"] .wpEpisode.current{border-color:var(--c-primary)}
-:root[data-ui="cinematic"] .wpEpisode :is(b,small){padding:0 12px}
-:root[data-ui="cinematic"] .wpSkip{position:absolute;right:28px;top:45%;display:flex;align-items:center;gap:10px;min-height:52px;border:1px solid #fff4;border-radius:28px;background:var(--g-text);color:var(--c-canvas);padding:12px 22px;font-weight:600;z-index:4}
-:root[data-ui="cinematic"] .wpSkip[hidden]{display:none!important}
-:root[data-ui="cinematic"] .wpChapterList{display:grid;gap:10px}
-:root[data-ui="cinematic"] .cineChapter{display:flex;gap:12px;align-items:center;min-height:56px;padding:12px;border:1px solid var(--c-line);text-align:left;background:var(--c-surface-plus);border-radius:16px}
-:root[data-ui="cinematic"] .cineChapter b{flex:1;font-weight:500}
-:root[data-ui="cinematic"] .cineChapter span{color:var(--c-primary);font-variant-numeric:tabular-nums;font-size:12px}
+
 @media(min-width:1200px) and (hover:hover){
  :root[data-ui="cinematic"] .sideNav,:root[data-ui="cinematic"] .sideNav:is(:hover,:has(:focus-visible)){width:210px;background:rgba(8,9,11,.84);box-shadow:none}
  :root[data-ui="cinematic"] .sideNav button b{opacity:1;transform:none;font-size:13px}
@@ -1448,25 +1373,17 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
  :root[data-ui="cinematic"] .browseFav{width:44px;height:48px}
  :root[data-ui="cinematic"] :is(.cardTop h3,.browseCardBody h3){font-size:13px}
  :root[data-ui="cinematic"] .heartBtn{width:36px;height:40px;min-height:40px;padding:7px}
- :root[data-ui="cinematic"] .wpHead{padding:16px 16px 48px}
- :root[data-ui="cinematic"] .wpHeading b{font-size:18px}
- :root[data-ui="cinematic"] .wpBottom{padding:48px 12px 16px}
- :root[data-ui="cinematic"] .wpControls{gap:8px}
- :root[data-ui="cinematic"] .wpTransport{gap:4px;padding:4px;flex-wrap:wrap}
- :root[data-ui="cinematic"] .wpActions{gap:6px;flex-wrap:wrap}
- :root[data-ui="cinematic"] .wpIconBtn{width:48px;min-width:48px;height:48px;min-height:48px;padding:10px}
- :root[data-ui="cinematic"] .wpNextBtn span{display:none}
- :root[data-ui="cinematic"] .wpTime{min-width:102px}
- :root[data-ui="cinematic"] .wpDrawer{top:12px;right:12px;bottom:12px;width:380px;max-width:calc(100% - 24px);padding:18px}
- :root[data-ui="cinematic"] .wpSkip{top:36%;right:12px;font-size:12px;padding:10px 16px}
-}
-/* Перемотка доступна и на телефоне; классический плеер сохраняет прежнее правило. */
-:root[data-ui="cinematic"] .wpSeekBtn{display:inline-flex!important}
-@media(max-width:650px){
- :root[data-ui="cinematic"] .webPlayerBox{min-height:min(420px,calc(100dvh - 24px));aspect-ratio:auto}
- :root[data-ui="cinematic"] .wpTime{width:100%;text-align:center}
- :root[data-ui="cinematic"] .wpVolumeGroup{display:none}
- :root[data-ui="cinematic"] .wpTransport{justify-content:center}
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 }
 
 /* 22.15: вся доступная ширина, читаемые подписи и спокойные переходы. */
@@ -1699,70 +1616,9 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 
 .projectSectionControl{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:20px}.projectSectionControl label{display:grid;gap:6px;font-size:12px;color:var(--muted)}.projectSectionControl select{min-width:180px;min-height:44px}.projectSectionControl [role=status]{flex-basis:100%;font-size:13px}
 
-/* «Кино» · плеер: тёплое стекло, кремовый акцент, мягкое свечение и плавные панели — как в приложении на ТВ и телефоне. */
-:root[data-ui="cinematic"] .webPlayerModal .webPlayerBox{background:#000;border:1px solid var(--c-line);box-shadow:0 30px 90px rgba(0,0,0,.6)}
-:root[data-ui="cinematic"] .webPlayerModal:fullscreen .webPlayerBox{border:0;box-shadow:none}
-:root[data-ui="cinematic"] .webPlayerModal .wpHead{background:linear-gradient(rgba(0,0,0,.8),rgba(0,0,0,.3) 55%,transparent)}
-:root[data-ui="cinematic"] .wpHeading small{font-size:11px;letter-spacing:.24em;color:var(--g-text2);text-transform:uppercase}
-:root[data-ui="cinematic"] .wpHeading b{font-weight:600;color:var(--g-text);text-shadow:0 2px 14px rgba(0,0,0,.65)}
-:root[data-ui="cinematic"] .webPlayerModal .wpBottom{background:linear-gradient(transparent,rgba(0,0,0,.35) 35%,rgba(0,0,0,.9))}
-:root[data-ui="cinematic"] .webPlayerModal .wpTimeline{height:28px}
-:root[data-ui="cinematic"] .webPlayerModal #wpSeek{height:4px;min-height:4px;border-radius:4px;background:linear-gradient(to right,var(--c-primary) 0 var(--seek,0%),rgba(255,255,255,.22) var(--seek,0%) 100%);accent-color:var(--c-primary)}
-:root[data-ui="cinematic"] .webPlayerModal #wpSeek:is(:hover,:focus-visible){height:6px;outline:none}
-:root[data-ui="cinematic"] .webPlayerModal #wpSeek::-webkit-slider-thumb{width:14px;height:14px;background:var(--c-primary);box-shadow:0 0 0 4px rgba(241,237,229,.18),0 2px 10px rgba(0,0,0,.6)}
-:root[data-ui="cinematic"] .webPlayerModal #wpSeek::-moz-range-thumb{width:14px;height:14px;background:var(--c-primary);box-shadow:0 0 0 4px rgba(241,237,229,.18),0 2px 10px rgba(0,0,0,.6)}
-:root[data-ui="cinematic"] .webPlayerModal #wpSeek:focus-visible::-webkit-slider-thumb{transform:scale(1.25);box-shadow:0 0 0 2px #fff,0 0 22px rgba(255,230,194,.5)}
-/* Группа перемотки — одна стеклянная капсула с бликом сверху; кнопки внутри без своей подложки. */
-:root[data-ui="cinematic"] .wpTransport{background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.025)),rgba(18,17,15,.62);border:1px solid var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);backdrop-filter:blur(18px) saturate(130%);-webkit-backdrop-filter:blur(18px) saturate(130%)}
-:root[data-ui="cinematic"] .webPlayerModal .wpTransport .wpIconBtn{background:transparent;border-color:transparent}
-:root[data-ui="cinematic"] .webPlayerModal .wpActions .wpIconBtn{background:linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.025)),rgba(18,17,15,.62);border-color:var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 10px 28px rgba(0,0,0,.4)}
-:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn{color:var(--g-text);transition:background var(--c-hover),border-color var(--c-hover),box-shadow var(--c-hover),transform .2s var(--c-focus-ease)}
-:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:hover{background:rgba(255,255,255,.11);border-color:var(--c-line-hi);transform:translateY(-1px)}
-:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:active{transform:scale(.95)}
-:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn:focus-visible{outline:none;border-color:#fff;box-shadow:0 0 0 2px #fff,0 0 24px rgba(241,237,229,.25)}
-:root[data-ui="cinematic"] .webPlayerModal .wpIconBtn[aria-expanded=true]{background:var(--c-primary);color:var(--c-primary-ink);border-color:transparent}
-:root[data-ui="cinematic"] .webPlayerModal #wpPlay{background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 10px 28px rgba(0,0,0,.45)}
-:root[data-ui="cinematic"] .webPlayerModal #wpPlay:is(:hover,:focus-visible){background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 36px rgba(255,230,194,.45)}
-:root[data-ui="cinematic"] :is(#wpBackTen,#wpForwardTen):after{background:transparent;color:var(--g-text2);font-weight:700}
-:root[data-ui="cinematic"] .webPlayerModal .wpTime{color:var(--g-text)}
-:root[data-ui="cinematic"] .webPlayerModal #wpVolume{background:linear-gradient(to right,var(--c-primary) 0 var(--volume,100%),rgba(255,255,255,.22) var(--volume,100%) 100%);accent-color:var(--c-primary)}
-:root[data-ui="cinematic"] .webPlayerModal #wpVolume::-webkit-slider-thumb{background:var(--c-primary)}
-:root[data-ui="cinematic"] .webPlayerModal .wpPlaybackStatus{color:var(--g-muted)}
-/* Кнопка по центру на паузе — кремовый круг с ореолом; появляется с лёгким увеличением. */
-:root[data-ui="cinematic"] .wpCenterPlay{width:88px;height:88px;border-radius:50%;background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 0 0 10px rgba(241,237,229,.10),0 20px 60px rgba(0,0,0,.55);transform:scale(.9);transition:transform .3s var(--c-focus-ease),box-shadow .25s,background .2s}
-:root[data-ui="cinematic"] .wpPaused .wpCenterPlay{transform:scale(1)}
-:root[data-ui="cinematic"] .wpCenterPlay:is(:hover,:focus-visible){background:var(--c-primary-hi);transform:scale(1.06);outline:none;box-shadow:0 0 0 12px rgba(241,237,229,.16),0 0 48px rgba(255,230,194,.35)}
-:root[data-ui="cinematic"] .wpCenterPlay .mhIcon{width:38px;height:38px;margin-left:4px}
-/* Панели серий, настроек и глав — тёплое стекло, выезжают справа. */
-:root[data-ui="cinematic"] .webPlayerModal .wpDrawer{background:linear-gradient(rgba(255,255,255,.06),rgba(255,255,255,.02)),rgba(18,17,15,.93);border:1px solid var(--c-line-hi);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 30px 90px rgba(0,0,0,.6);animation:wpDrawerIn .32s var(--c-panel-ease)}
-@keyframes wpDrawerIn{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
-:root[data-ui="cinematic"] .wpDrawerHead small{font-size:11px;letter-spacing:.24em;color:var(--g-text2)}
-:root[data-ui="cinematic"] .wpDrawerHead h2{font-weight:600;color:var(--g-text)}
-:root[data-ui="cinematic"] .webPlayerModal .wpDrawer select{background:rgba(255,255,255,.05);border:1px solid var(--c-line-hi);border-radius:14px;color:var(--g-text)}
-:root[data-ui="cinematic"] .webPlayerModal .wpDrawer select:focus-visible{outline:none;border-color:var(--c-primary);box-shadow:0 0 0 3px rgba(241,237,229,.18)}
-:root[data-ui="cinematic"] .webPlayerModal .wpDrawer option{background:#1E1C19;color:var(--g-text)}
-:root[data-ui="cinematic"] .wpDrawer label{color:var(--g-text2)}
-:root[data-ui="cinematic"] .wpFooter input{accent-color:var(--c-primary)}
-:root[data-ui="cinematic"] .wpSettingsHint{color:var(--g-muted)}
-:root[data-ui="cinematic"] .webPlayerModal .wpSeasons{display:flex;flex-wrap:wrap;gap:6px}
-:root[data-ui="cinematic"] .webPlayerModal .wpSeasons button{min-height:38px;padding:8px 14px;border-radius:20px;border:1px solid var(--c-line-hi);background:rgba(255,255,255,.05);color:var(--g-text2)}
-:root[data-ui="cinematic"] .webPlayerModal .wpSeasons button.active{background:var(--c-primary);color:var(--c-primary-ink);border-color:transparent;box-shadow:0 6px 18px rgba(0,0,0,.4)}
-:root[data-ui="cinematic"] .webPlayerModal .wpEpisode{background:rgba(255,255,255,.04);border:1px solid var(--c-line);border-radius:18px;transition:transform .2s var(--c-focus-ease),box-shadow .2s,border-color .2s}
-:root[data-ui="cinematic"] .webPlayerModal .wpEpisode:is(:hover,:focus-visible){transform:translateY(-2px);background:rgba(255,255,255,.07);box-shadow:0 14px 34px rgba(0,0,0,.45);outline:none}
-:root[data-ui="cinematic"] .webPlayerModal .wpEpisode:focus-visible{border-color:#fff}
-:root[data-ui="cinematic"] .webPlayerModal .wpEpisode.current{border-color:var(--c-primary);box-shadow:0 0 0 1px var(--c-line-sel),0 14px 40px rgba(241,237,229,.12)}
-:root[data-ui="cinematic"] .wpEpisodeArt{border-radius:14px}
-:root[data-ui="cinematic"] .wpEpisodeArt i{height:3px;background:var(--c-primary);border-radius:2px}
-:root[data-ui="cinematic"] .wpEpisode small{color:var(--g-muted)}
-:root[data-ui="cinematic"] .cineChapter{color:var(--g-text);transition:background var(--c-hover),border-color var(--c-hover),transform .2s var(--c-focus-ease)}
-:root[data-ui="cinematic"] .cineChapter:is(:hover,:focus-visible){background:var(--c-surface-hi);border-color:var(--c-line-hi);transform:translateX(-2px);outline:none}
-:root[data-ui="cinematic"] .cineChapter:focus-visible{border-color:#fff}
-/* «Пропустить заставку» — кремовая кнопка на тени, выезжает справа. */
-:root[data-ui="cinematic"] .wpSkip{background:var(--c-primary);color:var(--c-primary-ink);border:0;box-shadow:0 16px 40px rgba(0,0,0,.5);animation:wpSkipIn .35s var(--c-panel-ease);transition:background .2s,box-shadow .2s}
-:root[data-ui="cinematic"] .wpSkip:is(:hover,:focus-visible){background:#fff;outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 36px rgba(255,230,194,.45)}
-@keyframes wpSkipIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
-:root[data-ui="cinematic"] .wpPanelOpen .wpSkip{display:none!important}
-@media (prefers-reduced-motion:reduce){:root[data-ui="cinematic"] :is(.webPlayerModal .wpDrawer,.wpSkip){animation:none}:root[data-ui="cinematic"] .wpCenterPlay{transition:none}}
+
+
+
 
 /* Диапазон сезонов при скачивании пака: два коротких поля и пояснение. */
 #releaseModal .seasonRange{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:0 0 14px}
@@ -1779,9 +1635,175 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 /* Игровая панель открывается одной кнопкой на любом экране. */
 #gamesMenuToggle{display:block}.gamesPlayer>header{display:none;position:absolute;z-index:1;top:0;left:0;right:0;padding:58px 12px 12px;background:#10141cef;max-height:65vh;overflow:auto}.gamesPlayer.menuOpen>header{display:flex}.gamesPlayer>header b{width:100%}
 
-
 /* Выбор телевизора использует ту же тёплую палитру, что и игровые настройки. */
 .gamesTvDialog{width:min(92vw,620px);max-height:85vh;overflow:auto;background:var(--c-surface,#181818);color:var(--g-text,#f1ede5);border:1px solid #ffffff24;border-radius:22px;padding:24px;box-shadow:0 24px 90px #0009}.gamesTvDialog::backdrop{background:#000b;backdrop-filter:blur(8px)}.gamesTvDialog h2{margin:0;font-size:23px}.gamesTvDialog p{line-height:1.5;color:var(--g-muted,#bdb8af)}.gamesTvList{display:grid;gap:10px}.gamesTvList button{text-align:left;min-height:52px;background:#ffffff08;border:1px solid #ffffff24;border-radius:12px;padding:12px 16px;color:inherit}.gamesTvList button:focus-visible{outline:2px solid #e6ddcf;outline-offset:2px}
 
 /* 22.86: меню игрового экрана портала — стеклянная панель в стиле интерфейса. */
 .gamesPlayer{background:#0c0b0a}#gamesMenuToggle{right:max(10px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));width:44px;height:44px;display:grid;place-items:center;border-radius:50%;background:rgba(18,17,15,.8);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);border:1px solid rgba(255,255,255,.16);color:#f2eee7;opacity:.75}#gamesMenuToggle:hover,#gamesMenuToggle[aria-expanded=true]{opacity:1}#gamesMenuToggle .mhIcon{width:20px;height:20px}.gamesPlayer>header{top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:auto;right:max(10px,env(safe-area-inset-right));width:min(340px,calc(100% - 20px));max-height:calc(100% - 80px);padding:6px;gap:2px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;border-radius:22px;background:rgba(18,17,15,.86);backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 70px rgba(0,0,0,.45);color:#f2eee7}.gamesPlayer>header b{width:auto;margin:0;padding:10px 14px 0;font-size:16px;font-weight:600}.gamesPlayer>header span{display:block!important;max-width:none;padding:2px 14px 8px;font-size:12px;color:#9d968b}.gamesPlayer>header :is(button,a){display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:10px 14px;border:0;border-radius:16px;background:none;color:#f2eee7;text-align:left;text-decoration:none;font:inherit;font-size:14px;box-shadow:none}.gamesPlayer>header :is(button,a):hover,.gamesPlayer>header :is(button,a):focus-visible{background:rgba(255,255,255,.08)}#gamesStop{color:#ff8a9a}
+
+/* ── Веб-плеер (22.98): во всё окно, одна вёрстка для обеих тем. Селектор с id перекрывает общие стили кнопок. ── */
+#webPlayerModal{--wp-accent:var(--c-violet,var(--g-blue,#E9C891));--wp-text:#F2EEE7;--wp-ink:#171310;--wp-muted:rgba(242,238,231,.62);--wp-panel:rgba(17,16,14,.92);--wp-line:rgba(255,255,255,.1);--wp-pad:clamp(14px,3vw,40px);position:fixed;inset:0;z-index:120;background:#000;color:var(--wp-text);overflow:hidden;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+#webPlayerModal .webPlayerBox{position:absolute;inset:0}
+#webPlayerModal #wpVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;outline:none}
+#webPlayerModal video::cue{font-size:clamp(18px,2.4vw,34px);line-height:1.35;color:#fff;background:rgba(0,0,0,.55);text-shadow:0 1px 3px #000}
+#webPlayerModal.wpIdle{cursor:none}
+#webPlayerModal .mhIcon{width:24px;height:24px;fill:currentColor;flex-shrink:0}
+#webPlayerModal .wpIconBtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:46px;width:auto;height:46px;min-height:46px;margin:0;padding:0 11px;border:0;border-radius:14px;background:transparent;color:var(--wp-text);font:600 14px/1 inherit;cursor:pointer;box-shadow:none;transition:background .18s,color .18s,transform .12s,opacity .18s}
+#webPlayerModal .wpIconBtn:hover{background:rgba(255,255,255,.12)}
+#webPlayerModal .wpIconBtn:active{transform:scale(.93)}
+#webPlayerModal .wpIconBtn:disabled{opacity:.32;pointer-events:none}
+#webPlayerModal .wpIconBtn[aria-expanded=true]{background:rgba(255,255,255,.16);color:var(--wp-accent)}
+#webPlayerModal :is(button,input,summary):focus-visible{outline:2px solid var(--wp-accent);outline-offset:2px}
+#webPlayerModal [hidden]{display:none!important}
+.wpSrOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Шапка: назад, знак, название и серия */
+#webPlayerModal .wpHead{position:absolute;inset:0 0 auto;z-index:3;display:flex;align-items:flex-start;gap:14px;padding:var(--wp-pad) var(--wp-pad) 90px;background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.32) 55%,transparent);pointer-events:none;transition:opacity .3s,transform .3s,right .3s}
+#webPlayerModal .wpHead>*{pointer-events:auto}
+#webPlayerModal .wpBack{width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.35);border:1px solid var(--wp-line);backdrop-filter:blur(12px)}
+#webPlayerModal .wpHeading{display:grid;gap:5px;min-width:0;padding-top:2px}
+#webPlayerModal .wpBrand{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;letter-spacing:2.2px;text-transform:uppercase;color:var(--wp-muted)}
+#webPlayerModal .wpBrand img{width:16px;height:16px;border-radius:4px}
+#webPlayerModal #wpTitle{font-size:clamp(18px,2.1vw,30px);font-weight:650;line-height:1.2;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#webPlayerModal #wpSubtitle{font-size:clamp(13px,1.15vw,16px);color:rgba(242,238,231,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#webPlayerModal #wpSubtitle:empty{display:none}
+
+/* Центр: большая кнопка, загрузка, подсказки */
+#webPlayerModal .wpCenter{position:absolute;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none}
+#webPlayerModal .wpCenterPlay{width:92px;height:92px;padding:0;border:0;border-radius:50%;background:rgba(242,238,231,.94);color:var(--wp-ink);box-shadow:0 18px 60px rgba(0,0,0,.5);cursor:pointer;opacity:0;transform:scale(.8);transition:opacity .22s,transform .22s}
+#webPlayerModal .wpCenterPlay .mhIcon{width:40px;height:40px}
+#webPlayerModal.wpPaused:not(.wpBusy) .wpCenterPlay{opacity:1;transform:none;pointer-events:auto}
+#webPlayerModal .wpCenterPlay:hover{background:#fff;transform:scale(1.05)}
+#webPlayerModal .wpSpinner{position:absolute;left:50%;top:50%;z-index:1;width:64px;height:64px;margin:-32px 0 0 -32px;border:3px solid rgba(255,255,255,.16);border-top-color:var(--wp-accent);border-radius:50%;opacity:0;pointer-events:none;transition:opacity .2s;animation:wpSpin .9s linear infinite}
+#webPlayerModal.wpBusy .wpSpinner{opacity:1}
+#webPlayerModal .wpOsd{position:absolute;left:50%;top:18%;z-index:4;transform:translate(-50%,-6px);padding:10px 18px;border-radius:999px;background:rgba(17,16,14,.82);backdrop-filter:blur(12px);font-size:15px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+#webPlayerModal .wpOsd.on{opacity:1;transform:translate(-50%,0)}
+
+/* Низ: шкала и кнопки */
+#webPlayerModal .wpBottom{position:absolute;inset:auto 0 0;z-index:3;padding:110px var(--wp-pad) clamp(12px,2vw,26px);background:linear-gradient(transparent,rgba(0,0,0,.55) 45%,rgba(0,0,0,.88));transition:opacity .3s,transform .3s,right .3s}
+#webPlayerModal .wpTimeline{display:flex;align-items:center;gap:14px;font-size:13px;font-weight:500;color:rgba(242,238,231,.88)}
+#webPlayerModal .wpTimeline>span{min-width:46px}
+#webPlayerModal #wpTimeTotal{text-align:right}
+#webPlayerModal .wpSeekWrap{position:relative;flex:1;height:30px;display:flex;align-items:center;cursor:pointer;--h:4px}
+#webPlayerModal .wpSeekWrap:hover{--h:7px}
+#webPlayerModal .wpSeekWrap::before{content:"";position:absolute;left:0;right:0;top:50%;height:var(--h);transform:translateY(-50%);border-radius:9px;background:rgba(255,255,255,.22);transition:height .15s}
+#webPlayerModal #wpBuffered{position:absolute;left:0;top:50%;height:var(--h);transform:translateY(-50%);border-radius:9px;background:rgba(255,255,255,.36);pointer-events:none;transition:height .15s,width .3s}
+#webPlayerModal #wpSeek{position:relative;z-index:1;width:100%;height:var(--h);min-height:0;margin:0;padding:0;border:0;border-radius:9px;background:linear-gradient(to right,var(--wp-accent) var(--seek,0%),transparent var(--seek,0%));appearance:none;-webkit-appearance:none;cursor:pointer;outline-offset:6px;transition:height .15s}
+#webPlayerModal #wpSeek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 5px rgba(233,200,145,.3);transform:scale(0);transition:transform .15s}
+#webPlayerModal #wpSeek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;transform:scale(0);transition:transform .15s}
+#webPlayerModal :is(.wpSeekWrap:hover,.wpSeekWrap:focus-within) #wpSeek::-webkit-slider-thumb{transform:scale(1)}
+#webPlayerModal :is(.wpSeekWrap:hover,.wpSeekWrap:focus-within) #wpSeek::-moz-range-thumb{transform:scale(1)}
+#webPlayerModal #wpMarks{position:absolute;inset:0;z-index:2;pointer-events:none}
+#webPlayerModal #wpMarks i{position:absolute;top:50%;width:3px;height:calc(var(--h) + 2px);transform:translate(-50%,-50%);background:rgba(0,0,0,.8)}
+#webPlayerModal #wpSeekTip{position:absolute;bottom:32px;left:0;z-index:3;display:grid;justify-items:center;gap:2px;padding:7px 11px;border:1px solid var(--wp-line);border-radius:10px;background:rgba(17,16,14,.94);font-size:13px;font-weight:600;white-space:nowrap;transform:translateX(-50%);opacity:0;pointer-events:none;transition:opacity .12s}
+#webPlayerModal #wpSeekTip small{max-width:220px;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:500;color:var(--wp-muted)}
+#webPlayerModal .wpSeekWrap:hover #wpSeekTip:not(:empty){opacity:1}
+#webPlayerModal .wpControls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
+#webPlayerModal :is(.wpTransport,.wpActions){display:flex;align-items:center;gap:4px;min-width:0}
+#webPlayerModal .wpPlayBtn{width:54px;height:54px;margin-right:6px;padding:0;border-radius:50%;background:var(--wp-text);color:var(--wp-ink)}
+#webPlayerModal .wpPlayBtn:hover{background:#fff}
+#webPlayerModal .wpVolumeGroup{display:flex;align-items:center}
+#webPlayerModal .wpVolumeLabel{display:flex;align-items:center;width:0;margin:0;overflow:hidden;transition:width .22s,padding .22s}
+#webPlayerModal .wpVolumeGroup:is(:hover,:focus-within) .wpVolumeLabel{width:104px;padding:0 10px 0 4px}
+#webPlayerModal #wpVolume{width:90px;height:4px;min-height:0;margin:0;padding:0;border:0;border-radius:4px;background:linear-gradient(to right,var(--wp-text) var(--volume,100%),rgba(255,255,255,.25) var(--volume,100%));appearance:none;-webkit-appearance:none;cursor:pointer}
+#webPlayerModal #wpVolume::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#fff}
+#webPlayerModal #wpVolume::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:#fff}
+#webPlayerModal .wpPlaybackStatus{margin-left:10px;overflow:hidden;font-size:12px;color:var(--wp-muted);white-space:nowrap;text-overflow:ellipsis}
+#webPlayerModal.wpSingle .wpEpisodeNav{display:none}
+#webPlayerModal.wpIdle :is(.wpHead,.wpBottom){opacity:0;pointer-events:none}
+#webPlayerModal.wpIdle .wpHead{transform:translateY(-12px)}
+#webPlayerModal.wpIdle .wpBottom{transform:translateY(12px)}
+#webPlayerModal.wpIdle .wpHead>*{pointer-events:none}
+
+/* Пропуск заставки и «Далее» */
+#webPlayerModal .wpSkip{position:absolute;right:var(--wp-pad);bottom:170px;z-index:4;display:flex;align-items:center;gap:10px;min-height:50px;padding:0 22px;border:0;border-radius:999px;background:var(--wp-text);color:var(--wp-ink);font-size:15px;font-weight:650;box-shadow:0 14px 44px rgba(0,0,0,.45);cursor:pointer;animation:wpPop .25s ease-out}
+#webPlayerModal .wpSkip:hover{background:#fff}
+#webPlayerModal .wpUpNext{position:absolute;right:var(--wp-pad);bottom:170px;z-index:4;display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center;width:min(430px,calc(100% - 28px));padding:12px;border:1px solid var(--wp-line);border-radius:20px;background:var(--wp-panel);backdrop-filter:blur(22px);box-shadow:0 20px 60px rgba(0,0,0,.5);animation:wpPop .3s ease-out}
+#webPlayerModal .wpUpNext img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#1E1C19}
+#webPlayerModal .wpUpNext>div{display:grid;gap:3px;min-width:0}
+#webPlayerModal .wpUpNext small{font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:var(--wp-accent)}
+#webPlayerModal .wpUpNext b{font-size:15px}
+#webPlayerModal .wpUpNext em{font-style:normal;font-size:12px;color:var(--wp-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#webPlayerModal .wpUpNextActions{display:flex;gap:8px;margin-top:8px}
+
+/* Боковые панели */
+#webPlayerModal .wpDrawer{position:absolute;top:0;right:0;bottom:0;z-index:5;display:flex;flex-direction:column;width:min(460px,100%);padding:26px 22px 22px;overflow:auto;overscroll-behavior:contain;border-left:1px solid var(--wp-line);background:var(--wp-panel);backdrop-filter:blur(26px) saturate(140%);box-shadow:-30px 0 90px rgba(0,0,0,.55);animation:wpDrawerIn .3s cubic-bezier(.22,1,.36,1)}
+#webPlayerModal.wpPanelOpen :is(.wpHead,.wpBottom){right:min(460px,100%)}
+#webPlayerModal .wpDrawerHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+#webPlayerModal .wpDrawerHead small{font-size:11px;font-weight:700;letter-spacing:1.8px;text-transform:uppercase;color:var(--wp-muted)}
+#webPlayerModal .wpDrawerHead h2{margin:4px 0 0;font-size:26px;font-weight:650;letter-spacing:-.4px;color:var(--wp-text)}
+#webPlayerModal .wpDrawerClose{border-radius:50%;background:rgba(255,255,255,.07)}
+#webPlayerModal .wpChip{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;margin:0;padding:0 15px;border:1px solid var(--wp-line);border-radius:999px;background:rgba(255,255,255,.05);color:var(--wp-text);font:500 13px/1.25 inherit;white-space:nowrap;cursor:pointer;box-shadow:none;transition:background .18s,border-color .18s,color .18s}
+#webPlayerModal .wpChip:hover{background:rgba(255,255,255,.11)}
+#webPlayerModal .wpChip[aria-pressed=true]{background:var(--wp-text);border-color:transparent;color:var(--wp-ink);font-weight:650}
+#webPlayerModal .wpChip:disabled{opacity:.4;cursor:default}
+#webPlayerModal .wpChip .mhIcon{width:18px;height:18px}
+#webPlayerModal .wpSeasons{display:flex;gap:8px;flex-shrink:0;padding-bottom:16px;overflow-x:auto;scrollbar-width:none}
+#webPlayerModal .wpEpisodeGrid{display:grid;gap:6px;color:var(--wp-muted)}
+#webPlayerModal .wpEpisode{display:grid;grid-template-columns:148px 1fr;gap:14px;align-items:center;width:100%;min-height:0;margin:0;padding:7px;border:1px solid transparent;border-radius:16px;background:transparent;color:var(--wp-text);text-align:left;cursor:pointer;box-shadow:none;transition:background .18s,border-color .18s}
+#webPlayerModal .wpEpisode:hover{background:rgba(255,255,255,.06)}
+#webPlayerModal .wpEpisode.current{background:rgba(233,200,145,.1);border-color:rgba(233,200,145,.42)}
+#webPlayerModal .wpEpisodeArt{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border-radius:11px;background:#1E1C19}
+#webPlayerModal .wpEpisodeArt img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+#webPlayerModal .wpEpisode:hover .wpEpisodeArt img{transform:scale(1.05)}
+#webPlayerModal .wpEpisode.done .wpEpisodeArt img{opacity:.55}
+#webPlayerModal .wpEpisodeArt>span{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.28)}
+#webPlayerModal .wpEpisodeArt>span .mhIcon{width:30px;height:30px;padding:6px;border-radius:50%;background:rgba(0,0,0,.6);box-sizing:content-box}
+#webPlayerModal .wpEpisode.current .wpEpisodeArt>span .mhIcon{background:var(--wp-accent);color:var(--wp-ink)}
+#webPlayerModal .wpEpisodeArt i{position:absolute;left:0;bottom:0;height:4px;background:var(--wp-accent)}
+#webPlayerModal .wpEpisodeText{display:grid;gap:4px;min-width:0}
+#webPlayerModal .wpEpisodeText b{font-size:15px;font-weight:650}
+#webPlayerModal .wpEpisodeText em{display:-webkit-box;overflow:hidden;font-style:normal;font-size:13px;line-height:1.35;color:rgba(242,238,231,.8);-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#webPlayerModal .wpEpisodeText small{font-size:12px;color:var(--wp-muted)}
+#webPlayerModal .wpEpisode.current .wpEpisodeText small{color:var(--wp-accent)}
+#webPlayerModal .wpOptions{display:grid;gap:22px}
+#webPlayerModal .wpField{display:grid;gap:10px;margin:0}
+#webPlayerModal .wpField>span{font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--wp-muted)}
+#webPlayerModal .wpField select{display:none}
+#webPlayerModal .wpChips{display:flex;flex-wrap:wrap;gap:8px}
+#webPlayerModal .wpChips.wpStack{display:grid}
+#webPlayerModal .wpStack .wpChip{justify-content:flex-start;min-height:44px;padding:8px 16px;border-radius:13px;white-space:normal;text-align:left}
+#webPlayerModal .wpSwitch{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0;padding:14px 0 0;border-top:1px solid var(--wp-line);font-size:14px;color:var(--wp-text);cursor:pointer}
+#webPlayerModal .wpSwitch span{display:grid;gap:3px}
+#webPlayerModal .wpSwitch small{font-size:12px;color:var(--wp-muted)}
+#webPlayerModal .wpSwitch input{position:relative;flex-shrink:0;width:46px;height:28px;min-height:0;margin:0;padding:0;border:0;border-radius:14px;background:rgba(255,255,255,.2);appearance:none;-webkit-appearance:none;cursor:pointer;transition:background .2s}
+#webPlayerModal .wpSwitch input::before{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;-webkit-mask:none;mask:none;transform:none;transition:transform .2s}
+#webPlayerModal .wpSwitch input:checked{background:var(--wp-accent);border-color:transparent}
+#webPlayerModal .wpSwitch input:checked::before{transform:translateX(18px)}
+#webPlayerModal .wpSwitch input:disabled{opacity:.4}
+#webPlayerModal .wpMore{display:grid;gap:16px;padding-top:14px;border-top:1px solid var(--wp-line)}
+#webPlayerModal .wpMore summary{font-size:14px;color:var(--wp-muted);cursor:pointer;list-style-position:inside}
+#webPlayerModal .wpMore[open]{gap:18px}
+#webPlayerModal .wpMore .wpSwitch{border-top:0;padding-top:0}
+#webPlayerModal .wpSettingsHint{margin:auto 0 0;padding-top:22px;font-size:12px;line-height:2;color:var(--wp-muted)}
+#webPlayerModal kbd{display:inline-block;min-width:22px;margin:0 2px;padding:1px 6px;border:1px solid var(--wp-line);border-bottom-width:2px;border-radius:6px;background:rgba(255,255,255,.06);font:600 11px/1.5 inherit;text-align:center;color:var(--wp-text)}
+#webPlayerModal .wpChapterList{display:grid;gap:6px}
+#webPlayerModal .cineChapter{display:flex;align-items:center;gap:14px;width:100%;min-height:54px;margin:0;padding:10px 14px;border:1px solid var(--wp-line);border-radius:14px;background:rgba(255,255,255,.04);color:var(--wp-text);text-align:left;cursor:pointer;box-shadow:none}
+#webPlayerModal .cineChapter:hover{background:rgba(255,255,255,.09)}
+#webPlayerModal .cineChapter.current{border-color:rgba(233,200,145,.45);background:rgba(233,200,145,.1)}
+#webPlayerModal .cineChapter span{min-width:52px;font-size:13px;color:var(--wp-accent)}
+#webPlayerModal .cineChapter b{flex:1;font-weight:500}
+#webPlayerModal .cineChapter .mhIcon{width:18px;height:18px;opacity:.6}
+@keyframes wpSpin{to{transform:rotate(360deg)}}
+@keyframes wpPop{from{opacity:0;transform:translateY(12px)}}
+@keyframes wpDrawerIn{from{opacity:0;transform:translateX(36px)}}
+@media(max-width:760px){
+ #webPlayerModal{--wp-pad:12px}
+ #webPlayerModal .wpHead{padding-bottom:60px}
+ #webPlayerModal .wpBack{width:42px;height:42px}
+ #webPlayerModal .wpBottom{padding-top:70px}
+ #webPlayerModal .wpTimeline{gap:10px;font-size:12px}
+ #webPlayerModal .wpTimeline>span{min-width:38px}
+ #webPlayerModal .wpIconBtn{min-width:40px;height:40px;min-height:40px;padding:0 8px}
+ #webPlayerModal .wpPlayBtn{width:46px;height:46px}
+ #webPlayerModal :is(.wpNextBtn,.wpEpisodesBtn) span,#webPlayerModal .wpPlaybackStatus,#webPlayerModal .wpVolumeLabel,#webPlayerModal .wpSeekBtn{display:none}
+ #webPlayerModal .wpCenterPlay{width:72px;height:72px}
+ #webPlayerModal.wpPanelOpen :is(.wpHead,.wpBottom){right:0}
+ #webPlayerModal .wpDrawer{border-left:0}
+ #webPlayerModal .wpEpisode{grid-template-columns:120px 1fr}
+ #webPlayerModal :is(.wpSkip,.wpUpNext){bottom:120px}
+ #webPlayerModal .wpUpNext{grid-template-columns:100px 1fr;gap:10px}
+ #webPlayerModal .wpUpNextActions{flex-wrap:wrap}
+ #webPlayerModal .wpUpNextActions .wpChip{min-height:34px;padding:0 12px}
+}
+@media(prefers-reduced-motion:reduce){#webPlayerModal,#webPlayerModal *{animation:none!important;transition:none!important}#webPlayerModal .wpSpinner{animation:wpSpin 1.6s linear infinite!important}}

@@ -192,6 +192,22 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(web.get('/api/auth/me').json()['login'],'alice')
         guest.close();web.close()
 
+    def test_api_keys_for_external_programs(self):
+        """Ключ работает без сессии и CSRF-заголовка, наследует права аккаунта, отзывается только владельцем."""
+        r=self.user.post('/api/auth/api-keys',data={'name':'Бот'});self.assertEqual(r.status_code,200,r.text)
+        key=r.json()['token'];self.assertTrue(key.startswith('mhk_'))
+        ext=TestClient(portal.app)
+        self.assertEqual(ext.get('/api/auth/me',headers={'X-Api-Key':key}).json()['login'],'alice')
+        self.assertNotEqual(ext.post('/api/player/preferences',data={'path':'x'},headers={'Authorization':'Bearer '+key}).status_code,403)
+        self.assertEqual(ext.get('/api/setup/config',headers={'X-Api-Key':key}).status_code,403)
+        self.assertEqual(ext.get('/api/auth/me',headers={'X-Api-Key':'mhk_wrong'}).status_code,401)
+        items=self.user.get('/api/auth/api-keys').json()['items'];self.assertEqual(len(items),1);self.assertNotIn('token',items[0])
+        self.assertEqual(self.admin.post('/api/auth/api-keys/delete',data={'id':items[0]['id']}).status_code,404)
+        self.assertEqual(self.user.post('/api/auth/api-keys/delete',data={'id':items[0]['id']}).status_code,200)
+        self.assertEqual(ext.get('/api/auth/me',headers={'X-Api-Key':key}).status_code,401);ext.close()
+        admin_key=self.admin.post('/api/auth/api-keys',data={'name':'HA'}).json()['token']
+        self.assertEqual(TestClient(portal.app).get('/api/setup/config',headers={'X-Api-Key':admin_key}).status_code,200)
+
     def test_avatars_presets_photos_and_rights(self):
         """Аватарка: встроенная и фото; чужую меняет только админ; фото доступно без входа по текущему адресу."""
         r=self.user.post('/api/auth/avatar',data={'preset':3});self.assertEqual(r.json()['avatarPreset'],3)

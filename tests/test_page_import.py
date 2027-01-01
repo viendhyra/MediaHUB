@@ -23,7 +23,8 @@ def load_parser():
              'torrent_links_from_page', 'fetch_torrent_bytes', '_magnet_name',
              'torrent_page_preview', 'torrent_upload', 'page_dns_failure', 'resolve_page_dns', 'PageDnsTransport', '_fetch_page_once', 'page_fetch_error_text', '_page_needs_login', 'urlparse_host',
              '_page_topic_id', '_same_tracker', '_release_size_text', '_prowlarr_page_links',
-             'seo_description', 'rank_page_links', '_clean_link_title', 'enrich_page_meta'}
+             'seo_description', 'rank_page_links', '_clean_link_title', 'enrich_page_meta',
+             '_card_identity', '_card_norm', '_card_aliases', '_card_matches', '_card_text', '_card_cached_candidates'}
     tree = ast.parse((Path(__file__).resolve().parents[1] / 'app.py').read_text(encoding='utf-8'))
     nodes = []
     for node in tree.body:
@@ -35,7 +36,7 @@ def load_parser():
     scope = dict(re=re, json=json, ipaddress=ipaddress, time=time, httpx=httpx,
                  asyncio=asyncio, Form=Form, File=File, HTTPException=HTTPException,
                  UploadFile=UploadFile, JSONResponse=JSONResponse,
-                 PAGE_IMPORT_CACHE={}, PAGE_DNS_CACHE={}, outbound_proxy=lambda: "", page_outbound_proxy=lambda: "", vpn_route=lambda scope=None: None, TORRENT_CATEGORIES={'movies', 'tv', 'anime', 'manual'})
+                 TMDB_KEY='', PAGE_IMPORT_CACHE={}, PAGE_DNS_CACHE={}, outbound_proxy=lambda: "", page_outbound_proxy=lambda: "", vpn_route=lambda scope=None: None, TORRENT_CATEGORIES={'movies', 'tv', 'anime', 'manual'})
     exec(compile(ast.Module(body=nodes, type_ignores=[]), 'app.py', 'exec'), scope)
     return scope
 
@@ -177,7 +178,7 @@ class PageImportTests(unittest.IsolatedAsyncioTestCase):
     async def upload(self, **changes):
         """Вызвать загрузку с обычными значениями формы."""
         args = dict(file=None, magnet='', page_url='https://site.test/page', category='anime',
-                    media_title='', season=2, paused='0', selected_url='', page_token='')
+                    media_title='', season=2, season_to=0, paused='0', selected_url='', page_token='', media_year='')
         args.update(changes)
         return await self.scope['torrent_upload'](**args)
 
@@ -335,7 +336,7 @@ class SmartPageTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(seo('Майя — успешный адвокат, который готовится к самому важному процессу.'))
 
     async def test_tmdb_fills_missing_overview_and_poster(self):
-        async def tmdb(q, kind):
+        async def tmdb(q, kind, **kwargs):
             return [{'title': 'Курьер', 'year': '2026', 'overview': 'Из TMDB', 'poster': 'https://image.tmdb.org/p.jpg'},
                     {'title': 'Курьер', 'year': '1986', 'overview': 'старый', 'poster': ''}]
         from difflib import SequenceMatcher

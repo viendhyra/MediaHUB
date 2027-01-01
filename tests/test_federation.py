@@ -54,7 +54,9 @@ class FederationTests(unittest.TestCase):
             kwargs['check_same_thread']=False
             con=original(*args,**kwargs);self.connections.append(con);return con
         fake_httpx=types.SimpleNamespace(AsyncClient=FakeClient,ConnectError=httpx.ConnectError,ConnectTimeout=httpx.ConnectTimeout,HTTPError=httpx.HTTPError)
-        self.patches=[patch.object(sqlite3,'connect',tracked),patch.object(portal,'CACHE_DB',root/'db.sqlite'),patch.object(portal,'httpx',fake_httpx)]
+        self.patches=[patch.object(sqlite3,'connect',tracked),patch.object(portal,'CACHE_DB',root/'db.sqlite'),patch.object(portal,'httpx',fake_httpx),
+            # На настоящем сервере https.json задаёт свой домен — тест не должен его видеть.
+            patch.object(portal,'auth_https_state',return_value={'active':False})]
         for p in self.patches:p.start()
         portal.AUTH_FAILURES.clear();portal.FED_NONCES.clear();portal.FED_ATTEMPTS.clear()
         self.admin=TestClient(portal.app);r=self.admin.post('/api/auth/login',data={'login':'admin','password':'admin'});self.admin.headers['Authorization']='Bearer '+r.json()['token']

@@ -529,3 +529,48 @@ roles() — роли шутера/экшена [клавиша, подпись];
 Мышь стиками (22.91): config.padMouse (переключатель, L3+R3 в игре), padMouse() истинно для профиля cursor всегда, для остальных — при padMouse и подключённом геймпаде (кроме эмуляторов). Левый стик ведёт курсор (gamepadSensitivity), правый — ×0.35 для точности, стики не двигают персонажа. Отдельная раскладка mouseMap (16 кнопок), по умолчанию A/RT — ЛКМ, B/LT — ПКМ, X — Enter, Y/Menu — Esc, LB/RB — wheel:up/wheel:down, View — Tab, L3/R3 — Shift/Ctrl, крестовина — стрелки. Действия wheel:up|wheel:down шлют WheelEvent в точке курсора. mouseMap входит в общую раскладку.
 
 Формат mediahub_controls: {"roleKeys":{"crouch":"KeyC"},"padMap":[16 действий или ""],"mouseMap":[16 действий или ""],"moveKeys":"wasd|arrows","rightStick":"mouse|arrows|off"}. Роли: jump, crouch, fire, alt, use, reload, sprint, weapon, map, menu.
+
+### Внешний API и API-ключи (22.92)
+
+Все действия интерфейса — HTTP-команды `/api/*`; полный список с параметрами — `/docs` (Swagger), схема — `/openapi.json` (без входа). Для внешних программ — постоянный ключ аккаунта: «Аккаунт → API-ключи». Ключ вида `mhk_…`, показывается один раз, в базе хранится только SHA-256 (таблица `account_api_keys`: token_hash, user_id, name, created_at, last_used). Передаётся заголовком `X-Api-Key` или `Authorization: Bearer`; POST с ключом не требует `X-MediaHub-Auth`. Права — как у владельца: ключ обычного аккаунта не получает администрирование. Смена пароля ключи не отзывает. API: GET/POST /api/auth/api-keys (name, до 20 на аккаунт), POST /api/auth/api-keys/delete (id — первые 16 символов хеша, только свой ключ).
+
+Пример: `curl -H "X-Api-Key: mhk_…" http://192.168.10.58:8090/api/auth/me`.
+
+
+### Восстановление просмотра Android (0.31.1 / сервер 22.94)
+
+Приложение повторно открывает сессию и поток после временной ошибки HTTP/сети, раннего обрыва и долгой буферизации. Попытки ограничены; сохраняются абсолютная позиция, озвучка, качество и пауза. Сон и закрытие экрана отменяют отложенный запуск. Перемотка в конец завершает серию без запроса FFmpeg за границей файла. При постоянной ошибке доступна кнопка «Повторить».
+
+### Автообновление страниц и запись позиции в браузере (22.96)
+
+GET /api/changes — отпечаток `{stamp}` (16 hex) из library_cache (число, max added_at, sum has_file), download_jobs (число, max created_at/completed_at, число downloading), friend_downloads (число, max created_at, число queued/downloading), max(family_events.id) и account_library текущего аккаунта. Прогресс раздач в отпечаток не входит. Веб: pollChanges раз в 15 с, только на видимой вкладке, вне плеера и вне окна входа; при возврате на вкладку — сразу. Смена отпечатка вызывает refreshOpenPage: открытый проект — refreshWatchProject, главная — loadHome, библиотека — refreshLibraryDownloads (перерисовка, если изменился набор ключей карточек, признак загрузки или «ждёт файлов»). loadDownloads и loadHomeDownloads после сетевой ошибки повторяют опрос (10–15 с) и держат одну цепочку таймеров.
+
+POST /api/player/progress из веб-плеера: обычные сохранения (раз в 5 с, пауза, перемотка, смена серии) идут без keepalive, ответ дочитывается. keepalive — только pagehide и visibilitychange=hidden. Причина: Chrome держит keepalive-запросы с непрочитанным ответом в квоте 64 КБ на документ; около 120 сохранений (≈10 минут) исчерпывали её, дальше fetch отказывал до перезагрузки страницы.
+
+### Резервные копии, зависшие загрузки, кэш обложек (22.97)
+
+`BACKUP_MEDIAHUB.sh` (ставится в /opt/mediahub, запускается `mediahub-backup.timer` ежедневно в 04:30 ± 20 мин, Persistent) делает онлайн-копию SQLite и архивирует mediahub.env, secrets.json, storage.json, avatars/ и юниты mediahub-*. Папка — `MEDIAHUB_BACKUP_DIR` (иначе /root), хранится `MEDIAHUB_BACKUP_KEEP` архивов (14). `games-packages/` зеркалируется rsync без удаления в `<папка>/games-packages`. Восстановление описано в RESTORE.txt внутри архива.
+
+`download_organizer.mark_removed_jobs`: задача `downloading`, раздачи которой нет в qBittorrent дольше часа, получает статус `removed`. Пустой список qBittorrent (сразу после запуска) не трогает задачи.
+
+Веб-плеер: `webPlayer.stalls` считает восстановления потока за файл; на втором совместимый поток переключается на 480p (без сохранения в настройки). `/api/artwork` запоминает неудачный источник на 6 часов (`ARTWORK_FAILED`, до 1024 ключей) и отвечает 502 с `Cache-Control: private, max-age=3600`. Промежуточный слой авторизации ставит `private, no-store` только если ответ не задал Cache-Control сам (раньше затирал `max-age=86400` обложек и кадров).
+
+Аппаратное кодирование (VAAPI, i965) на i5-2320 проверено: H.264 кодируется, но HEVC декодируется процессором, и 1080p/4K HEVC идут с той же скоростью (8.3/7.8 с и 17.1/17.4 с на 30 с видео). В портал не встроено.
+
+### Веб-плеер во всё окно, иконка вкладки (22.98)
+
+`#webPlayerModal` занимает окно целиком (`position:fixed;inset:0`), видео `object-fit:contain`. Все стили плеера — один блок в конце `static/app.css` с селекторами от `#webPlayerModal`, общий для обеих тем; акцент `--wp-accent` = `--c-violet` (кинотема) или `--g-blue` (классика). Прежние правила `.wp*`/`.webPlayer*`/`.cineChapter` из обеих тем удалены.
+
+Разметка: шапка (назад, знак, `#wpTitle` — название проекта, `#wpSubtitle` — сезон · серия · `playerEpisodeName`), шкала (`#wpBuffered`, `#wpMarks` — главы, `#wpSeekTip`), кнопки, панели `.wpDrawer` (серии, главы, настройки), `#wpSkip`, `#wpUpNext`, `#wpOsd`, `.wpSpinner` (класс `wpBusy`). Главы и пропуск заставки работают в обеих темах; `setupCinemaPlayer` удалён, кнопка глав скрыта, если глав нет. Для одного файла (`wpSingle`) кнопки серий скрыты.
+
+Настройки: значения по-прежнему хранятся в скрытых `<select>` (обработчики и сохранение `/api/player/preferences` не менялись); `renderPlayerChips` рисует кнопки-варианты и вызывает `select.onchange`. Список «Серия / файл» убран — выбор в панели серий.
+
+`playerClock` пишет `MM:SS` или `H:MM:SS`. Клавиши — по `e.code` (раскладка не важна); при открытой панели не перехватываются. Громкость — `localStorage.mhPlayerVolume`.
+
+Иконка вкладки: `static/favicon.svg` (знак из `ic_launcher` Android), `favicon-32.png`, `apple-touch-icon.png` (180 px).
+
+## 23.00 — оформление из HomeAgent
+
+`POST /api/torrent-upload` принимает необязательный `media_year`. При совпадении названия или перевода и года сохраняет каталожные название, год, обложку и описание в download_meta; правильное название также используется при импорте. Ответ содержит metadataSaved и metadataStatus (matched/incomplete/needs_choice/not_found/unavailable/page_only), отдельно от факта добавления торрента. Известные карточки с указанным годом берутся из каталогового кэша. При сбое каталога данные не выдумываются.
+
+HomeAgent: `media_library_organize {query?,limit?,offset?}` исправляет карточки перед сборкой коллекций; следующий пакет — next_offset при remaining > 0. Файлы не перемещаются, явно введённые поля сохраняются, неоднозначные совпадения отражаются в отчёте.
