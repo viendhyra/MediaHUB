@@ -195,7 +195,14 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(len(self.as_user('alice',portal.family_download_cards,'movies',torrents,'family')),1)
         self.assertEqual(len(self.as_user('alice',portal.family_download_cards,'movies',torrents,'mine','bob')),1)
         self.assertEqual(self.as_user('bob',portal.family_download_cards,'tv',torrents),[])
-        self.assertEqual(portal.family_download_state({'state':'stalledUP','progress':1}),'Переношу в библиотеку')
+        self.assertEqual(portal.family_download_state({'state':'stalledUP','progress':1}),'Скачано · жду организатор')
+        self.assertEqual(portal.family_download_state({'state':'checkingUP','progress':1}),'Проверяю файлы')
+        for status,label in [('detaching','Останавливаю раздачу'),('moving','Переношу в библиотеку'),('transfer_error','Ошибка переноса · см. журнал'),('organized',None)]:
+            with portal.cache_db() as con:
+                con.execute("update download_jobs set status=? where hash='h3'",(status,));con.commit()
+            rows=self.as_user('bob',portal.family_download_cards,'movies',[])
+            self.assertEqual([x['downloadLabel'] for x in rows],[label] if label else [])
+            self.assertFalse(self.as_user('alice',portal.family_download_cards,'movies',[]))
         # Тайтл уже есть — круг прогресса на его карточке, а не вторая карточка.
         merged=portal.family_with_downloads([{'path':'/media/movies/Дюна (2021)','title':'Дюна','year':'2021'}],bob)
         self.assertEqual((len(merged),merged[0]['downloadProgress'],merged[0]['path']),(1,42.5,'/media/movies/Дюна (2021)'))

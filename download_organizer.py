@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os,re,shutil,sqlite3,time
+import os,re,shutil,sqlite3,time,json,hashlib,filecmp
 from pathlib import Path
 from datetime import datetime,timezone
 import httpx
@@ -138,7 +138,7 @@ def move_merge(src,dst):
     if not dst.exists():
         shutil.move(str(src),str(dst)); return
     if src.is_file():
-        if dst.exists() and src.stat().st_size==dst.stat().st_size:
+        if dst.exists() and filecmp.cmp(src,dst,shallow=False):
             src.unlink(); return
         raise RuntimeError(f"Конфликт: {dst}")
     # preflight
@@ -149,7 +149,9 @@ def move_merge(src,dst):
             raise RuntimeError(f"Конфликт: {t}")
     for f in [p for p in src.rglob('*') if p.is_file()]:
         t=dst/_remap_season_relpath(f.relative_to(src)); t.parent.mkdir(parents=True,exist_ok=True)
-        if t.exists(): f.unlink()
+        if t.exists():
+            if not filecmp.cmp(f,t,shallow=False):raise RuntimeError(f"Конфликт: {t}")
+            f.unlink()
         else: shutil.move(str(f),str(t))
     for d in sorted([p for p in src.rglob('*') if p.is_dir()],key=lambda p:len(p.parts),reverse=True):
         try:d.rmdir()
@@ -468,7 +470,9 @@ def apply_season_plan(plan,base):
     moved=0
     for f,t in targets:
         t.parent.mkdir(parents=True,exist_ok=True)
-        if t.exists(): f.unlink()
+        if t.exists():
+            if not filecmp.cmp(f,t,shallow=False):raise RuntimeError(f"Конфликт: {t}")
+            f.unlink()
         else: shutil.move(str(f),str(t)); moved+=1
     return moved,sorted({n for _,n,_ in plan if n is not None})
 
@@ -496,6 +500,78 @@ def mark_removed_jobs(con,jobs,torrents,now=None):
     return changed
 
 
+def _complete(t):
+    """Только полностью скачанные данные, не проверка и не перемещение qBit."""
+    return (t.get('state') in {'uploading','forcedUP','stalledUP','queuedUP','stoppedUP','pausedUP'}
+            and t.get('progress') == 1 and t.get('amount_left') == 0)
+
+
+def _source(t):
+    """Не переносить корень, чужую папку или ссылку вместо содержимого задачи."""
+    raw=t.get('content_path') or ''
+    if not raw and t.get('save_path') and t.get('name') and Path(t['name']).name==t['name']:
+        raw=str(Path(t['save_path'])/t['name'])
+    path=Path(raw)
+    root=INBOX.resolve()
+    if not path.is_absolute() or path.is_symlink() or not path.exists():
+        raise ValueError('Нет доступного пути раздачи')
+    path=path.resolve()
+    if t.get('save_path') and path==Path(t['save_path']).resolve():
+        raise ValueError('Нельзя перенести всю папку загрузок')
+    if root not in path.parents or path in {root/k for k in ('movies','tv','anime','manual')}:
+        raise ValueError('Ожидался файл или папка раздачи внутри входящих')
+    if not (path.is_file() or path.is_dir()) or (path.is_dir() and any(f.is_symlink() for f in path.rglob('*'))):
+        raise ValueError('Неподдерживаемый тип файла или ссылка')
+    return path
+
+
+def _fingerprint(path):
+    """Различить повтор переноса и подмену содержимого после сбоя."""
+    digest=hashlib.sha256()
+    files=[path] if path.is_file() else sorted(f for f in path.rglob('*') if f.is_file())
+    if not files:raise ValueError('Папка загрузки пуста')
+    for f in files:
+        st=f.stat()
+        digest.update(repr((str(f),st.st_size,st.st_mtime_ns)).encode())
+    return digest.hexdigest()
+
+
+def _info(c,h):
+    """Проверить ответ клиента, не считая ошибку API отсутствием задачи."""
+    r=c.get(QBIT_URL+'/api/v2/torrents/info',params={'hashes':h})
+    r.raise_for_status()
+    rows=r.json()
+    if not isinstance(rows,list) or len(rows)>1 or (rows and rows[0].get('hash','').lower()!=h):
+        raise ValueError('Неожиданный ответ qBittorrent')
+    return rows[0] if rows else None
+
+
+def _detach(c,con,t,content):
+    """Остановить, сохранить план, удалить только задачу и проверить результат."""
+    h=t['hash']
+    if t['state'] not in {'pausedUP','stoppedUP'}:
+        r=c.post(QBIT_URL+'/api/v2/torrents/stop',data={'hashes':h})
+        if r.status_code in (404,405):
+            r=c.post(QBIT_URL+'/api/v2/torrents/pause',data={'hashes':h})
+        r.raise_for_status()
+    for _ in range(12):
+        current=_info(c,h)
+        if current and current.get('state') in {'pausedUP','stoppedUP'}:break
+        time.sleep(.25)
+    else:raise RuntimeError('Остановка не подтверждена')
+    if not _complete(current) or current.get('category')!=t['category'] or _source(current)!=content:
+        raise RuntimeError('Раздача изменилась во время остановки')
+    payload=json.dumps(dict(hash=h,category=t['category'],content_path=str(content),name=t.get('name'),stamp=_fingerprint(content)))
+    con.execute('insert or replace into transfer_queue(hash,payload) values(?,?)',(h,payload))
+    con.execute("update download_jobs set status='detaching',error='' where hash=?",(h,))
+    con.commit()
+    c.post(QBIT_URL+'/api/v2/torrents/delete',data={'hashes':h,'deleteFiles':'false'}).raise_for_status()
+    for _ in range(12):
+        if _info(c,h) is None:return
+        time.sleep(.25)
+    raise RuntimeError('Удаление задачи не подтверждено')
+
+
 def main():
     """Разложить завершённые загрузки qBittorrent по медиатеке."""
     for p in [INBOX/"movies",INBOX/"tv",INBOX/"anime",INBOX/"manual",MOVIES,TV,ANIME]: p.mkdir(parents=True,exist_ok=True)
@@ -511,7 +587,10 @@ def main():
             c.post(QBIT_URL+"/api/v2/torrents/editCategory",data={"category":cat,"savePath":str(path)})
 
     try:
-        torrents=c.get(QBIT_URL+"/api/v2/torrents/info").json()
+        response=c.get(QBIT_URL+"/api/v2/torrents/info")
+        response.raise_for_status()
+        torrents=response.json()
+        if not isinstance(torrents,list):raise ValueError("Некорректный список задач")
     except Exception as e:
         print("qBittorrent list failed:",e); c.close(); return
 
@@ -527,28 +606,48 @@ def main():
             pass
         changed=False
         organized_any=False
-        for t in torrents:
+        con.execute("create table if not exists transfer_queue(hash text primary key,payload text not null)")
+        pending={r["hash"]:json.loads(r["payload"]) for r in con.execute("select * from transfer_queue")}
+        live={t["hash"].lower():t for t in torrents if re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}",t.get("hash") or "")}
+        for h,t in {**pending,**live}.items():
             cat=t.get("category") or ""
-            if cat not in {"movies","tv","anime"}: continue
-            if float(t.get("progress") or 0)<0.9999: continue
-            h=t.get("hash"); job=jobs.get(h,{})
-            content=Path(t.get("content_path") or "")
-            if not content.exists():
-                possible=Path(t.get("save_path") or "")/(t.get("name") or "")
-                content=possible if possible.exists() else content
-            if not content.exists():
-                con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,error) values(?,?,?,?,?,?,?,?,?)",
-                            (h,cat,job.get("media_title") or "",job.get("season") or 1,t.get("name") or "",cat,"error",job.get("created_at") or datetime.now(timezone.utc).isoformat(),"Файлы загрузки не найдены"));changed=True;continue
-            title=(job.get("media_title") or "").strip() or clean_title(t.get("name") or content.name)
-            season=int(job.get("season") or 0) or season_number(t.get("name") or content.name)
-            # Несколько фильмов в одной раздаче — у каждого своя карточка, а не одна
-            # «папка с восемью сериями» под именем того фильма, со страницы которого скачали.
-            parts=collection_parts(content) if cat=="movies" else []
-            # Пак из нескольких сезонов: каждый файл — в свой «Season NN», а не все в первый.
-            seasons=season_plan(content,season,int(job.get("season_to") or 0)) if cat in {"tv","anime"} else None
-            dest=None if parts else ((ANIME if cat=="anime" else TV)/title if seasons else dest_for(content,cat,title,season,meta_years.get(h,"")))
+            if cat not in {"movies","tv","anime"}:continue
+            if h in live and not _complete(t):continue
+            job=jobs.get(h,{})
+            if job.get("status")=="organized":continue
+            t=dict(t,hash=h)
+            title=job.get("media_title") or t.get("name") or ""
             try:
-                c.post(QBIT_URL+"/api/v2/torrents/pause",data={"hashes":h})
+                content=_source(t)
+                if h in pending and (pending[h]["category"]!=cat or pending[h]["content_path"]!=str(content) or pending[h]["stamp"]!=_fingerprint(content)):
+                    raise RuntimeError("Состав файлов изменился. Проверьте входящие и библиотеку")
+                if h not in live and _info(c,h) is not None:continue
+                title=(job.get("media_title") or "").strip() or clean_title(t.get("name") or content.name)
+                season=int(job.get("season") or 0) or season_number(t.get("name") or content.name)
+                # Несколько фильмов в одной раздаче — у каждого своя карточка, а не одна
+                # «папка с восемью сериями» под именем того фильма, со страницы которого скачали.
+                parts=collection_parts(content) if cat=="movies" else []
+                # Пак из нескольких сезонов: каждый файл — в свой «Season NN», а не все в первый.
+                seasons=season_plan(content,season,int(job.get("season_to") or 0)) if cat in {"tv","anime"} else None
+                dest=None if parts else ((ANIME if cat=="anime" else TV)/title if seasons else dest_for(content,cat,title,season,meta_years.get(h,"")))
+                if title in ('.','..') or Path(title).name!=title or not title:
+                    raise ValueError("Недопустимое название папки")
+                if dest and {'movies':MOVIES,'anime':ANIME,'tv':TV}[cat].resolve() not in dest.resolve().parents:
+                    raise ValueError("Путь вне библиотеки")
+                con.execute("insert or ignore into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at) values(?,?,?,?,?,?,?,?)",
+                            (h,cat,title,season,t.get("name"),cat,"downloading",datetime.now(timezone.utc).isoformat()))
+                con.commit()
+                for other_hash,other in live.items():
+                    if other_hash==h or not other.get("content_path"):continue
+                    other_path=Path(other["content_path"]).resolve()
+                    if content==other_path or content in other_path.parents or other_path in content.parents:
+                        raise RuntimeError("Раздачи используют общие файлы")
+                if h in live:
+                    _detach(c,con,t,content)
+                if _source(t)!=content:
+                    raise RuntimeError("Источник изменился после остановки")
+                con.execute("update download_jobs set status='moving',error='' where hash=?",(h,))
+                con.commit()
                 if parts:
                     folders=organize_collection(content,parts,t.get("name") or content.name)
                     # Карточка со страницы (постер, описание) относится к одному фильму —
@@ -564,7 +663,7 @@ def main():
                     print("seasons:",", ".join(str(n) for n in numbers))
                 else:
                     move_merge(content,dest)
-                c.post(QBIT_URL+"/api/v2/torrents/delete",data={"hashes":h,"deleteFiles":"false"})
+                con.execute("delete from transfer_queue where hash=?",(h,))
                 stamp=datetime.now(timezone.utc).isoformat()
                 con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,completed_at,final_path,error) values(?,?,?,?,?,?,?,?,?,?,?)",
                             (h,cat,title,season,t.get("name") or "",cat,"organized",job.get("created_at") or stamp,stamp,str(dest or ""),""))
@@ -573,11 +672,14 @@ def main():
                 print(f"organized: {t.get('name')} -> {dest}")
             except Exception as e:
                 stamp=datetime.now(timezone.utc).isoformat()
-                con.execute("insert or replace into download_jobs(hash,kind,media_title,season,release_title,category,status,created_at,error) values(?,?,?,?,?,?,?,?,?)",
-                            (h,cat,title,season,t.get("name") or "",cat,"error",job.get("created_at") or stamp,str(e)))
-                con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,0)",(stamp,"organizer-error",title,str(e)));changed=True
+                con.rollback()
+                con.execute("update download_jobs set status='transfer_error',error=? where hash=?",(str(e),h))
+                if job.get("error")!=str(e):
+                    con.execute("insert into activity_log(at,action,title,details,ok) values(?,?,?,?,0)",(stamp,"organizer-error",title,str(e)))
+                changed=True
                 print("organize failed:",e)
-        changed=mark_removed_jobs(con,jobs,torrents) or changed
+            con.commit()
+        changed=mark_removed_jobs(con,{h:j for h,j in jobs.items() if h not in pending},torrents) or changed
         if changed: con.commit()
     c.close()
 

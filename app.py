@@ -1830,6 +1830,7 @@ def cache_db():
         genres text, rating real, runtime integer, status text,
         studio text, network text, catalog text, raw_json text,
         created_at text)""")
+    con.execute("create table if not exists transfer_queue(hash text primary key,payload text not null)")
     con.execute("""create table if not exists download_jobs(
         hash text primary key, kind text not null, media_title text, season integer,
         release_title text, category text, status text, created_at text,
@@ -4678,12 +4679,14 @@ async def family_torrents():
 def family_download_state(t):
     """Подпись под кругом прогресса."""
     state=str(t.get('state') or '');progress=float(t.get('progress') or 0)
-    if progress>=1 or state.endswith('UP') or state in {'uploading','forcedUP'}:return 'Переношу в библиотеку'
+    if state.startswith('checking'):return 'Проверяю файлы'
+    if state in {'error','missingFiles'}:return 'Ошибка qBittorrent'
+    if state=='moving':return 'qBittorrent перемещает файлы'
+    if progress==1 and not t.get('amount_left'):return 'Скачано · жду организатор'
     if state in {'pausedDL','stoppedDL'}:return 'Пауза'
     if state=='metaDL':return 'Ищу раздачу'
     if state=='queuedDL':return 'В очереди'
     if state=='stalledDL':return 'Жду источники'
-    if state.startswith('checking'):return 'Проверяю файлы'
     return 'Скачивается'
 
 
@@ -4692,7 +4695,7 @@ def family_download_cards(kind,torrents,scope='mine',owner=''):
     Видно автору загрузки; во «Всей семье» — всем; админу в своей — ещё загрузки без автора."""
     user=AUTH_USER.get()
     with cache_db() as con:
-        jobs={str(r['hash']).lower():dict(r) for r in con.execute("select * from download_jobs where status='downloading' and kind=?",(kind,))}
+        jobs={str(r['hash']).lower():dict(r) for r in con.execute("select * from download_jobs where status in ('downloading','detaching','moving','transfer_error') and kind=?",(kind,))}
         if not jobs and not con.execute("select 1 from friend_downloads where kind=? and status in ('queued','downloading') limit 1",(kind,)).fetchone():return []
         meta={str(r['hash']).lower():dict(r) for r in con.execute('select * from download_meta')}
         owners={r['hash']:(r['user_id'],r['login']) for r in con.execute('select o.hash,o.user_id,a.login from download_owners o join accounts a on a.id=o.user_id')}
@@ -4707,7 +4710,12 @@ def family_download_cards(kind,torrents,scope='mine',owner=''):
         if target is not None:return uid==target
         return scope=='family' or uid==user['id'] or (bool(user['is_admin']) and not uid)
     cards=[]
-    for t in torrents:
+    phases={'detaching':'Останавливаю раздачу','moving':'Переношу в библиотеку','transfer_error':'Ошибка переноса · см. журнал'}
+    by_hash={str(t.get('hash') or '').lower():t for t in torrents}
+    for key,item in jobs.items():
+        if item['status'] in phases:
+            by_hash.setdefault(key,{'hash':key,'progress':1,'name':item['release_title']})
+    for t in by_hash.values():
         h=str(t.get('hash') or '').lower();job=jobs.get(h)
         if not job:continue
         uid,login=owners.get(h,(0,''))
@@ -4716,7 +4724,7 @@ def family_download_cards(kind,torrents,scope='mine',owner=''):
         cards.append({'key':'dl:'+h,'title':m.get('title') or job['media_title'] or t.get('name') or 'Загрузка','year':str(m.get('year') or ''),
                       'poster':m.get('poster') or '','overview':m.get('overview') or '','kind':kind,'season':job['season'],'owner':login,
                       'path':'','hasFile':False,'inLibrary':False,'downloading':True,'downloadProgress':round(float(t.get('progress') or 0)*100,1),
-                      'downloadLabel':family_download_state(t),'downloadSource':'torrent','hash':h})
+                      'downloadLabel':phases.get(job['status']) or family_download_state(t),'downloadSource':'torrent','hash':h})
     for d in friends:
         if not visible(d['user_id']):continue
         m=json.loads(d['meta'] or '{}')

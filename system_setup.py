@@ -1339,7 +1339,7 @@ def install_job(component: str) -> int:
             log("Другой установщик уже работает.")
             return 2
         LOG_FILE.write_text("", encoding="utf-8")
-        steps = RECOMMENDED if component == "recommended" else [component]
+        steps = ["storage", "qbittorrent", "automation", "prowlarr", "radarr", "sonarr"] if component == "recommended" else [component]
         if any(x not in RECOMMENDED for x in steps):
             write_state(running=False, ok=False, message="Неизвестный компонент", component=component)
             return 1
