@@ -1982,3 +1982,71 @@ html body #browseGrid .browseMeta{height:auto;white-space:normal;overflow-wrap:a
 .sites38 summary{cursor:pointer;color:#e3ba77}
 .sites38 p{font-size:14px;line-height:1.55;margin:5px 0}
 .dl .qbIssue{color:#ff9797;background:#8b15152b;padding:.55rem .7rem;border-left:3px solid currentColor;border-radius:6px;overflow-wrap:anywhere;margin:.45rem 0}.dl .qbIssue.warn{color:#ffcb78;background:#9c690526}
+
+/* Поиск 23.18 — меню, команды, результаты и навигация с пульта. */
+:root body :is(.mobileNav,.cinematicBottom,.sideNav) button[data-page=search],:root[data-ui=cinematic] .cinemaSearch{background:#f5ce8e;color:#261906;border-radius:16px}
+:root body :is(.mobileNav,.cinematicBottom,.sideNav) button[data-page=search] .navPill{background:transparent;color:inherit}
+@media(max-width:760px){
+ :root[data-ui=cinematic] .cinematicBottom{left:5px;right:5px;grid-template-columns:repeat(6,minmax(0,1fr));padding:4px}
+ :root[data-ui=cinematic] .cinematicBottom button b{font-size:clamp(8px,2.4vw,11px)}
+ :root[data-ui=cinematic] .cinematicBottom button[data-page=search]{background:#f5ce8e;color:#261906}
+ :root[data-ui=cinematic] .cinemaSearch{display:none}
+}
+dialog.meta31.search42{width:min(1120px,96vw);max-width:100vw;max-height:92dvh;background:#171615;color:#fffaf0;scroll-padding-block:82px 18px}
+dialog.search42 header{background:#201e1c;border-bottom:1px solid #ffffff14}
+dialog.search42 main{gap:14px;padding:20px;min-width:0}
+dialog.search42 :is(button,input,select,summary){min-width:0;min-height:46px;font-size:16px;box-sizing:border-box}
+dialog.search42 form{gap:8px}
+dialog.search42 form>.mrow{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(94px,26%)!important}
+dialog.search42 form>.mrow select{grid-column:auto!important;height:46px;margin:0}
+dialog.search42 form input[type=search]{height:52px;font-size:17px;margin:0;padding:0 16px}
+dialog.search42 form button.primary{background:#f6d29b;color:#261906;font-weight:700;max-width:none}
+.search42 .tools42{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.search42 .tools42>:is(details,button){flex:1 1 0;min-width:0;border:0;padding:0;margin:0}
+.search42 .tools42>details[open]{order:4;flex:1 0 100%;padding-bottom:10px}
+.search42 .tools42>details[open] summary{margin-bottom:10px;color:#f6d29b}
+.search42 .tools42 :is(summary,#track32){display:flex;align-items:center;justify-content:center;text-align:center;background:#292622;border:1px solid #ffffff20;border-radius:13px;font-size:15px;cursor:pointer;font-weight:600;list-style:none;padding-inline:4px;color:#fff9ee}
+.search42 summary::-webkit-details-marker{display:none}
+.search42 .tools42>details[open]>summary:after{content:" −";margin-left:8px}
+.search42 .hits32:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:12px}
+dialog.search42 .hits32 article{grid-template-columns:92px minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;gap:8px 14px;padding:12px;border-radius:18px;border:1px solid #ffffff19;background:#24211f;cursor:pointer;min-width:0}
+.search42 .hits32 article>div:first-child{grid-row:1/3;align-self:start;border-radius:10px;background:#151412}
+.search42 .hits32 article>div:nth-child(2)>b{font-size:17px;line-height:1.28}
+.search42 .hits32 article p{line-height:1.45;font-size:14px;margin:5px 0 0}
+dialog.search42 .hits32 article button{grid-column:2;justify-self:start;min-height:44px;background:#3c342a;color:#ffdea8;padding:8px 18px}
+.search42 .hits32 article:focus-within,.search42 .hits32 article:hover{border-color:#f6c67b;background:#302a22}
+dialog.search42 :focus-visible{outline:3px solid #ffce84;outline-offset:2px;box-shadow:0 0 0 3px #20180d}
+.search42 .suggest36 strong{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.search42 :is(.releases32,[role=status],.hits32):empty{display:none}
+.search42 .samples38 button{flex:1 1 200px;min-height:44px}
+@media(max-width:600px),(max-height:480px){
+ dialog.meta31.search42{width:100vw;max-height:100dvh;height:100dvh;border:0;border-radius:0}
+ dialog.search42 header{padding:7px 14px;font-size:18px}
+ dialog.search42 main{padding:12px 12px calc(22px + env(safe-area-inset-bottom));gap:10px}
+ dialog.search42 .hits32 article{grid-template-columns:clamp(76px,24vw,100px) minmax(0,1fr);gap:8px 11px;padding:10px}
+ .search42 .tools42 :is(summary,#track32){font-size:14px}
+ .search42 .samples38 button{font-size:14px}
+}
+@media(min-width:1200px){
+ dialog.meta31.search42{width:min(90vw,1580px)}
+ .search42 .hits32:not(:empty){grid-template-columns:repeat(2,minmax(0,1fr))}
+ dialog.search42 .hits32 article{grid-template-columns:clamp(100px,8vw,140px) minmax(0,1fr)}
+ dialog.search42 .hits32 article p{font-size:clamp(16px,1vw,21px)}
+ dialog.search42 .hits32 article>div:nth-child(2)>b,dialog.search42 :is(button,summary,input,select){font-size:clamp(19px,1.3vw,26px)}
+}
+:root[data-ui=cinematic] #agentHome32{display:none}
+.search42 .tools42 [hidden]{display:none!important}
+.search42 .hits32 article .posterStub{width:100%;height:100%}
+.search42 .hits32 article img{display:block}
+@media(min-width:900px){
+ dialog.search42 main form{grid-template-columns:minmax(0,1.6fr) minmax(312px,1fr);align-items:center}
+ dialog.search42 main form>.suggest36{grid-row:2;grid-column:1/-1}
+ dialog.search42 main form>.mrow{grid-column:2;grid-row:1}
+ dialog.search42 .tools42 :is(summary,#track32){font-size:clamp(16px,1.2vw,24px)}
+}
+@media(max-height:480px) and (min-width:620px){
+ dialog.search42 header{padding-block:3px}
+ dialog.search42 main form{grid-template-columns:minmax(0,1fr) 250px;align-items:center}
+ dialog.search42 main form>.suggest36{grid-row:2;grid-column:1/-1}
+ dialog.search42 main form>.mrow{grid-column:2;grid-row:1}
+}

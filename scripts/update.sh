@@ -20,6 +20,40 @@ if [[ -z "$COMMIT" ]]; then
   COMMIT=$(curl -fsSL --retry 3 https://api.github.com/repos/viendhyra/MediaHUB/commits/main | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])') || { state error 'GitHub недоступен'; exit 1; }
 fi
 [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { state error 'Некорректный коммит'; exit 1; }
+# Проверяем разделы по устройству: /opt и /var часто используют один и тот же SSD.
+space_check(){
+  local msg
+  if ! msg=$(python3 - "$APP" /var/backups/mediahub "$1" 2>&1 <<'PY'
+import os,pathlib,subprocess,sys
+app,dest,phase=sys.argv[1:]
+def size(path):
+    """Фактический и логический объём: учитываем небольшие файлы и разреженную БД."""
+    return max(int(subprocess.check_output(['du','-sb',path]).split()[0]),int(subprocess.check_output(['du','-sB1',path]).split()[0]))
+env=dict(line.split('=',1) for line in pathlib.Path('/etc/mediahub.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
+db=pathlib.Path(env.get('MEDIAHUB_CACHE_DB','/var/lib/mediahub/cache.db').strip().strip('"').strip("'"))
+dbsize=sum(size(str(p)) for p in (db,pathlib.Path(str(db)+'-wal')) if p.is_file())
+used=size(app)
+needs={}
+def add(path,n,count):
+    """Суммировать потребности на одном разделе."""
+    item=needs.setdefault(os.stat(path).st_dev,[path,256*1024**2,256])
+    item[1]+=n;item[2]+=count
+add(dest,used*12//10+dbsize+32*1024**2,16)
+if phase=='start':
+    count=int(subprocess.check_output(['du','--inodes','-s',app]).split()[0])
+    add('/opt',used*2+256*1024**2,count+4096)
+    add('/tmp',128*1024**2,1024)
+for path,n,count in needs.values():
+    v=os.statvfs(path)
+    free=v.f_bavail*v.f_frsize
+    if free<n or (v.f_files and v.f_favail<count):
+        sys.exit('Недостаточно места на разделе '+path+': доступно '+str(free//1048576)+' МиБ, требуется с запасом '+str((n+1048575)//1048576)+' МиБ. Свободных inode: '+str(v.f_favail)+', требуется '+str(count)+'. Хаб не остановлен.')
+PY
+  ); then
+    echo "$msg"; state error "${msg:-Не удалось проверить место для обновления}"; exit 1
+  fi
+}
+space_check start
 WORK=$(mktemp -d /opt/.mediahub-update.XXXXXX)
 BACKUP=/var/backups/mediahub/$(date -u +%Y%m%dT%H%M%SZ)-${COMMIT:0:8}
 OLD="$WORK/previous"
@@ -65,13 +99,14 @@ python3 -m compileall -q "$SOURCE/app.py" "$SOURCE/cache_refresh.py" "$SOURCE/sy
 # venv содержит абсолютные пути: строим сразу по окончательному пути staging и
 # запускаем через python -m uvicorn (без перемещённых entrypoint-скриптов).
 python3 -m venv "$SOURCE/venv"
-"$SOURCE/venv/bin/python" -m pip install -q -r "$SOURCE/requirements.txt"
+"$SOURCE/venv/bin/python" -m pip install --no-cache-dir -q -r "$SOURCE/requirements.txt"
 "$SOURCE/venv/bin/python" -c 'import fastapi,httpx,jinja2,multipart,uvicorn'
 [[ -d "$APP" && -f /etc/mediahub.env ]] || { echo 'Сначала установите MediaHUB'; false; }
 # Не теряем вручную загруженные APK и локальные static-файлы.
 cp -an "$APP/static/." "$SOURCE/static/"
 git -C "$SOURCE" rev-parse HEAD > "$SOURCE/COMMIT.txt"
-mkdir -p "$BACKUP"
+space_check backup
+mkdir -m 700 "$BACKUP"
 chmod 700 "$BACKUP"
 state running 'Сохраняю код, настройки и базу'
 for unit in mediahub-cache.timer mediahub-local-cache.timer mediahub-organizer.timer mediahub-cache.service mediahub-local-cache.service mediahub-organizer.service; do
@@ -82,7 +117,9 @@ systemctl stop mediahub-cache.timer mediahub-local-cache.timer mediahub-organize
 systemctl stop mediahub-cache.service mediahub-local-cache.service mediahub-organizer.service 2>/dev/null || true
 STOPPED=1
 systemctl stop mediahub.service
-tar -czf "$BACKUP/code.tar.gz" --exclude=venv --exclude=__pycache__ -C "$APP" .
+tar -czf "$BACKUP/app.tar.gz.part" -C "$APP" .
+tar -tzf "$BACKUP/app.tar.gz.part" >/dev/null
+mv "$BACKUP/app.tar.gz.part" "$BACKUP/app.tar.gz"
 cp /etc/mediahub.env "$BACKUP/mediahub.env"
 [[ ! -f /etc/systemd/system/mediahub.service.d/launch.conf ]] || cp /etc/systemd/system/mediahub.service.d/launch.conf "$BACKUP/launch.conf"
 [[ ! -f /var/lib/mediahub/secrets.json ]] || cp /var/lib/mediahub/secrets.json "$BACKUP/secrets.json"
@@ -96,7 +133,7 @@ if p.exists():
     finally:b.close();a.close()
 (pathlib.Path(sys.argv[1])/'database-path.txt').write_text(str(p))
 PY
-cp -a "$APP" "$BACKUP/app"
+touch "$BACKUP/backup.complete"
 mv "$APP" "$OLD"
 SWAPPED=1
 mv "$SOURCE" "$APP"

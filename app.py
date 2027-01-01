@@ -15792,6 +15792,92 @@ async def plan_response39(q,reader):
 
 
 # Никаких OAuth-данных в URL хаба. Пять минут, одна попытка на сессию.
+_BROWSER41_LOCK=threading.Lock()
+_BROWSER41=None
+
+@app.post('/api/assistant/connect/browser')
+def browser_login41(request:Request):
+    """Одноразовый вход через SSH: OAuth возвращается только на loopback, не в логи портала."""
+    from http.server import HTTPServer,BaseHTTPRequestHandler
+    from urllib.parse import urlsplit,parse_qs
+    from scripts import chatgpt_plan as plan
+    global _BROWSER41
+    auth_same_origin(request)
+    uid=assistant_owner32()
+    session=AUTH_TOKEN.get()
+    def valid():
+        """Выход из хаба или потеря прав отменяет незавершённый вход."""
+        with cache_db() as db:
+            return bool(db.execute('select 1 from account_sessions s join accounts a on a.id=s.user_id where token_hash=? and user_id=? and expires>? and a.is_admin=1',(session,uid,time.time())).fetchone())
+    if not valid():raise HTTPException(403,'Войдите в браузере как администратор')
+    port=1455
+    with _BROWSER41_LOCK:
+        if _BROWSER41:
+            if _BROWSER41['session']==session and not _BROWSER41['used']:return {'entry':_BROWSER41['entry']}
+            raise HTTPException(409,'Вход уже начат. Завершите его или подождите до пяти минут.')
+        try:flow,pending=plan.prepare_mobile(uid,port)
+        except PermissionError:raise HTTPException(409,'Проверьте текущую привязку и права доступа к профилю')
+        except Exception:raise HTTPException(503,'Не удалось подготовить профиль')
+        entry=secrets.token_urlsafe(36)
+        cookie=secrets.token_urlsafe(36)
+        end=time.monotonic()+300
+        attempt=dict(session=session,entry=entry,used=False)
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self,*args):
+                """Не записывать URL и коды в журнал."""
+                pass
+            def setup(self):
+                """Ограничить ожидание пустого соединения от браузера."""
+                super().setup()
+                self.connection.settimeout(3)
+            def answer(self,status,text):
+                """Не отправлять URL в Referer или кэш."""
+                self.send_response(status)
+                self.send_header('Content-Type','text/plain; charset=utf-8')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Referrer-Policy','no-referrer')
+                self.send_header('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'")
+                if status==302:
+                    self.send_header('Location',flow['url'])
+                    self.send_header('Set-Cookie','mh_login41='+cookie+'; HttpOnly; SameSite=Lax; Path=/auth/callback; Max-Age=300')
+                self.end_headers()
+                self.wfile.write(text.encode())
+            def do_GET(self):
+                """До обмена проверить адрес, cookie браузера, одноразовое состояние и сессию."""
+                from http.cookies import SimpleCookie
+                if self.headers.get('Host')!='127.0.0.1:1455' or not valid() or time.monotonic()>=end:
+                    return self.answer(403,'Вход отменён или истёк.')
+                if self.path=='/'+entry and not attempt.get('started'):
+                    attempt['started']=True
+                    return self.answer(302,'')
+                uri=urlsplit(self.path)
+                q=parse_qs(uri.query,keep_blank_values=True)
+                marker=SimpleCookie(self.headers.get('Cookie','')).get('mh_login41')
+                if uri.path!='/auth/callback' or not marker or marker.value!=cookie or q.get('state')!=[flow['state']]:
+                    return self.answer(400,'Не удалось сверить сеанс браузера.')
+                attempt['used']=True
+                if 'error' in q or len(q.get('code',[]))!=1 or not q['code'][0] or len(q.get('client_id',[]))>1:
+                    return self.answer(400,'Разрешение не получено. Вернитесь в MediaHUB.')
+                try:plan.complete_mobile(pending,q['code'][0],q.get('client_id',[''])[0])
+                except httpx.RequestError:return self.answer(502,'Сервер MediaHUB не смог связаться с OpenAI.')
+                except Exception:return self.answer(400,'Не удалось подтвердить привязку. Проверьте согласие на использование подписки и профиль.')
+                self.answer(200,'ChatGPT подключён. Вернитесь в MediaHUB. SSH-туннель можно закрыть.')
+        try:srv=HTTPServer(('127.0.0.1',port),Handler)
+        except OSError:raise HTTPException(409,'На хабе порт 1455 занят. Завершите предыдущий вход.')
+        srv.timeout=1
+        def listen():
+            """Закрыть временный порт после ответа или через пять минут."""
+            global _BROWSER41
+            try:
+                with srv:
+                    while not attempt['used'] and time.monotonic()<end:srv.handle_request()
+            finally:
+                with _BROWSER41_LOCK:_BROWSER41=None
+        _BROWSER41=attempt
+        threading.Thread(target=listen,daemon=True).start()
+        return {'entry':entry}
+
+
 _MOBILE_CONNECT35={}
 _MOBILE_LOCK35=threading.Lock()
 

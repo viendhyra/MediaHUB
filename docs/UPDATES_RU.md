@@ -39,19 +39,20 @@ sudo mediahub-update
 - `/var/lib/mediahub` — состояние установки и локальные секреты.
 - Локальные дополнительные static-файлы и APK.
 
-Резервная копия каждого обновления находится в `/var/backups/mediahub/ДАТА-КОММИТ/`: `app/`, `code.tar.gz`, `mediahub.env`, `mediahub.db`, `database-path.txt`, при наличии `secrets.json` и `launch.conf`. Каталог доступен только root. Убедитесь, что для копии кода, окружения и базы достаточно места. Старые копии удаляются вручную после проверки.
+Резервная копия каждого обновления находится в `/var/backups/mediahub/ДАТА-КОММИТ/`: `app.tar.gz` (включает venv; готовность копии отмечает `backup.complete`, в старых сборках использовались `app/` и `code.tar.gz`), `mediahub.env`, `mediahub.db`, `database-path.txt`, при наличии `secrets.json` и `launch.conf`. Каталог доступен только root. Убедитесь, что для копии кода, окружения и базы достаточно места. Старые копии удаляются вручную после проверки.
 
 Журналы: `/var/lib/mediahub/update.log`, `/var/lib/mediahub/update.json`, `journalctl -u mediahub-update`. При ошибке запуска нового кода сценарий возвращает старый код, прежнюю базу и конфигурацию запуска. Он не отменяет изменения сторонних сервисов или скачанные торренты.
 
 ## Ручное восстановление
 
-Остановите портал и фоновые службы. Выберите нужную копию; не меняйте указанный путь на произвольный системный каталог:
+Перед остановкой проверьте наличие backup.complete и целостность архива командой `sudo tar -tzf /var/backups/mediahub/ДАТА-КОММИТ/app.tar.gz >/dev/null`. Для старых полных копий вместо mkdir и tar используйте `sudo cp -a /var/backups/mediahub/ДАТА-КОММИТ/app /opt/mediahub`. Остановите портал и фоновые службы. Выберите нужную копию; не меняйте указанный путь на произвольный системный каталог:
 
 ```bash
 sudo systemctl stop mediahub mediahub-cache.timer mediahub-local-cache.timer mediahub-organizer.timer
 sudo systemctl stop mediahub-cache.service mediahub-local-cache.service mediahub-organizer.service
 sudo mv /opt/mediahub /opt/mediahub-failed-$(date +%s)
-sudo cp -a /var/backups/mediahub/ДАТА-КОММИТ/app /opt/mediahub
+sudo mkdir /opt/mediahub
+sudo tar -xzf /var/backups/mediahub/ДАТА-КОММИТ/app.tar.gz -C /opt/mediahub
 sudo systemctl start mediahub
 sudo systemctl start mediahub-cache.timer mediahub-local-cache.timer mediahub-organizer.timer
 ```

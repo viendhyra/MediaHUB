@@ -108,7 +108,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <header class="topbar">
   <button id="logoHome" class="logoButton"><span>Media</span><em>Hub</em><small>v{{ app_version }}</small></button>
   <nav class="cinematicTop" aria-label="Основные разделы"><button data-page="home">Главная</button><button data-page="library">Библиотека</button><button data-page="browse">Каталог</button><button data-page="favorites">Избранное</button><button id="cineMore" aria-haspopup="dialog" aria-expanded="false">Ещё</button></nav>
-  <button title="Поиск и задачи · Ctrl/⌘ K" class="iconBtn cinemaSearch" data-page="search" aria-label="Поиск"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg></button>
+  <button title="Поиск и команды · Ctrl/⌘ K" class="iconBtn cinemaSearch" data-page="search" aria-label="Поиск"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg></button>
   <div class="desktopSearch">
     <form id="quickSearchForm"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg><input id="quickQ" placeholder="Быстрый поиск"><button>Найти</button></form>
   </div>
@@ -143,7 +143,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <button id="refreshHome" class="softBtn">↻ Обновить</button>
     </div>
     <div id="cinematicHome" class="cinematicHome"></div>
-    <button class="agent32" type="button" id="agentHome32">Поиск · Мои серии</button>
+    <button class="agent32" type="button" id="agentHome32">Поиск и команды</button>
     <div id="homeSkeleton" class="homeSkeleton"></div>
     <div id="homeSections"></div>
   </div>
@@ -166,7 +166,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
         <select id="searchProvider"><option value="">Все мои источники</option></select>
         <button type="submit" class="primary">Найти</button>
       </form>
-      <button class="agent32" type="button" id="agentSearch32">Поиск · Мои серии</button>
+      <button class="agent32" type="button" id="agentSearch32">Поиск и команды</button>
     <div id="searchProgress" class="searchProgress hidden"><span class="spinner"></span><div><b>Ищем</b><small id="searchStep">Сначала карточки, затем поставщики</small></div></div>
       <div class="tools">
         <button id="newBtn">✦ Новинки</button><button id="popularBtn">◉ Популярное</button><button id="trendingBtn">↗ В тренде</button>
@@ -194,7 +194,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <select id="browseSort"><option value="released">Уже вышло</option><option value="popular">По популярности</option><option value="rating">По рейтингу</option><option value="new">Сначала новые</option><option value="old">Сначала старые</option></select>
       <button class="primary">Подобрать</button><button id="browseClear" type="button">Сбросить</button>
     </form>
-    <button class="agent32" type="button" id="agentBrowse32">Поиск · Мои серии</button>
+    <button class="agent32" type="button" id="agentBrowse32">Поиск и команды</button>
     <div class="browseBlock"><div class="browseBlockHead"><h2>По настроению</h2><small>Можно выбрать настроение и дополнить его жанрами</small></div><div id="browseMoods" class="browseChips moodChips"></div></div>
     <div class="browseBlock"><div class="browseBlockHead"><h2>Жанры</h2><small>Можно отметить несколько</small></div><div id="browseGenres" class="browseChips genreChips"></div></div>
     <div id="browseUnderstood" class="browseUnderstood hidden"></div>
@@ -635,6 +635,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 <nav class="cinematicBottom" aria-label="Быстрые разделы">
  <button data-page="home" class="active"><svg class="mhIcon" aria-hidden="true"><use href="#ic-home"/></svg><b>Главная</b></button>
  <button data-page="favorites"><svg class="mhIcon" aria-hidden="true"><use href="#ic-heart"/></svg><b>Избранное</b></button>
+ <button data-page="search" aria-label="Поиск и команды"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg><b>Поиск</b></button>
  <button data-page="browse"><svg class="mhIcon" aria-hidden="true"><use href="#ic-catalog"/></svg><b>Каталог</b></button>
  <button data-page="downloads"><svg class="mhIcon" aria-hidden="true"><use href="#ic-download"/></svg><b>Загрузки</b></button>
  <button id="cineMenu"><svg class="mhIcon" aria-hidden="true"><use href="#ic-menu"/></svg><b>Ещё</b></button>
@@ -952,23 +953,62 @@ document.addEventListener("keydown",e=>{
  }
 });
 
+/** Поиск с пульта: движение по ближайшим видимым элементам, ввод текста остаётся нативным. */
+function remote42(d){
+ d.addEventListener("keydown",e=>{
+  if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key))return;
+  const from=e.target,vertical=["ArrowDown","ArrowUp"].includes(e.key),sign=["ArrowDown","ArrowRight"].includes(e.key)?1:-1;
+  if(from.matches("textarea")||(!vertical&&from.matches("input"))||(from.matches("select")&&vertical))return;
+  if(from.closest(".hits32 article")){
+   const cards=[...d.querySelectorAll(".hits32 article button")],i=cards.indexOf(from);
+   const count=cards.filter(b=>b.closest("article").getBoundingClientRect().top===cards[0].closest("article").getBoundingClientRect().top).length;
+   let next=i+sign*(vertical?count:1);
+   if(vertical&&sign>0&&next>=cards.length&&Math.floor(i/count)<Math.floor((cards.length-1)/count))next=cards.length-1;
+   if(i>=0&&cards[next]&&(vertical||Math.floor(i/count)===Math.floor(next/count))){
+    e.preventDefault();e.stopPropagation();cards[next].focus({preventScroll:true});cards[next].closest("article").scrollIntoView({block:"nearest"});return
+   }
+   if(!vertical||sign>0){e.preventDefault();e.stopPropagation();return}
+  }
+  const rect=from.getBoundingClientRect(),center=t=>[t.x+t.width/2,t.y+t.height/2], [x,y]=center(rect);
+  let nearest=null,best=Infinity;
+  for(let el of d.querySelectorAll('button:not(:disabled),input,select,summary,a[href]')){
+   if(el===from||el.tabIndex<0||!el.getClientRects().length||el.closest("[hidden]"))continue;
+   const box=el.getBoundingClientRect(),[cx,cy]=center(box),along=sign*(vertical?cy-y:cx-x),across=Math.abs(vertical?cx-x:cy-y);
+   if(along<5)continue;
+   let overlap=vertical?Math.min(rect.right,box.right)-Math.max(rect.left,box.left):Math.min(rect.bottom,box.bottom)-Math.max(rect.top,box.top);
+   let score=along+across*.6+(overlap<0?300:0);
+   if(score<best){nearest=el;best=score}
+  }
+  if(nearest){e.preventDefault();e.stopPropagation();nearest.focus({preventScroll:true});nearest.scrollIntoView({block:"nearest",inline:"nearest"})}
+ });
+}
 function assistant32(value="",section="all",provider=""){
- const [d,m]=panel32("Помощник медиатеки");
- m.innerHTML='<form><input type="search" maxlength="160" placeholder="Название или задача помощнику" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="all">Все разделы</option><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
+ const [d,m]=panel32("Поиск и команды");
+ d.classList.add("search42");d.setAttribute("aria-label","Поиск и команды");remote42(d);
+ m.innerHTML='<form><input type="search" maxlength="160" placeholder="Название, сюжет или команда" enterkeyhint="search" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="all">Все разделы</option><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
  const f=m.querySelector("form"),q=f.querySelector("input"),k=f.querySelector("select"),h=m.querySelector(".hits32"),r=m.querySelector(".releases32"),p=m.querySelector('[role=status]');
  q.value=value;k.value=["movies","tv","anime"].includes(section)?section:"all";q.focus();let seq=0;
  const doTask=tasks37(d,m,q);
+ const tools=document.createElement("div");tools.className="tools42";f.after(tools);
+ const taskBox=m.querySelector(".tasks37"),gptBox=m.querySelector("#web32").closest("details");
+ taskBox.querySelector("summary").textContent="Команды";
+ gptBox.querySelector("summary").textContent="ChatGPT";
+ tools.append(m.querySelector("#track32"),taskBox,gptBox);
+ for(const box of [taskBox,gptBox])box.addEventListener("toggle",()=>{if(box.open){(box===taskBox?gptBox:taskBox).open=false;box.scrollIntoView({block:"nearest"})}});
+
  const samples=document.createElement("div");samples.className="samples38";
  for(const text of ["Новые корейские сериалы","Старый фильм про путешествия во времени"]){
   const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=()=>{q.value=text;k.value="all";f.requestSubmit()};samples.append(b)
  }
- f.after(samples);
+ tools.after(samples);
  const stopHints=suggest36(q,()=>k.value,y=>{k.value=y.kind;f.requestSubmit()},true);
  d.addEventListener("close",()=>{seq++;stopHints()},{once:true});
- function start(){samples.hidden=true;h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
+ function start(){taskBox.open=false;gptBox.open=false;samples.hidden=true;h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
  function card(x,label,click){
   let row=document.createElement("article");row.innerHTML='<div>'+posterImg(x.poster,x.title)+'</div><div><b>'+esc(x.title)+'</b><p>'+esc(label)+'</p></div><button>Открыть</button>';
-  row.querySelector("button").onclick=click;h.append(row)
+  const open=row.querySelector("button");open.onclick=click;open.setAttribute("aria-label","Открыть: "+x.title);
+  row.onclick=e=>{if(!e.target.closest("button")&&!window.getSelection()?.toString())open.click()};
+  h.append(row)
  }
  m.querySelector("#track32").onclick=async()=>{
   let n=start();try{let x=await read32("/api/episodes");if(n!==seq)return;p.textContent=x.items.length?"Отслеживаются":"Откройте сериал в библиотеке → «Следить за сериями»";
@@ -989,13 +1029,35 @@ function assistant32(value="",section="all",provider=""){
     const status=await read32("/api/assistant/plan");web.disabled=!status.linked;
     if(status.linked){waiting=0;state.textContent="✓ ChatGPT подключён к вашему профилю";return}
     if(!state.querySelector("a")){
-     state.innerHTML='<a class="connect35" href="mediahub://chatgpt/connect" rel="noreferrer">Подключить ChatGPT</a><small>На Android откройте MediaHUB 0.32.3 или новее с тем же профилем администратора. Подтвердите адрес хаба и войдите на странице OpenAI. Нужен HTTPS или защищённое подключение по VPN.</small><span role="status"></span><button type="button">Проверить подключение</button><details><summary>Другой способ · компьютер</summary><p>Замените USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же компьютере.</p><code></code></details>';
+     state.innerHTML='<a class="connect35" href="mediahub://chatgpt/connect" rel="noreferrer">Подключить ChatGPT</a><small>На Android откройте MediaHUB 0.32.3 или новее с тем же профилем администратора. Подтвердите адрес хаба и войдите на странице OpenAI. Нужен HTTPS или защищённое подключение по VPN.</small><span role="status"></span><button type="button">Проверить подключение</button><details><summary>Запасной способ · вход через терминал</summary><p>Замените USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же компьютере.</p><code></code></details>';
      state.querySelector("code").textContent="ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:1455:127.0.0.1:1455 -t USER@HOST 'sudo /opt/mediahub/venv/bin/python -I /opt/mediahub/scripts/chatgpt_plan.py login "+status.uid+"'";
      const a=state.querySelector("a");
      if(/Android/i.test(navigator.userAgent))a.href="intent://chatgpt/connect#Intent;scheme=mediahub;package=ru.mediahub.app;end";
      else{a.removeAttribute("href");a.textContent="Подключение с телефона Android";a.className=""}
      a.onclick=()=>{waiting=Date.now()+300000;state.querySelector("span").textContent="После входа вернитесь сюда. Если приложение не открылось, выберите ChatGPT в поиске APK.";timer=setTimeout(check35,4000)};
      state.querySelector("button").onclick=()=>{state.querySelector("span").textContent="Проверяю…";check35()};
+     const browser=document.createElement("section");
+     browser.className="link35";
+     browser.innerHTML='<b>Войти через браузер без APK</b><small>1. На этом устройстве откройте терминал или SSH-клиент. Укажите SSH-логин Debian и адрес хаба. Не используйте пароль ChatGPT в терминале.</small><label>Логин Debian <input value="user" maxlength="32"></label><label>Адрес Debian <input maxlength="250"></label><code></code><small>2. Выполните команду и оставьте окно открытым. На телефоне нужен SSH-клиент с локальным пробросом 1455 → 127.0.0.1:1455. Обычный VPN его не заменяет.</small><button type="button" class="primary">Подготовить вход в браузере</button><a class="connect35" target="_blank" rel="noopener noreferrer" hidden>Продолжить в OpenAI ↗</a><small role="status"></small>';
+     const [login,host]=browser.querySelectorAll("input"),cmd=browser.querySelector("code"),start=browser.querySelector("button"),go=browser.querySelector("a"),info=browser.querySelector("[role=status]");
+     host.value=location.hostname;
+     function command41(){
+      const safe=/^[a-z_][a-z0-9_-]{0,31}$/i.test(login.value)&&/^[a-z0-9][a-z0-9.-]{0,249}$/i.test(host.value);
+      start.disabled=!safe;
+      cmd.textContent=safe?"ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:1455:127.0.0.1:1455 "+login.value+"@"+host.value:"Проверьте логин и адрес без схемы и порта";
+     }
+     login.oninput=host.oninput=command41;command41();
+     start.onclick=async()=>{
+      start.disabled=true;go.hidden=true;info.textContent="Подготовка…";
+      try{
+       const reply=await read32("/api/assistant/connect/browser",{});
+       if(!/^[A-Za-z0-9_-]{48}$/.test(reply.entry))throw Error("Некорректный ответ хаба");
+       go.href="http://127.0.0.1:1455/"+reply.entry;go.hidden=false;
+       info.textContent="Нажмите «Продолжить» в этом браузере в течение 5 минут. Если адрес не открывается, проверьте SSH-туннель. Не пересылайте ссылку.";
+      }catch(e){info.textContent=e.message}finally{command41()}
+     };
+     go.onclick=()=>{waiting=Date.now()+300000;clearTimeout(timer);timer=setTimeout(check35,3000)};
+     state.prepend(browser);
     }else if(waiting<Date.now())state.querySelector("span").textContent="Аккаунт пока не подключён.";
    }catch(e){state.textContent=e.message;web.disabled=true}
    finally{checking=false;if(d.open&&det.open&&waiting>Date.now()&&!document.hidden)timer=setTimeout(check35,4000)}
@@ -1013,11 +1075,12 @@ function assistant32(value="",section="all",provider=""){
  };
  f.onsubmit=e=>{
   e.preventDefault();if(doTask(q.value.trim())){h.replaceChildren();r.replaceChildren();p.textContent="";return}let n=start(),args=new URLSearchParams({q:q.value,kind:k.value});
-  r.textContent="Выберите тайтл. Поиск раздач начнётся только по кнопке в карточке.";
+  r.textContent="";
   read32("/api/assistant/search?"+args).then(x=>{
-   if(n!==seq)return;k.value=x.kind;p.textContent=(x.message?x.message+" · ":"")+browseKindLabel(x.kind)+" · В библиотеке: "+x.library.length+" · В каталоге: "+x.catalog.length;
+   if(n!==seq)return;k.value=x.kind;p.textContent=[x.message?.startsWith("Выберите карточку, затем")?"":x.message,x.library.length?"В библиотеке: "+x.library.length:"",x.catalog.length?"В каталоге: "+x.catalog.length:""].filter(Boolean).join(" · ");
    x.library.forEach(y=>card(y,"Уже есть · "+(y.year||""),()=>{d.close();openWatchProject({...y,kind:y.kind||x.kind})}));
    x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year,y.source||y.catalog,y.inLibrary?"Уже есть":"",String(y.overview||"").slice(0,120)].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider})}));
+   if(d.open&&f.contains(document.activeElement)&&h.firstElementChild){const btn=h.querySelector("button");btn.focus({preventScroll:true});btn.scrollIntoView({block:"nearest"})}
   }).catch(e=>{if(n===seq)p.textContent=e.message});
  };
  k.addEventListener("change",stopHints);q.oninput=k.onchange=()=>{samples.hidden=!!q.value;seq++;h.replaceChildren();r.replaceChildren();p.textContent=""};
@@ -1994,7 +2057,7 @@ function renderDetailReleases(items,note="",sources=[]){
 let pendingRelease33=-1;
 function preview33(x,token){
  const box=document.querySelector("#mediaDetail .detailReleases");if(!box)return;
- const quick=document.createElement("button");quick.className="quick37";quick.title="Поиск и задачи";quick.setAttribute("aria-label",quick.title);quick.innerHTML=icon("ic-search");quick.onclick=()=>assistant32();$("mediaDetail").prepend(quick);
+ const quick=document.createElement("button");quick.className="quick37";quick.title="Поиск и команды";quick.setAttribute("aria-label",quick.title);quick.innerHTML=icon("ic-search");quick.onclick=()=>assistant32();$("mediaDetail").prepend(quick);
  if(lastReleases.token===token&&lastReleases.items.length){renderDetailReleases(lastReleases.items,lastReleases.note,lastReleases.sources);return}
  box.innerHTML='<button class="primary" type="button" id="find33">Искать раздачи</button><p role="status">Проверьте название, год и описание. Затем выберите качество и озвучку.</p>';
  const btn=box.querySelector("button"),status=box.querySelector("p");
@@ -2207,7 +2270,7 @@ async function openWatchProject(item){
  modal.innerHTML=`<section class="watchProjectBox" role="dialog" aria-modal="true" aria-label="Просмотр проекта"><button id="watchClose" class="closeBtn watchClose" aria-label="Закрыть список серий"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><div class="watchHero"><div class="watchBackdrop">${posterImg(item.poster,item.title)}</div><div class="watchPoster">${posterImg(item.poster,item.title)}</div><div class="watchHeroText"><span class="watchEyebrow eyebrow">${item.owner&&item.owner!==window.mediahubAccount?.login?'Загрузил '+esc(item.owner):'Моя библиотека'}</span><h1>${esc(item.title||'Проект')}</h1><div class="watchFacts">${esc([item.year,genreText(item)].filter(Boolean).join(' · '))}</div><p>${esc(item.overview&&!item.overview.startsWith('/mnt/')?item.overview.slice(0,420):'Все скачанные серии, история и продолжение просмотра — в одном месте.')}</p><div class="watchHeroActions"><button id="watchContinue" class="primary" disabled>Подготавливаю просмотр…</button><button id="watchDetails" class="softBtn">О проекте</button></div><div id="watchSummary" class="watchSummary">Читаю медиатеку…</div></div></div><div class="watchEpisodeSection"><div class="watchEpisodeHead"><div><span class="watchEyebrow eyebrow">Смотреть</span><h2>Серии и сезоны</h2></div><div id="watchSeasons" class="watchSeasons"></div></div><p id="watchLast" class="watchLast"></p><div id="watchEpisodes" class="watchEpisodes"><div class="watchEmpty">Загружаю серии…</div></div></div></section>`;
  document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);visuals37(modal,item);
  if(item.canEdit!==false&&item.path&&["anime","tv"].includes(item.kind||kind)){let follow=document.createElement("button");follow.textContent="Следить за сериями";follow.onclick=()=>season32(item);modal.querySelector(".watchHeroActions").append(follow)}
- if(modal.querySelector(".watchHeroActions")){let b=document.createElement("button");b.type="button";b.textContent="Поиск и задачи";b.onclick=()=>assistant32();modal.querySelector(".watchHeroActions").append(b)}
+ if(modal.querySelector(".watchHeroActions")){let b=document.createElement("button");b.type="button";b.textContent="Поиск и команды";b.onclick=()=>assistant32();modal.querySelector(".watchHeroActions").append(b)}
  if(item.canEdit!==false&&item.path){let meta=document.createElement("button");meta.type="button";meta.textContent="Найти обложку";meta.onclick=()=>cardPicker31({...item,kind:item.kind||kind});modal.querySelector(".watchHeroActions").append(meta)}
  if(uiSkin()==="cinematic"){let fav=document.createElement("button");fav.className="cineProjectFavorite";fav.setAttribute("aria-label","В избранное");fav.innerHTML=heartIcon(false);modal.querySelector(".watchHeroActions").append(fav);fav.onclick=()=>addFavorite(item,fav);syncCinemaFavorite(item,fav)}$("watchClose").onclick=closeWatchProject;modal.onclick=e=>{if(e.target===modal)closeWatchProject()};$("watchDetails").onclick=()=>{closeWatchProject();setKind(item.kind||kind);openMediaCard(item)};await refreshWatchProject();
 }
