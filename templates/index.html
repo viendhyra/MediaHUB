@@ -319,7 +319,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
   </label>
   <div class="searchField torrentMagnet"><svg class="mhIcon" aria-hidden="true"><use href="#ic-search"/></svg><input id="torrentMagnet" autocomplete="off" placeholder="…или вставь magnet-ссылку"></div>
   <div class="searchField torrentMagnet"><svg class="mhIcon" aria-hidden="true"><use href="#ic-notes"/></svg><input id="torrentPage" autocomplete="off" placeholder="Ссылка на страницу раздачи — оттуда возьмём название, постер и описание"></div>
-  <button type="button" id="torrentPreviewBtn">Получить данные страницы</button>
+  <label data-admin><input id="reader39" type="checkbox"> Прочитать текст страницы через ChatGPT · отправит текст в OpenAI, расходует лимит подписки</label><button type="button" id="torrentPreviewBtn">Получить данные страницы</button>
   <div id="torrentPagePreview" class="hidden"></div>
   <div id="torrentLinkPicker" class="hidden">
     <label>Найденные раздачи <select id="torrentSelectedLink"><option value="">Выберите ссылку</option></select></label>
@@ -1056,7 +1056,7 @@ async function cardPicker31(single){
   main.innerHTML=`<div class="mrow"><select data-f="titleList" aria-label="Тайтл">${list.map((v,i)=>`<option value="${i}">${i+1}. ${esc(v.title)} ${esc(v.year||"")}</option>`).join("")}</select><button data-f="next">Далее ›</button></div>
   ${single?"":`<div class="mrow"><button data-f="all">${list===all?"Только неполные":"Все тайтлы"}</button><button data-f="bulk">Найти для списка (${list.length})</button></div><small data-f="count"></small>`}
   <div class="mrow"><input data-f="q" aria-label="Название для поиска" value="${esc(x.title)}"><button data-f="find">Найти</button></div>
-  <div class="mrow"><input data-f="link" type="url" aria-label="Страница тайтла" placeholder="Или вставь ссылку на страницу"><button data-f="parse">Прочитать</button></div>
+  <div class="mrow"><input data-f="link" type="url" aria-label="Страница тайтла" placeholder="Или вставь ссылку на страницу"><button data-f="parse">Прочитать</button></div><label><input type="checkbox" data-f="reader"> Прочитать текст страницы через ChatGPT · отправит текст в OpenAI, расходует лимит подписки</label>
   <small>Ещё сайты: <a data-f="ya" target="_blank" rel="noopener noreferrer">Яндекс ↗</a> · <a data-f="gg" target="_blank" rel="noopener noreferrer">Google ↗</a>. Вставь адрес найденной страницы выше.</small><small data-f="msg" role="status">Выбери вариант или заполни поля вручную. Сохранение только по кнопке.</small>
   <details><summary>Найти другие страницы через GPT</summary><p>Передаст в OpenAI название и год. Используется лимит подписки ChatGPT.</p><button data-f="ai">Искать в интернете</button><div data-f="aiList"></div></details>
   <div data-f="hits"></div><label><input type="checkbox" data-f="replace"> Заменить и заполненные поля выбранным вариантом</label>
@@ -1066,6 +1066,7 @@ async function cardPicker31(single){
   <label>Рейтинг из 10<input data-f="rating" inputmode="decimal"></label><small data-f="origin"></small><button class="primary" data-f="save">Сохранить на сервере</button><p data-f="result" role="status"></p>`;
   const webLinks=()=>{let terms=encodeURIComponent([select("q").value,x.year,({movies:"фильм",tv:"сериал",anime:"аниме"})[x.kind],"описание постер"].filter(Boolean).join(" "));select("ya").href="https://ya.ru/search/?text="+terms;select("gg").href="https://www.google.com/search?q="+terms};
   select("q").oninput=webLinks;webLinks();
+  select("reader").parentElement.hidden=!window.mediahubAccount?.isAdmin;
   select("ai").closest("details").hidden=!window.mediahubAccount?.isAdmin;
   select("ai").onclick=async()=>{
    let btn=select("ai"),box=select("aiList");btn.disabled=true;box.textContent="Ищу…";
@@ -1090,6 +1091,7 @@ async function cardPicker31(single){
    }
    if(!init){origin=v.url||"";select("msg").textContent="Проверь поля перед сохранением.";select("title").scrollIntoView({block:"center"})}
    preview();
+   if(v.reader39)select("msg").textContent=proof39(v);
   }
   fill(x,true);select("poster").onchange=preview;
   function show(j){
@@ -1101,13 +1103,14 @@ async function cardPicker31(single){
     row.innerHTML=`<div>${posterImg(/^https?:\/\//i.test(v.poster||"")?v.poster:"",v.title)}</div><div><strong>${esc(v.title||"Без названия")} ${esc(v.year||"")}</strong><p>${esc((v.overview||"").slice(0,145))}</p><a target="_blank" rel="noopener noreferrer">${esc(v.source)} ↗</a></div><button>Выбрать</button>`;
     if(/^https?:\/\//i.test(v.url||""))row.querySelector("a").href=v.url;
     row.querySelector("button").onclick=async()=>{
-     if(v.source!=="Киноафиша"){fill(v);return}
+     if(v.reader39||!v.url||(!select("reader").checked&&v.source!=="Киноафиша")){fill(v);return}
      let btn=row.querySelector("button");btn.disabled=true;btn.textContent="Читаю…";
      try{
-      let details=(await request("card-search",{kind:x.kind,url:v.url})).items[0];
+      let details=(await request("card-search",{kind:x.kind,url:v.url,reader:select("reader").checked?"gpt":""})).items[0];
       if(ticket!==serial)return;
+      if(details.reader39){fill({...details,poster:v.poster});return}
       fill({...v,poster:details.poster&&!details.posterWeak?details.poster:v.poster,overview:details.overview||v.overview,genres:details.genres,rating:details.rating,episodes:details.episodes});
-     }catch(e){if(ticket===serial){fill(v);select("msg").textContent="Сайт не открылся, показаны краткие данные. Проверь их перед сохранением."}}
+     }catch(e){if(ticket===serial){if(select("reader").checked){select("msg").textContent=e.message;return}fill(v);select("msg").textContent="Сайт не открылся, показаны краткие данные. Проверь их перед сохранением."}}
      finally{btn.disabled=false;btn.textContent="Выбрать"}
     };hits.append(row)
    }
@@ -1115,7 +1118,7 @@ async function cardPicker31(single){
   if(cache.has(x.path))show(cache.get(x.path));
   async function run(link){
    let msg=select("msg");msg.textContent="Ищу…";select("hits").replaceChildren();
-   try{let j=await request("card-search",{kind:x.kind,q:select("q").value,year:x.year,url:link});cache.set(x.path,j);show(j)}catch(e){msg.textContent=e.message}
+   try{let j=await request("card-search",{kind:x.kind,q:select("q").value,year:x.year,url:link,reader:link&&select("reader").checked?"gpt":""});cache.set(x.path,j);show(j)}catch(e){msg.textContent=e.message}
   }
   select("find").onclick=()=>run("");select("q").onkeydown=e=>{if(e.key==="Enter")run("")};
   select("parse").onclick=()=>{let u=select("link").value.trim();if(u)run(u)};
@@ -2804,12 +2807,15 @@ async function loadDownloads(){
  if(downloadTimer){clearTimeout(downloadTimer);downloadTimer=null}
  // Сетевой сбой не должен навсегда останавливать обновление страницы: повторяем позже, прежний список остаётся.
  let j;try{let r=await fetch("/api/downloads",{cache:"no-store"});j=await r.json();if(!r.ok)throw Error()}catch(e){if(activePage==="downloads"){clearTimeout(downloadTimer);downloadTimer=setTimeout(loadDownloads,10000)}return}
- $("downloads").innerHTML=!j.configured?"<div class='emptyState'>qBittorrent недоступен. Проверь «Настройки» → qBittorrent или настройки подключения.</div>":j.items.map(x=>`<article class="dl dlV18 ${x.meta?"hasMeta":""}">${x.meta?`<div class="dlPoster">${posterImg(x.meta.poster,x.meta.title||x.name)}</div>`:""}<div><b>${esc(x.meta?.title||x.name)}${x.meta?.year?` <small>${esc(x.meta.year)}</small>`:""}</b><small>${esc(x.category||"без категории")} · ${esc(x.state||"")}${x.owner&&x.owner!==window.mediahubAccount?.login?" · запустил "+esc(x.owner):""}</small>${x.meta?.overview?`<p class="dlOverview">${esc(x.meta.overview.slice(0,180))}</p>`:""}${x.meta?.source_url?`<small><a class="linkbtn" href="${esc(x.meta.source_url)}" target="_blank" rel="noopener">Источник</a></small>`:""}</div><div><div class="bar"><span style="width:${x.progress}%"></span></div><small>Осталось ${fmt(x.amount_left)} · ETA ${fmtTime(x.eta)}</small></div><div>${x.progress}%<br><small>↓ ${fmt(x.dlspeed)}/s · ↑ ${fmt(x.upspeed)}/s<br>Seeds ${x.seeders??0} · Peers ${x.peers??0} · Ratio ${x.ratio??0}</small></div><div class="dlActions"><button class="pause" data-hash="${x.hash}">Пауза</button><button class="resume" data-hash="${x.hash}">Старт</button><button class="recheckDl" data-hash="${x.hash}">Проверить</button><button class="deleteDl dangerBtn" data-hash="${x.hash}">Убрать</button><button class="deleteDlFiles dangerBtn" data-hash="${x.hash}">Убрать с файлами</button></div></article>`).join("")||"<div class='emptyState'>Загрузок нет.</div>";
+ $("downloads").innerHTML=!j.configured?`<div class="emptyState" role="alert">${esc(j.error||"qBittorrent недоступен")}</div>`:j.items.map(x=>`<article class="dl dlV18 ${x.meta?"hasMeta":""}">${x.meta?`<div class="dlPoster">${posterImg(x.meta.poster,x.meta.title||x.name)}</div>`:""}<div><b>${esc(x.meta?.title||x.name)}${x.meta?.year?` <small>${esc(x.meta.year)}</small>`:""}</b>${x.problem?`<div class="qbIssue">${esc(x.problem)}</div>`:""}${x.trackerWarning?`<div class="qbIssue warn">${esc(x.trackerWarning)}. Загрузка может продолжаться.</div>`:""}<small>${esc(x.category||"без категории")} · ${esc(x.state||"")}${x.owner&&x.owner!==window.mediahubAccount?.login?" · запустил "+esc(x.owner):""}</small>${x.meta?.overview?`<p class="dlOverview">${esc(x.meta.overview.slice(0,180))}</p>`:""}${x.meta?.source_url?`<small><a class="linkbtn" href="${esc(x.meta.source_url)}" target="_blank" rel="noopener">Источник</a></small>`:""}</div><div><div class="bar"><span style="width:${x.progress}%"></span></div><small>Осталось ${fmt(x.amount_left)} · ETA ${fmtTime(x.eta)}</small></div><div>${x.progress}%<br><small>↓ ${fmt(x.dlspeed)}/s · ↑ ${fmt(x.upspeed)}/s<br>Seeds ${x.seeders??0} · Peers ${x.peers??0} · Ratio ${x.ratio??0}</small></div><div class="dlActions"><button class="pause" data-hash="${x.hash}">Пауза</button><button class="resume" data-hash="${x.hash}">Старт</button><button class="recheckDl" data-hash="${x.hash}">Проверить</button><button class="deleteDl dangerBtn" data-hash="${x.hash}">Убрать</button><button class="deleteDlFiles dangerBtn" data-hash="${x.hash}">Убрать с файлами</button></div></article>`).join("")||"<div class='emptyState'>Загрузок нет.</div>";
+ if(j.reports?.length){
+ const box=document.createElement("details");box.open=!!window.qbLogsOpen;box.ontoggle=()=>{if(box.isConnected)window.qbLogsOpen=box.open};
+ box.innerHTML=`<summary>Журнал qBittorrent · последние предупреждения и ошибки (${j.reports.length})</summary>${j.reports.map(v=>`<p>${esc(v)}</p>`).join("")}`;$("downloads").append(box)}
  document.querySelectorAll(".pause,.resume,.recheckDl,.deleteDl,.deleteDlFiles").forEach(b=>b.onclick=async()=>{
   let action=b.classList.contains("pause")?"pause":b.classList.contains("resume")?"resume":b.classList.contains("recheckDl")?"recheck":b.classList.contains("deleteDlFiles")?"delete-files":"delete";
   if(action==="delete"&&!await mhConfirm("Убрать задачу из qBittorrent? Файлы на диске не удаляются."))return;
   if(action==="delete-files"&&!await mhConfirm("Удалить задачу ВМЕСТЕ со скачанными файлами? Действие необратимо."))return;
-  let fd=new FormData();fd.append("hashes",b.dataset.hash);fd.append("action",action);await fetch("/api/download-action",{method:"POST",body:fd});loadDownloads()});
+  let fd=new FormData();fd.append("hashes",b.dataset.hash);fd.append("action",action);try{let r=await fetch("/api/download-action",{method:"POST",body:fd}),d=await r.json();if(!r.ok||!d.ok)toast(d.error||d.detail||"Действие не выполнено",true)}catch{toast("Не удалось проверить результат действия",true)}loadDownloads()});
  loadPendingTracked();
  if(!torrentProjects.length)loadTorrentProjects();
  // Кнопка действия и таймер могут вызвать загрузку одновременно — оставляем одну цепочку опроса.
@@ -2847,6 +2853,10 @@ function clearTorrentPreview(){
  $("torrentPagePreview").classList.add("hidden");$("torrentLinkPicker").classList.add("hidden");
  $("torrentSelectedLink").innerHTML='<option value="">Выберите ссылку</option>';
 }
+function proof39(v){
+ const names={title:"Название",originalTitle:"Оригинал",year:"Год",genres:"Жанры",rating:"Оценка",episodes:"Всего серий",season:"Сезон",overview:"Сюжет"};
+ return "ChatGPT · цитаты со страницы: "+Object.entries(v.proof39||{}).map(([k,t])=>names[k]+": «"+t.slice(0,180)+"»").join(" · ");
+}
 async function previewTorrentPage(){
  let page=$("torrentPage").value.trim()||$("torrentMagnet").value.trim();
  if(!/^https?:\/\//i.test(page)){toast("Вставь ссылку на страницу проекта",true);return false}
@@ -2855,6 +2865,7 @@ async function previewTorrentPage(){
  torrentPageSnapshot=null;$("torrentLinkPicker").classList.add("hidden");
  try{
   let fd=new FormData();fd.append("page_url",page);fd.append("title_hint",$("torrentTitle").value.trim());
+  if($("reader39").checked&&window.mediahubAccount?.isAdmin)fd.append("reader","gpt");
   let r=await fetch("/api/torrent-page-preview",{method:"POST",body:fd}),j=await r.json();
   if(!r.ok)throw new Error(j.detail||"Не удалось открыть страницу");
   if(request!==torrentPreviewRequest||page!==($("torrentPage").value.trim()||$("torrentMagnet").value.trim()))return false;
@@ -2864,6 +2875,7 @@ async function previewTorrentPage(){
   if(m.season&&!Number($("torrentSeason").value))$("torrentSeason").value=m.season;
   box.classList.remove("hidden");
   box.innerHTML=`<div class="noteSuggestion"><div class="noteSuggestionPoster">${posterImg(m.poster,m.title)}</div><div><b>${esc(m.title||"Страница раздачи")}</b><small>${esc(m.year||"Год не найден")}${m.episodes?` · ${Number(m.episodes)} серий`:""}${m.season?` · сезон ${Number(m.season)}`:""}</small><p>${esc(m.overview||"Описание не найдено")}</p><small>${esc(j.message||"")}</small>${m.overviewSource||m.posterSource?`<small class="releaseCacheHint">Описание и постер дополнены из ${esc(m.overviewSource||m.posterSource)}</small>`:""}${m.missingFields?.length?'<p class="releaseCacheHint">Часть данных на странице не найдена. Название можно исправить ниже.</p>':""}</div></div>`;
+  if(m.reader39){let note=document.createElement("p");note.textContent=proof39(m);box.append(note)}
   let sel=$("torrentSelectedLink");
   sel.innerHTML='<option value="">Выберите нужную раздачу</option>'+links.map((link,i)=>`<option value="${i}">${esc(link.type==="magnet"?"Magnet":link.type==="prowlarr"?(link.same?"Эта раздача":"Похожая"):link.main?(link.type==="magnet"?"Эта раздача · magnet":"Эта раздача"):"Торрент")} · ${esc(link.title||"Без названия")}</option>`).join("");
   if(links.length===1)sel.value="0";
@@ -2876,10 +2888,11 @@ async function previewTorrentPage(){
  }catch(e){if(request===torrentPreviewRequest){box.classList.add("hidden");toast(e.message,true)}return false}
  finally{b.disabled=false;b.textContent="Получить данные страницы"}
 }
+$("reader39").onchange=()=>{torrentPreviewRequest++;torrentPageSnapshot=null;$("torrentPagePreview").classList.add("hidden");$("torrentLinkPicker").classList.add("hidden")};
 $("torrentPreviewBtn").onclick=previewTorrentPage;
 for(let id of ["torrentPage","torrentMagnet"]){
  $(id).addEventListener("input",clearTorrentPreview);
- $(id).addEventListener("change",()=>{let page=$("torrentPage").value.trim()||$("torrentMagnet").value.trim();if(/^https?:\/\//i.test(page))previewTorrentPage()});
+ $(id).addEventListener("change",()=>{if($("reader39").checked)return;let page=$("torrentPage").value.trim()||$("torrentMagnet").value.trim();if(/^https?:\/\//i.test(page))previewTorrentPage()});
 }
 function torrentPickedFile(){let f=$("torrentFile")?.files?.[0];return f||null}
 function torrentShowFile(){
@@ -2904,7 +2917,7 @@ if($("torrentUploadForm")){
   if(!f&&!magnet&&!page)return toast("Выбери .torrent, вставь magnet или ссылку на страницу раздачи",true);
   let source=page||(/^https?:\/\//i.test(magnet)?magnet:"");
   if(!f&&source&&!magnet.startsWith("magnet:")){
-   if(!torrentPageSnapshot||torrentPageSnapshot.page!==source){if(!await previewTorrentPage())return}
+   if(!torrentPageSnapshot||torrentPageSnapshot.page!==source){if($("reader39").checked)return toast("Сначала нажмите «Получить данные страницы»",true);if(!await previewTorrentPage())return}
    if(!torrentPageSnapshot?.links.length)return toast("На странице нет доступного торрента. Можно приложить свой .torrent.",true);
    if($("torrentSelectedLink").value==="")return toast("Выберите нужную раздачу из найденного списка",true);
   }

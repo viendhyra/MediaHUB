@@ -66,3 +66,7 @@ POST /api/workspace/project после разблокировки. Git на се
 GET /api/assistant/suggest (локально), /api/assistant/search?kind=all, /api/assistant/new и административный /api/assistant/status. Метки assistant36:start/report в meta. Библиотека отделена от новинок. Защита cache_refresh.py от повторов старого таймера. Для /api/episodes добавлен независимый replace, episode-updates и проверяемый импорт. Тесты: check_daily36, check_discovery36, check_episode_update36. Проверка реальных внешних служб, mergerfs и телевизора отдельно.
 
 23.15, продолжение: персональные автоколлекции с отрицательными ID, /api/assistant/art, scene, task, локальная генерация кадров, подсказки для спорных карточек. Поиск по описанию использует каталог, доступные реестры и небольшую автономную подборку. Поиск раздач показывает состояние источников и зеркала. Проверки: check_art37, check_autocollections37, check_context38, check_multisource38. Пользователь подтверждает раздачу сам.
+
+## 23.16 — диагностика загрузок
+/api/downloads: категории ошибок журнала, состояния задач, трекеры и недоступность клиента. Проверка: tests/check_qbit39.py.
+Чтение через ChatGPT: явный выбор администратора, цитаты из очищенного текста, без инструментов и без фоновых обращений.

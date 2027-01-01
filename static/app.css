@@ -1981,3 +1981,4 @@ html body #browseGrid .browseMeta{height:auto;white-space:normal;overflow-wrap:a
 .sites38{padding:10px 0;max-height:250px;overflow:auto}
 .sites38 summary{cursor:pointer;color:#e3ba77}
 .sites38 p{font-size:14px;line-height:1.55;margin:5px 0}
+.dl .qbIssue{color:#ff9797;background:#8b15152b;padding:.55rem .7rem;border-left:3px solid currentColor;border-radius:6px;overflow-wrap:anywhere;margin:.45rem 0}.dl .qbIssue.warn{color:#ffcb78;background:#9c690526}
