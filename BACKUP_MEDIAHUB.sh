@@ -31,6 +31,7 @@ PYDB
 fi
 if [[ -f /var/lib/mediahub/secrets.json ]]; then cp -a /var/lib/mediahub/secrets.json "$TMP/"; fi
 if [[ -f /var/lib/mediahub/setup/storage.json ]]; then mkdir -p "$TMP/setup"; cp -a /var/lib/mediahub/setup/storage.json "$TMP/setup/"; fi
+if [[ -f /var/lib/mediahub/setup/workspace-storage.json ]]; then mkdir -p "$TMP/setup"; cp -a /var/lib/mediahub/setup/workspace-storage.json "$TMP/setup/"; fi
 if [[ -d "$DATA_DIR/avatars" ]]; then cp -a "$DATA_DIR/avatars" "$TMP/"; fi
 for f in /etc/systemd/system/mediahub.service /etc/systemd/system/mediahub-*.service /etc/systemd/system/mediahub-*.timer; do
   if [[ -e "$f" ]]; then cp -a "$f" "$TMP/etc-systemd/"; fi

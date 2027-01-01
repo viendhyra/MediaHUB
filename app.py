@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
-from system_setup import component_status as setup_component_status, host_info as setup_host_info, read_state as setup_read_state, log_tail as setup_log_tail, RECOMMENDED as SETUP_RECOMMENDED, storage_overview as setup_storage_overview, queue_storage_request
+from system_setup import component_status as setup_component_status, host_info as setup_host_info, read_state as setup_read_state, log_tail as setup_log_tail, RECOMMENDED as SETUP_RECOMMENDED, storage_overview as setup_storage_overview, queue_storage_request, workspace_storage_status, configure_workspace_storage
 
 BASE_DIR=Path(__file__).resolve().parent
 VERSION_FILE=BASE_DIR/"VERSION.txt"
@@ -3079,6 +3079,20 @@ async def setup_storage_disks(request:Request):
     data=setup_storage_overview()
     data["localInstallAllowed"]=setup_request_allowed(request)
     return data
+
+@app.get("/api/setup/workspace/storage")
+async def setup_workspace_storage_status():
+    """Показать отдельный файловый том и его доступность в настройках хаба."""
+    return await asyncio.to_thread(workspace_storage_status)
+
+@app.post("/api/setup/workspace/storage")
+async def setup_workspace_storage_save(request:Request,root:str=Form(...)):
+    """Закрепить уже смонтированный том файлов, не трогая диски медиатеки."""
+    require_setup_access(request)
+    try:data=await asyncio.to_thread(configure_workspace_storage,root)
+    except ValueError as exc:raise HTTPException(400,str(exc))
+    log_activity("setup","Файловое хранилище",data["root"],True)
+    return {**data,"ok":True,"message":"Том файлов закреплён. Медиатека не изменена."}
 
 @app.post("/api/setup/storage/pool")
 async def setup_storage_pool(

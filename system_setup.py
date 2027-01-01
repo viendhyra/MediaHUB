@@ -11,6 +11,7 @@ import json
 import os
 import platform
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -32,6 +33,7 @@ LOCK_FILE = STATE_DIR / "install.lock"
 ENV_FILE = Path("/etc/mediahub.env")
 STORAGE_CONFIG_FILE = STATE_DIR / "storage.json"
 STORAGE_REQUEST_FILE = STATE_DIR / "storage-request.json"
+WORKSPACE_STORAGE_FILE = STATE_DIR / "workspace-storage.json"
 FSTAB_FILE = Path("/etc/fstab")
 FSTAB_BEGIN = "# BEGIN MEDIAHUB STORAGE"
 FSTAB_END = "# END MEDIAHUB STORAGE"
@@ -134,6 +136,7 @@ def _save_json(path: Path, data) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.chmod(0o600)
     tmp.replace(path)
 
 
@@ -317,6 +320,95 @@ def storage_overview() -> Dict:
         "virtualization": host_info().get("virtualization", ""),
         "databasePath": read_env_file().get("MEDIAHUB_CACHE_DB", "/var/lib/mediahub/cache.db"),
     }
+
+
+def _workspace_mount(path: Path) -> Tuple[str, str]:
+    """Определить точку и источник смонтированного тома для личных файлов."""
+    try:
+        p = subprocess.run(["findmnt", "-rn", "-T", str(path), "-o", "TARGET,SOURCE,UUID"], text=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
+        if p.returncode == 0 and p.stdout.strip():
+            parts = p.stdout.strip().split()
+            if len(parts) >= 2:
+                return parts[0], "UUID=" + parts[2] if len(parts) >= 3 and parts[2] != "-" else parts[1]
+    except Exception:
+        pass
+    return "", ""
+
+
+def workspace_storage_status() -> Dict:
+    """Показать разделение томов и остановить Workspace при подмене или пропаже тома."""
+    cfg = _load_json(WORKSPACE_STORAGE_FILE, {})
+    if not isinstance(cfg, dict):
+        cfg = {}
+    root = Path(cfg["root"]) if cfg.get("root") else None
+    mount, source = _workspace_mount(root) if root else ("", "")
+    marker = root / ".mediahub-workspace" if root else None
+    try:
+        marker_ok = bool(marker and not marker.is_symlink() and marker.read_text(encoding="utf-8") == cfg.get("marker"))
+    except Exception:
+        marker_ok = False
+    media = media_root().resolve()
+    separate = bool(root and root != media and root not in media.parents and media not in root.parents
+                    and source not in {_workspace_mount(media)[1], _workspace_mount(Path("/"))[1]})
+    ready = bool(root and root.is_dir() and os.access(root, os.W_OK) and not root.is_symlink() and mount == cfg.get("mount")
+                 and source == cfg.get("source") and mount != "/" and marker_ok and separate)
+    disks = _disk_rows()
+    choices = sorted({m for disk in disks if disk.get("mounted") and not (disk.get("system") or disk.get("poolMember") or disk.get("readonly"))
+                      for m in disk.get("mounts", []) if m.startswith(("/mnt/", "/srv/"))})
+    return {"configured": bool(root), "ready": ready, "root": str(root) if root else "",
+            "mount": mount if ready else cfg.get("mount", ""), "source": source if ready else "",
+            "stats": _mount_stats(root) if ready else {"total":0,"free":0,"used":0,"percent":0},
+            "mediaRoot": str(media_root()), "candidates": choices,
+            "message": "Том подключён" if ready else ("Том недоступен или изменился" if root else "Выберите отдельный смонтированный том")}
+
+
+def configure_workspace_storage(raw: str) -> Dict:
+    """Закрепить отдельный смонтированный том без форматирования и переноса медиатеки."""
+    path = Path((raw or "").strip())
+    if not path.is_absolute() or not str(path).startswith(("/mnt/", "/srv/")):
+        raise ValueError("Выберите точку монтирования в /mnt или /srv")
+    target = path.resolve()
+    if target != path or not target.is_dir() or target.is_symlink():
+        raise ValueError("Том должен существовать и не быть ссылкой")
+    if not os.access(target, os.W_OK):
+        raise ValueError("Нет права записи на выбранный том")
+    media = media_root().resolve()
+    if target == media or target in media.parents or media in target.parents:
+        raise ValueError("Том файлов не должен находиться внутри медиатеки или содержать её")
+    mount, source = _workspace_mount(target)
+    _, media_source = _workspace_mount(media)
+    system_source = _workspace_mount(Path("/"))[1]
+    source_device = source.split("[", 1)[0]
+    branch_sources = {_workspace_mount(Path(b["mountpoint"]))[1].split("[", 1)[0]
+                      for b in load_storage_config().get("branches", []) if b.get("mountpoint")}
+    if mount != str(target) or mount == "/" or not source or source_device in {
+        media_source.split("[", 1)[0], system_source.split("[", 1)[0]
+    } or source_device in branch_sources:
+        raise ValueError("Нужен отдельный подключённый том, отличный от медиатеки и системного диска")
+    marker = target / ".mediahub-workspace"
+    if marker.is_symlink():
+        raise ValueError("Маркер хранилища не может быть ссылкой")
+    old = _load_json(WORKSPACE_STORAGE_FILE, {})
+    if not isinstance(old, dict):
+        old = {}
+    marker_value = old.get("marker") if old.get("root") == str(target) else None
+    created = not marker.exists()
+    if created:
+        marker_value = secrets.token_hex(24)
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            file.write(marker_value)
+    elif not marker_value or marker.read_text(encoding="utf-8") != marker_value:
+        raise ValueError("На томе найден чужой маркер хранилища")
+    try:
+        _save_json(WORKSPACE_STORAGE_FILE, {"root":str(target), "mount":mount, "source":source, "marker":marker_value})
+    except Exception:
+        if created:
+            marker.unlink(missing_ok=True)
+        raise
+    WORKSPACE_STORAGE_FILE.chmod(0o600)
+    return workspace_storage_status()
 
 
 def _set_media_root_env(target: Path) -> None:
