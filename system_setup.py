@@ -235,10 +235,48 @@ def _system_disk_paths() -> Set[str]:
     return out
 
 
+def _media_layout():
+    """Read-only: also recognise pools assembled outside the MediaHub wizard."""
+    cfg = load_storage_config()
+    root = str(media_root().resolve())
+    paths = {str(b['mountpoint']) for b in cfg.get('branches', []) if b.get('mountpoint')}
+    manual = False
+    uncertain = False
+    live = False
+    def parse(value):
+        nonlocal uncertain
+        for item in value.split(':'):
+            item = re.sub(r'=(RW|RO|NC)(,.*)?$', '', item)
+            if item.startswith('/') and not any(c in item for c in '*?[]{}\\'):
+                paths.add(os.path.normpath(item))
+            else:
+                uncertain = True
+    try:
+        for line in Path('/etc/fstab').read_text().splitlines():
+            row = line.split()
+            if len(row) >= 3 and not row[0].startswith('#') and row[1] == root and 'mergerfs' in row[2]:
+                manual = True
+                parse(row[0])
+        for line in Path('/proc/self/mountinfo').read_text().splitlines():
+            left, right = line.split(' - ', 1)
+            if left.split()[4] == root and 'mergerfs' in right.split()[0]:
+                live = True
+                try:
+                    raw = os.getxattr(os.path.join(root,'.mergerfs'),'user.mergerfs.srcmounts').decode()
+                    if raw: parse(raw)
+                except (OSError, UnicodeError, AttributeError):
+                    pass
+    except (OSError, ValueError, IndexError):
+        uncertain = True
+    return sorted(paths), (manual or live) and not cfg.get('branches'), uncertain or (live and not paths)
+
+
 def _disk_rows() -> List[Dict]:
     data = _lsblk_data()
     system_paths = _system_disk_paths()
     cfg = load_storage_config()
+    branches, _, uncertain = _media_layout()
+    missing_branch = any(not os.path.ismount(b) for b in branches)
     member_uuids: Set[str] = {str(x.get("uuid", "")) for x in cfg.get("branches", []) if x.get("uuid")}
     workspace_cfg = _load_json(WORKSPACE_STORAGE_FILE, {})
     workspace_source = str(workspace_cfg.get("source") or "") if isinstance(workspace_cfg, dict) else ""
@@ -257,7 +295,8 @@ def _disk_rows() -> List[Dict]:
         system = disk_path in system_paths or any(m in critical_mounts or m.startswith("/boot/") for m in mounts)
         swap = any(str(n.get("fstype") or "").lower() == "swap" for n in nodes)
         active_stack = any(str(n.get("type") or "").lower() in {"lvm","crypt","raid0","raid1","raid4","raid5","raid6","raid10","md"} for n in nodes if n is not disk)
-        pool_member = bool(uuids & member_uuids)
+        pool_member = bool(uuids & member_uuids) or any(
+            m != "/" and (b == m or b.startswith(m.rstrip("/") + "/")) for m in mounts for b in branches)
         workspace_member = bool((workspace_uuid and workspace_uuid in uuids) or
                                 (workspace_device and any((n.get("path") or "") == workspace_device for n in nodes)))
         mounted = bool(mounts)
@@ -278,6 +317,8 @@ def _disk_rows() -> List[Dict]:
         ]
         reasons = []
         if system: reasons.append("системный диск")
+        if missing_branch: reasons.append("не все ветки медиатеки подключены")
+        if uncertain: reasons.append("состав медиатеки не подтверждён")
         if pool_member: reasons.append("уже в MediaPool")
         if workspace_member: reasons.append("уже в личных файлах")
         if mounted and not pool_member: reasons.append("есть смонтированные разделы")
@@ -286,7 +327,7 @@ def _disk_rows() -> List[Dict]:
         if readonly: reasons.append("только чтение")
         if not device_present: reasons.append("устройство не передано в /dev")
         elif not device_writable: reasons.append("нет доступа на запись")
-        eligible = not (system or pool_member or workspace_member or mounted or swap or active_stack or readonly) and device_present and device_writable
+        eligible = not (uncertain or missing_branch or system or pool_member or workspace_member or mounted or swap or active_stack or readonly) and device_present and device_writable
         rows.append({
             "name": disk.get("name") or "",
             "path": disk_path,
@@ -327,6 +368,7 @@ def storage_overview() -> Dict:
     cfg = load_storage_config()
     mountpoint = Path(cfg.get("mountpoint") or media_root())
     mounted = subprocess.run(["findmnt", "-rn", "-M", str(mountpoint)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    paths, external, uncertain = _media_layout()
     branches = []
     for b in cfg.get("branches", []):
         bb = dict(b)
@@ -335,6 +377,7 @@ def storage_overview() -> Dict:
         bb["stats"] = _mount_stats(bp) if bb["mounted"] else {"total":0,"free":0,"used":0,"percent":0}
         branches.append(bb)
     return {
+        "externalPool": external, "layoutUnknown": uncertain,
         "configured": bool(cfg.get("type") == "mergerfs" and branches),
         "type": cfg.get("type") or "",
         "name": cfg.get("name") or "MediaPool",
@@ -370,12 +413,13 @@ def workspace_disk_inventory(disks: List[Dict], root: Path | None, media: Path) 
     media_source = _workspace_mount(media)[1].split("[", 1)[0]
     system_source = _workspace_mount(Path("/"))[1].split("[", 1)[0]
     branch_sources = {_workspace_mount(Path(b["mountpoint"]))[1].split("[", 1)[0]
-                      for b in load_storage_config().get("branches", []) if b.get("mountpoint")}
+                      for b in ({"mountpoint": path} for path in _media_layout()[0])}
     blocked = {media_source, system_source} | branch_sources
+    paths, _, uncertain = _media_layout()
     result = []
     for disk in disks:
         choices = []
-        if not (disk.get("system") or disk.get("poolMember") or disk.get("workspaceMember") or disk.get("readonly")):
+        if not (uncertain or disk.get("system") or disk.get("poolMember") or disk.get("workspaceMember") or disk.get("readonly")):
             parts = disk.get("partitions") or []
             volumes = parts + [{"path": disk.get("path"), "size": disk.get("size"),
                                 "fstype": (disk.get("filesystems") or [""])[0], "mounts": disk.get("mounts") or []}]
@@ -404,7 +448,12 @@ def workspace_disk_inventory(disks: List[Dict], root: Path | None, media: Path) 
             role = "other"
         else:
             role = "unmounted"
-        result.append({**disk, "workspaceMounts": choices, "workspaceRole": role})
+        mount_list = sorted(m for m in disk.get("mounts", []) if m.startswith(("/mnt/", "/srv/")))
+        if set(mount_list).intersection(paths) and role != "system":
+            role = "media"
+        result.append({**disk, "workspaceMounts": choices if role == "available" else [],
+                       "workspaceRole": role, "volumeUsage": [
+                           {"mount": m, **_mount_stats(Path(m))} for m in mount_list]})
     return result
 
 
@@ -423,11 +472,22 @@ def workspace_storage_status(include_candidates: bool = True) -> Dict:
     media = media_root().resolve()
     separate = bool(root and root != media and root not in media.parents and media not in root.parents
                     and source not in {_workspace_mount(media)[1], _workspace_mount(Path("/"))[1]})
+    if root and separate:
+        paths, _, uncertain = _media_layout()
+        separate = not uncertain and all(str(root) != b and source != _workspace_mount(Path(b))[1] for b in paths)
     ready = bool(root and root.is_dir() and os.access(root, os.W_OK) and not root.is_symlink() and mount == cfg.get("mount")
                  and source == cfg.get("source") and mount != "/" and marker_ok and separate)
     disks = workspace_disk_inventory(_disk_rows(), root, media) if include_candidates else []
+    if include_candidates:
+        env = read_env_file()
+        paths, external, uncertain = _media_layout()
+        layout = {"mediaBranches": paths, "externalPool": external, "layoutUnknown": uncertain,
+                  "inboxPath": env.get("INBOX_ROOT","/mnt/media/inbox"),
+                  "dbPath": env.get("MEDIAHUB_CACHE_DB","/var/lib/mediahub/cache.db")}
+    else:
+        layout = {}
     choices = sorted({v["mount"] for disk in disks for v in disk["workspaceMounts"]})
-    return {"configured": bool(root), "ready": ready, "root": str(root) if root else "",
+    return {**layout, "configured": bool(root), "ready": ready, "root": str(root) if root else "",
             "mount": mount if ready else cfg.get("mount", ""), "source": source if ready else "",
             "stats": _mount_stats(root) if ready else {"total":0,"free":0,"used":0,"percent":0},
             "mediaRoot": str(media_root()), "candidates": choices, "disks": disks,
@@ -452,7 +512,9 @@ def configure_workspace_storage(raw: str) -> Dict:
     system_source = _workspace_mount(Path("/"))[1]
     source_device = source.split("[", 1)[0]
     branch_sources = {_workspace_mount(Path(b["mountpoint"]))[1].split("[", 1)[0]
-                      for b in load_storage_config().get("branches", []) if b.get("mountpoint")}
+                      for b in ({"mountpoint": path} for path in _media_layout()[0])}
+    if _media_layout()[2] or str(target) in _media_layout()[0]:
+        raise ValueError("Нельзя использовать диск медиатеки или неподтверждённого пула")
     if mount != str(target) or mount == "/" or not source or source_device in {
         media_source.split("[", 1)[0], system_source.split("[", 1)[0]
     } or source_device in branch_sources:
@@ -687,6 +749,9 @@ def storage_pool_job() -> int:
         pool_name = str(payload.get("pool_name") or "MediaPool").strip()[:40] or "MediaPool"
         reserve_gb = max(1, min(10000, int(payload.get("reserve_gb") or 20)))
         cfg = load_storage_config()
+        if any(_media_layout()[1:]):
+            write_state(running=False, ok=False, progress=0, message="Внешний или неопределённый пул: управление дисками через Debian")
+            return 1
         existing = bool(cfg.get("type") == "mergerfs" and cfg.get("branches"))
         target = _safe_pool_mountpoint(cfg.get("mountpoint") if existing else str(payload.get("mountpoint") or "/mnt/media"))
         if not selected:
@@ -1306,7 +1371,7 @@ def https_nginx_config(domain,port,tls=False,tls_port=443,public_port=443):
     upload=proxy.replace('location / {','location = /api/games/upload {\n        client_max_body_size 4097m;')
     workspace_upload=proxy.replace('location / {','location = /api/workspace/upload {\n        client_max_body_size 2049m;')
     http=f'server {{ listen 80; listen [::]:80; server_name {domain}; {challenge} '
-    if not tls:return http+f'client_max_body_size 32m; {upload} {workspace_upload} {proxy} }}\n'
+    if not tls:return http+'location / { return 404; } }\n'
     return http+f'location / {{ return 301 {public_url}$request_uri; }} }}\n'+f'''server {{
     listen {tls_port} ssl; listen [::]:{tls_port} ssl; server_name {domain};
     ssl_certificate /etc/letsencrypt/live/{domain}/fullchain.pem;

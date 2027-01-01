@@ -663,10 +663,53 @@ def auth_https_state():
     except (OSError,ValueError):return {'domain':'','active':False,'running':False,'message':'HTTPS ещё не настроен'}
 
 
+def https_readiness(domain, expected=""):
+    """Read-only DNS comparison. Never connect to the submitted address."""
+    from system_setup import https_domain
+    import socket
+    name=https_domain(domain)
+    ip=ipaddress.ip_address(expected.strip()) if expected.strip() else None
+    if ip and not ip.is_global:raise ValueError("Для сравнения нужен публичный адрес провайдера")
+    try:
+        addresses=sorted({str(ipaddress.ip_address(x[4][0])) for x in socket.getaddrinfo(name+'.',None,type=socket.SOCK_STREAM)})
+    except socket.gaierror:
+        addresses=[]
+    public=bool(addresses) and all(ipaddress.ip_address(x).is_global for x in addresses)
+    return dict(domain=name,addresses=addresses,public=public,match=str(ip) in addresses if ip else None)
+
+def https_cert_info(state):
+    from system_setup import https_domain
+    from email.utils import parsedate_to_datetime
+    info={'expires':None,'renewal':None,'backend':int(os.getenv('MEDIAHUB_PORT') or 8090)}
+    if not state.get('active'):return info
+    try:
+        name=https_domain(state.get('domain',''))
+        pem='/etc/letsencrypt/live/'+name+'/fullchain.pem'
+        line=subprocess.run(['openssl','x509','-noout','-enddate','-in',pem],capture_output=True,text=True,timeout=3,check=True).stdout
+        info['expires']=int(parsedate_to_datetime(line.split('=',1)[1].strip()).timestamp())
+    except (OSError,ValueError,TypeError,IndexError,subprocess.SubprocessError):pass
+    if not state.get('nextcloudContainer'):
+        try:
+            status=subprocess.run(['systemctl','is-active','certbot.timer'],capture_output=True,text=True,timeout=3).stdout.strip()
+            if status in ('active','inactive','failed'):info['renewal']=status=='active'
+        except (OSError,subprocess.SubprocessError):pass
+    return info
+
+@app.post('/api/setup/https/check')
+async def https_check(request:Request,domain:str=Form(...),expected:str=Form("")):
+    require_setup_access(request)
+    try:
+        result=await asyncio.wait_for(asyncio.to_thread(https_readiness,domain,expected),6)
+    except ValueError as exc:raise HTTPException(400,str(exc))
+    except asyncio.TimeoutError:raise HTTPException(504,"DNS не ответил вовремя")
+    result["defaultPassword"]=(await asyncio.to_thread(auth_addresses_settings))["defaultPassword"]
+    return result
+
 @app.get('/api/setup/https')
 def auth_https_status():
     """Домен и результат настройки защищённого адреса."""
-    return auth_https_state()
+    state=auth_https_state()
+    return {**state,**https_cert_info(state)}
 
 
 @app.post('/api/setup/https')
@@ -676,7 +719,12 @@ async def auth_https_start(request:Request,domain:str=Form(...),port:int=Form(44
     from system_setup import https_domain
     try:domain=https_domain(domain)
     except ValueError as error:raise HTTPException(400,str(error))
-    if not 1<=port<=65535:raise HTTPException(400,'Порт должен быть от 1 до 65535')
+    if not 1<=port<=65535 or port==80:raise HTTPException(400,"Для HTTPS выберите 443 или другой порт, кроме 80")
+    if (await asyncio.to_thread(auth_addresses_settings))['defaultPassword']:
+        raise HTTPException(409,"Сначала замените заводской пароль администратора")
+    try: result=await asyncio.wait_for(asyncio.to_thread(https_readiness,domain),6)
+    except asyncio.TimeoutError:raise HTTPException(504,"DNS не ответил вовремя")
+    if not result["public"]:raise HTTPException(409,"Сервер не видит публичный адрес домена. Проверьте DNS и локальные переопределения.")
     if not 0<=nextcloud_container<=999999:raise HTTPException(400,'Некорректный номер контейнера Nextcloud')
     if setup_read_state().get('running') or auth_https_state().get('running'):raise HTTPException(409,'Другая настройка уже выполняется')
     subprocess.Popen([sys.executable,str(SETUP_SCRIPT),'https',domain,str(port),str(nextcloud_container)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
@@ -3100,7 +3148,11 @@ async def setup_storage_disks(request:Request):
 @app.get("/api/setup/workspace/storage")
 async def setup_workspace_storage_status(request:Request):
     """Показать отдельный файловый том и его доступность в настройках хаба."""
-    return {**(await asyncio.to_thread(workspace_storage_status)),"localInstallAllowed":setup_request_allowed(request)}
+    result=await asyncio.to_thread(workspace_storage_status)
+    return {**result,"localInstallAllowed":setup_request_allowed(request),
+            "dbPath":str(CACHE_DB),"dbPresent":CACHE_DB.is_file(),"inboxPath":str(INBOX_ROOT),
+            "inboxWritable":INBOX_ROOT.is_dir() and os.access(INBOX_ROOT,os.W_OK|os.X_OK),
+            "mediaMounted":os.path.ismount(MEDIA_ROOT)}
 
 @app.post("/api/setup/workspace/storage")
 async def setup_workspace_storage_save(request:Request,root:str=Form(...)):
@@ -3149,6 +3201,8 @@ async def setup_storage_pool(
     if confirm!="ERASE":
         raise HTTPException(400,"Нужно подтвердить удаление данных")
     overview=setup_storage_overview()
+    if overview.get("externalPool") or overview.get("layoutUnknown"):
+        raise HTTPException(409,"Этот пул управляется вне хаба или его состав не определён")
     allowed={x.get("path") for x in overview.get("disks",[]) if x.get("eligible")}
     forbidden=[x for x in selected if x not in allowed]
     if forbidden:
@@ -13312,6 +13366,150 @@ async def workspace_unlock(request:Request,password:str=Form(...)):
     if not client:response.set_cookie('mh_workspace',token,max_age=12*3600,httponly=True,samesite='strict',secure=request.url.scheme=='https',path='/api/workspace')
     return response
 
+# Git-проекты: только владелец, без сетевых операций и checkout в пользовательскую папку.
+def project_repo(root, actor, area, path):
+    key=hashlib.sha256(json.dumps([int(actor),area,path],ensure_ascii=False).encode()).hexdigest()
+    return root/'.mediahub-projects'/key
+
+def project_run(root, folder, actor, area, path, action, branch='main', message='', expected='', revision='', new_branch=''):
+    import fcntl,stat,tempfile,difflib
+    def check(value,why):
+        if not value:raise HTTPException(409,why)
+    def valid(value):
+        return re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,47}(?:/[A-Za-z0-9][A-Za-z0-9_-]{0,47})?',value) and value!='HEAD'
+    check(valid(branch),'Имя ветки: латиница, цифры, дефис, подчёркивание и один /')
+    check(action in ('status','commit','branch','history'),'Неизвестная операция')
+    check(folder.is_dir() and folder.resolve()==folder and folder!=root,'Папка недоступна')
+    check(shutil.which('git'),'На сервере нужен пакет git')
+    repo=project_repo(root,actor,area,path)
+    check(repo.resolve()==repo,'Путь репозитория изменён')
+    store=repo.parent
+    store.mkdir(mode=0o700,exist_ok=True)
+    ref='refs/heads/'+branch
+    zero='0'*40
+    env={'PATH':'/usr/bin:/bin','HOME':'/nonexistent','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null',
+         'GIT_TERMINAL_PROMPT':'0','LC_ALL':'C','GIT_AUTHOR_NAME':f'MediaHUB {actor}','GIT_COMMITTER_NAME':f'MediaHUB {actor}',
+         'GIT_AUTHOR_EMAIL':f'user-{actor}@localhost','GIT_COMMITTER_EMAIL':f'user-{actor}@localhost'}
+    started=time.monotonic()
+    def git(*args,data=b''):
+        left=90-(time.monotonic()-started)
+        check(left>0,'Превышено время обработки проекта')
+        proc=subprocess.run(['git','-c','core.hooksPath=/dev/null','-c','gc.auto=0','--git-dir='+str(repo),*args],
+                            cwd=store,env=env,input=data,capture_output=True,timeout=min(left,20))
+        check(proc.returncode==0,'Ошибка Git. Проверьте место, имя ветки и состояние репозитория.')
+        return proc.stdout
+    def scan():
+        files={}; skipped=[];total=0;seen=0
+        # dir_fd + O_NOFOLLOW: не выходить из папки через ссылки при обходе.
+        for base,dirs,names,fd in os.fwalk(folder,follow_symlinks=False,onerror=lambda err: (_ for _ in ()).throw(err)):
+            prefix=Path(base).relative_to(folder)
+            for name in dirs[:]+names:
+                seen+=1
+                check(seen<=30000 and time.monotonic()-started<85,'Слишком большой проект для одного снимка')
+                rel=str(prefix/name)
+                low=name.casefold()
+                ignore=(low.startswith(('.env','.workspace-','.mediahub-')) or low in {'.git','.ssh','.gnupg','.venv','venv','node_modules','__pycache__','id_rsa','id_ed25519','credentials.json','secrets.json'} or
+                        re.search(r'\.(db|db3|sqlite|sqlite3)(-wal|-shm|-journal)?$|\.(pem|key|p12|pfx|kdbx|pyc)$',low))
+                st=os.stat(name,dir_fd=fd,follow_symlinks=False)
+                if name in dirs:
+                    if ignore or not stat.S_ISDIR(st.st_mode) or st.st_dev!=folder.stat().st_dev:
+                        dirs.remove(name);skipped.append(rel+'/')
+                    continue
+                if ignore or not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or st.st_size>16*1024**2:
+                    skipped.append(rel);continue
+                total+=st.st_size
+                check(total<=256*1024**2 and len(files)<10000,'Лимит проекта: 10 000 файлов и 256 МиБ после исключений')
+                with os.fdopen(os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=fd),'rb') as f:
+                    before=os.fstat(f.fileno())
+                    check(os.path.samestat(st,before) and st.st_size==before.st_size,'Папка изменилась. Обновите список.')
+                    buf=f.read(st.st_size+1)
+                    check(len(buf)==st.st_size and os.fstat(f.fileno()).st_mtime_ns==st.st_mtime_ns,'Файл изменился. Обновите список.')
+                # Git blob ID, без пользовательских фильтров .gitattributes.
+                oid=hashlib.sha1(b'blob '+str(len(buf)).encode()+b'\0'+buf).hexdigest()
+                files[rel]=('100755' if st.st_mode & 0o100 else '100644',oid)
+        return files,skipped
+    with os.fdopen(os.open(store/(repo.name+'.lock'),os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600),'r+') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise HTTPException(409,'Проект уже обрабатывается')
+        exists=(repo/'HEAD').is_file()
+        branches={}
+        if exists:
+            for line in git('for-each-ref','--format=%(refname:strip=2) %(objectname)','refs/heads').decode().splitlines():
+                name,oid=line.split();branches[name]=oid
+        check(branch in branches or (not branches and branch=='main'),'Нет такой ветки')
+        head=branches.get(branch,zero)
+        if action=='branch':
+            check(head!=zero and expected==head and valid(new_branch) and new_branch not in branches,'Проверьте имя новой ветки или обновите историю')
+            git('update-ref','refs/heads/'+new_branch,head,zero)
+            return {'branch':new_branch}
+        if action=='history':
+            check(head!=zero and re.fullmatch('[a-f0-9]{40}',revision),'Некорректная версия')
+            git('merge-base','--is-ancestor',revision,head)
+            raw=git('diff-tree','--root','--no-commit-id','--no-renames','--name-status','-r','-z',revision).split(b'\0')
+            return {'changes':[{'kind':a.decode(),'path':b.decode()} for a,b in zip(raw[::2],raw[1::2])]}
+        previous={}
+        if head!=zero:
+            for row in git('ls-tree','-rz',head).split(b'\0'):
+                if row:
+                    meta,key=row.split(b'\t',1);mode,_,oid=meta.decode().split()
+                    previous[key.decode()]=(mode,oid)
+        files,skipped=scan()
+        check(not any(k in previous or (k.endswith('/') and any(x.startswith(k) for x in previous)) for k in skipped),'Ранее отслеживаемый файл теперь исключён. Проверьте размер и тип файла.')
+        changes=[{'path':k,'kind':'A' if k not in previous else 'D' if k not in files else 'M'}
+                 for k in sorted(files.keys()|previous.keys()) if files.get(k)!=previous.get(k)]
+        token=hashlib.sha256(json.dumps([branch,head,files],sort_keys=True).encode()).hexdigest()
+        def read_new(k):
+            target=folder/k
+            check(target.resolve()==target and target.is_file(),'Путь изменён')
+            with os.fdopen(os.open(target,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+                buf=f.read(16*1024**2+1)
+            check(hashlib.sha1(b'blob '+str(len(buf)).encode()+b'\0'+buf).hexdigest()==files[k][1],'Файл изменился. Обновите список.')
+            return buf
+        if action=='commit':
+            check(expected==token,'Изменения обновились. Сначала проверьте список ещё раз.')
+            check(changes or not branches,'Нет изменений')
+            check(0<len(message.strip())<=180 and not any(ord(c)<32 for c in message),'Опишите версию одной строкой до 180 символов')
+            if not exists:git('init','--bare','--template=','--object-format=sha1','--initial-branch=main',str(repo))
+            for row in changes:
+                k=row['path']
+                if k in files:check(git('hash-object','-w','--stdin',data=read_new(k)).decode().strip()==files[k][1],'Не удалось записать файл')
+            with tempfile.TemporaryDirectory(dir=store) as tmp:
+                env['GIT_INDEX_FILE']=str(Path(tmp)/'index')
+                git('read-tree','--empty')
+                git('update-index','-z','--index-info',data=b''.join(f'{mode} {oid}\t{k}\0'.encode() for k,(mode,oid) in files.items()))
+                tree=git('write-tree').decode().strip()
+                oid=git('commit-tree',tree,*(['-p',head] if head!=zero else []),data=(message.strip()+'\n').encode()).decode().strip()
+                git('update-ref',ref,oid,head)
+            return {'commit':oid}
+        history=[]
+        if branches:
+            for row in git('log','-40','--format=%H%x09%ct%x09%s',head).decode().splitlines():
+                oid,stamp,title=row.split('\t',2)
+                history.append(dict(id=oid,time=int(stamp),title=title))
+        for row in changes[:12]:
+            k=row['path']
+            if k in files and (folder/k).stat().st_size>32768:continue
+            if k in previous and int(git('cat-file','-s',previous[k][1]))>32768:continue
+            old=git('cat-file','blob',previous[k][1]) if k in previous else b''
+            new=read_new(k) if k in files else b''
+            if b'\0' in old+new or old.count(b'\n')+new.count(b'\n')>1500:continue
+            try:row['diff']='\n'.join(difflib.unified_diff(old.decode().splitlines(),new.decode().splitlines(),lineterm=''))[:6000]
+            except UnicodeError:pass
+        return dict(active=bool(branches),branches=list(branches) or ['main'],branch=branch,head=head,token=token,
+                    changes=changes,history=history,count=len(files),skipped=skipped)
+
+@app.post('/api/workspace/project')
+def workspace_project(request:Request,area:str=Form(...),path:str=Form(...),action:str=Form('status'),branch:str=Form('main'),
+                      message:str=Form(''),expected:str=Form(''),revision:str=Form(''),new_branch:str=Form('')):
+    auth_same_origin(request)
+    actor=workspace_require(request)
+    area=workspace_area(area);path=workspace_relative(path)
+    if not path:raise HTTPException(400,'Выберите папку в пространстве')
+    root=workspace_root();folder=workspace_file(root,actor,area,path)
+    try:result=project_run(root,folder,actor,area,path,action,branch,message,expected,revision,new_branch)
+    except (OSError,UnicodeError,subprocess.TimeoutExpired):raise HTTPException(409,'Не удалось обработать проект. Проверьте Git, имена файлов и доступ к диску.')
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
 @app.get('/api/workspace/items')
 def workspace_items(request:Request,area:str='files',owner:int=0,path:str=''):
     """Показать только собственную папку или папку, которой поделились с аккаунтом."""
@@ -13325,7 +13523,20 @@ def workspace_items(request:Request,area:str='files',owner:int=0,path:str=''):
         rel=path+'/'+child.name if path else child.name
         with cache_db() as con:allowed=workspace_permission(con,owner,area,rel,actor)
         if allowed:items.append(workspace_entry(root,owner,area,rel))
-    return {'owner':owner,'area':area,'path':path,'items':[x for x in items if x]}
+    with cache_db() as con:access_mode=workspace_permission(con,owner,area,path,actor)
+    if actor==owner:
+        for entry in items:
+            if entry and entry["folder"]:
+                entry["project"]=(project_repo(root,actor,area,entry["path"])/'refs/heads/main').is_file()
+    return {'owner':owner,'area':area,'path':path,'mode':access_mode,'items':[x for x in items if x]}
+
+@app.get('/api/workspace/granted')
+def workspace_granted(request:Request):
+    """Только явные разрешения текущего владельца после разблокировки."""
+    actor=workspace_require(request)
+    with cache_db() as con:
+        rows=con.execute('select s.id,s.area,s.path,s.mode,a.login from workspace_shares s join accounts a on a.id=s.recipient_id where s.owner_id=? order by s.created_at desc',(actor,)).fetchall()
+    return JSONResponse({'items':[dict(row) for row in rows]},headers={'Cache-Control':'no-store'})
 
 @app.get('/api/workspace/shared')
 def workspace_shared(request:Request):

@@ -1816,3 +1816,59 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 #workspacePrepareDialog>p{line-height:1.55;color:var(--g-text2,var(--muted))}#workspacePrepareDialog>p b{color:#f28b82}#workspacePrepareForm{display:grid;gap:12px}#workspacePrepareForm>label:first-child{display:grid;gap:7px}#workspacePrepareForm input:not([type=checkbox]){width:100%;min-height:44px}.workspaceEraseCheck{display:flex;align-items:flex-start;gap:8px;font-size:13px}.workspaceEraseCheck input{margin-top:3px}#workspacePrepareError{color:#f28b82}
 .workspaceItems.dragover{outline:2px dashed var(--c-accent,#e9c891);outline-offset:4px;background:rgba(233,200,145,.08)}
 @media(max-width:700px){.workspaceSearch,.workspaceSearch input{width:100%}.workspaceItems,.workspaceDiskList{grid-template-columns:1fr}.workspaceLocked form{flex-direction:column}.workspaceLocked input{min-height:44px}.workspaceDiskHead{align-items:flex-start;flex-direction:column}}
+
+/* Storage workspace */
+.setupPanel .hubOff,#workspaceStorage.viewOnly>:not(.workspaceDiskHead,.workspaceDiskList,#workspaceDiskList),#workspaceStorage.viewOnly .workspaceDiskActions,#workspaceStorage.viewOnly #workspaceScanDisks{display:none!important}
+#hubSections,#diskActions,.mapTitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:18px 0}
+#hubSections button,#diskActions button,#diskMap button{min-height:42px;border-radius:12px;padding:10px 15px;color:inherit;background:rgba(148,151,165,.10);border:1px solid var(--line);font-size:14px;cursor:pointer}
+#hubSections button[aria-pressed=true],#diskActions button[aria-pressed=true]{color:#181612;background:var(--c-gold,#f3c878);font-weight:700}
+.mapTitle{justify-content:space-between}.mapTitle h2{margin:0}
+#diskRoutes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#diskRoutes article{display:grid;align-content:start;gap:9px;padding:18px;border:1px solid var(--line);border-radius:16px;background:rgba(150,150,150,.06)}
+#diskRoutes code,.diskUsage code{color:var(--c-gold,#f3c878);font-size:14px;white-space:normal;overflow-wrap:anywhere}
+#diskRoutes small,.diskUsage small,#pveGuide li{line-height:1.55;color:var(--muted)}
+#pveGuide li{margin:10px 0}#pveGuide,#workspaceStorage,.workspaceDiskCard,.storageWizard{min-width:0;overflow-wrap:anywhere}
+.diskUsage{display:grid;gap:5px;margin:12px 0}.diskUsage meter{width:100%;height:13px}
+#workspaceDiskList{grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr))}
+#workspaceStorage.viewOnly .workspaceDiskHead p{display:none}
+@media(max-width:700px){#diskRoutes{grid-template-columns:minmax(0,1fr)}#hubSections,#diskActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#hubSections button,#diskActions button{padding:9px 5px;line-height:1.3;white-space:normal}#workspaceStorage .workspaceDiskTop{flex-wrap:wrap}.setupPanel .storageForm,.setupPanel .workspaceRootForm,.setupPanel .poolFields{display:grid;grid-template-columns:minmax(0,1fr)}.setupPanel input{min-width:0;max-width:100%}}
+
+/* Состояния всегда дублируются текстом. */
+#diskRoutes article header,.mhDest header,.mhSlot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;position:static;background:none;padding:0;min-height:auto;box-shadow:none;border:0}
+.mhFlag{display:inline-flex!important;align-items:center;gap:7px;line-height:1.35;font-size:12px!important;font-weight:650;padding:5px 10px;border-radius:20px;max-width:100%;width:fit-content;overflow-wrap:anywhere;white-space:normal!important}
+.mhFlag:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%;flex:none}
+.mhFlag.good{color:#87eaba;background:#153e32}.mhFlag.info{color:#acd5ff;background:#183555}.mhFlag.neutral{color:#e1dfe8;background:#39383f}.mhFlag.warn{color:#ffdc93;background:#513c1d}.mhFlag.bad{color:#ffb1b1;background:#552628}
+.mhDest,#grantPanel,.mhSteps article,.mhSlot{border:1px solid var(--line);border-radius:16px;background:rgba(150,145,145,.065);padding:16px;margin:12px 0;overflow-wrap:anywhere;min-width:0}
+.mhSteps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.mhSteps article b{color:#efc785}
+.mhDest small,.mhSlot small,#grantPanel p,#modeHelp{display:block;color:var(--muted);font-size:14px;line-height:1.55}.mhSlot small{flex:1 0 100%}
+.mhDest small{margin-top:8px}#grantPanel summary,#pveGuide summary{cursor:pointer;font-weight:650}
+.workspaceDiskCard .mhFlag{margin-top:9px}#workspaceShareName{overflow-wrap:anywhere}
+#workspaceContent .workspaceTabs{display:flex;gap:8px;flex-wrap:wrap}
+#diskRoutes article header b,.mhDest b,.mhSlot b{overflow-wrap:anywhere;min-width:0}
+@media(max-width:720px){.mhSteps{grid-template-columns:minmax(0,1fr);gap:8px}.mhSteps article{margin:0}.workspaceDialog #workspaceShareForm{display:grid;grid-template-columns:minmax(0,1fr)}#workspaceShareForm>*{min-width:0;width:100%}#workspaceContent .workspaceTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+#settingsTabs{display:block;white-space:normal;overflow:visible}
+#settingsTabs #nav26{display:none}
+#group26{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:8px}
+#group26 .groupBox26{display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:8px;min-width:0}
+#group26 .groupBox26.hidden,#group26 button.hidden{display:none!important}
+#group26 small{flex:1 0 100%;text-transform:uppercase;letter-spacing:.11em;font-size:11px;color:var(--muted);padding:3px 8px}
+#settingsTabs #group26 button{padding:9px 10px;min-height:38px;white-space:normal;max-width:100%;text-align:left}
+#settingsTabs #group26 button.active{background:#f2c777;color:#211809}
+@media(max-width:760px){#settingsTabs #nav26{display:flex;width:100%;justify-content:space-between;color:inherit;white-space:normal;text-align:left}#nav26[aria-expanded=false]+#group26{display:none}#group26{grid-template-columns:minmax(0,1fr)}}
+.certFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;margin:18px 0}
+.certFields label{display:grid;gap:6px;align-content:end}.certFields input{min-width:0;width:100%;box-sizing:border-box}
+#hubHttps{overflow-wrap:anywhere;line-height:1.55}#hubHttps h3{margin-top:24px}#certResult,#hubHttps details{margin-top:16px}
+#hubHttps button{white-space:normal;max-width:100%;height:auto;min-height:44px}#hubHttps button:disabled{opacity:.55}
+
+#project27{width:min(760px,94vw);max-height:88dvh;overflow:auto;overflow-wrap:anywhere;box-sizing:border-box}
+#project27 [hidden]{display:none!important}
+#project27 h2{margin:5px 0}#project27 p,#project27 small{color:var(--muted);font-size:14px;line-height:1.55}
+.p27bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:15px 0}
+.p27bar select{max-width:min(220px,70vw)}#project27 button{min-height:40px;white-space:normal;overflow-wrap:anywhere}
+#project27 button[aria-pressed=true],.workspaceItem .gitOpen{background:#f4cd8324;color:#efc785}
+#project27 pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;color:inherit;background:#101217;padding:12px;border-radius:10px;font:13px/1.5 monospace}
+#p27list,#p27past{max-height:36vh;overflow:auto}.gitRow summary,#p27ignored summary{padding:10px 0;cursor:pointer}
+.gitRow{border-bottom:1px solid var(--line)}.gitRow small{display:block}
+#p27save{margin-top:18px}#p27save input{display:block;width:100%;margin-top:7px;box-sizing:border-box}
+@media(max-width:740px){.workspaceItem:has(.gitOpen){flex-wrap:wrap}.workspaceItem:has(.gitOpen) .workspaceItemOpen{flex:1 0 100%;min-width:0}.workspaceItem .gitOpen{white-space:normal;max-width:100%}}
+html #project27.workspaceDialog{background:#1b1918;color:#faf7ed}#project27::backdrop{background:rgba(0,0,0,.78)}

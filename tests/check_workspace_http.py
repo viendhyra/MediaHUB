@@ -43,6 +43,9 @@ async def main():
             headers = {"X-MediaHub-Auth":"1"}
             status = await client.get("/api/workspace/status")
             assert status.status_code == 200 and status.json()["unlocked"] is False, status.text
+            project={"area":"files","path":"Test","action":"status"}
+            denied=await client.post("/api/workspace/project",data=project,headers=headers)
+            assert denied.status_code==423,denied.text
             unlock = await client.post("/api/workspace/unlock", data={"password":"admin"}, headers=headers)
             assert unlock.status_code == 200, unlock.text
             upload = await client.post("/api/workspace/upload", params={"area":"files","name":"пример.txt"}, content="Привет MediaHub".encode(), headers=headers)
@@ -57,6 +60,19 @@ async def main():
             assert photo.status_code == 200, photo.text
             photos = await client.get("/api/workspace/items", params={"area":"photos"})
             assert photos.status_code == 200 and photos.json()["items"][0]["name"] == "кадр.png", photos.text
+            folder=await client.post("/api/workspace/folder",data={"area":"files","name":"Test"},headers=headers)
+            assert folder.status_code==200,folder.text
+            repo=await client.post("/api/workspace/project",data=project,headers=headers)
+            assert repo.status_code==200,repo.text
+            commit=await client.post("/api/workspace/project",data={**project,"action":"commit","expected":repo.json()["token"],"message":"first"},headers=headers)
+            assert commit.status_code==200,commit.text
+            upload=await client.post("/api/workspace/upload",params={"area":"files","parent":"Test","name":"code.py"},content=b"print(1)",headers=headers)
+            assert upload.status_code==200,upload.text
+            changes=await client.post("/api/workspace/project",data=project,headers=headers)
+            assert changes.json()["changes"][0]["kind"]=="A",changes.text
+            ls=await client.get("/api/workspace/items",params={"area":"files"})
+            assert any(r.get("project") for r in ls.json()["items"]),ls.text
+            print("Git API: locked, init, commit, upload and status OK")
             print("Workspace HTTP: разблокировка, загрузка, список и скачивание работают")
 
 

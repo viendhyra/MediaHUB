@@ -356,11 +356,26 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 
 <section id="workspacePage" class="page hidden"><div class="panel workspaceLanding"><div class="workspaceHeader"><div><span class="hubEyebrow">MEDIAHUB · ЛИЧНОЕ</span><h1>Пространство</h1><p>Свои файлы, фото и видео в одном хабе. Открывайте другим пользователям только выбранные папки.</p></div><span id="workspaceBadge" class="workspaceBadge">Проверяю хранилище</span></div><div class="workspaceLanes"><article><span class="workspaceLaneIcon">▣</span><h2>Медиатека</h2><p>Фильмы, сериалы, аниме и игры остаются в MediaPool.</p><code id="workspaceMediaRoot">—</code></article><article><span class="workspaceLaneIcon">▤</span><h2>Личные файлы</h2><p>Отдельный том. У каждого аккаунта своё закрытое пространство.</p><code id="workspaceFilesRoot">Не выбран</code></article></div><div class="workspaceNext"><div><b id="workspaceState">Проверяю состояние…</b><p>Медиатека и личные файлы используют разные тома и права доступа.</p></div><button id="workspaceOpenSettings" class="primary">Настроить том</button></div>
   <div id="workspaceLocked" class="workspaceLocked hidden"><h2>Разблокировать личное пространство</h2><p>Введите пароль текущего аккаунта. Быстрое переключение профиля просмотра не открывает чужие файлы.</p><form id="workspaceUnlockForm"><input id="workspacePassword" type="password" autocomplete="current-password" placeholder="Пароль аккаунта" required><button class="primary">Открыть</button></form><p id="workspaceUnlockError" role="alert"></p></div>
-  <div id="workspaceContent" class="workspaceContent hidden"><div class="workspaceTabs" role="tablist" aria-label="Разделы пространства"><button type="button" data-ws-area="files" class="active">Файлы</button><button type="button" data-ws-area="photos">Фото</button><button type="button" data-ws-area="videos">Видео</button><button type="button" data-ws-area="shared">Мне открыли</button></div><div class="workspaceTools"><div id="workspaceCrumb" class="workspaceCrumb"></div><div class="workspaceSearch"><input id="workspaceQuery" type="search" placeholder="Найти по имени" aria-label="Поиск по личным файлам"><button id="workspaceFind" type="button">Найти</button></div></div><div class="workspaceActions"><button id="workspaceBack" type="button">← Назад</button><button id="workspaceRefresh" type="button">Обновить</button><button id="workspaceNewFolder" type="button">Новая папка</button><label class="workspaceUpload">Загрузить<input id="workspaceUploadInput" type="file" multiple hidden></label><span id="workspaceActionState" role="status"></span></div><div id="workspaceItems" class="workspaceItems"></div></div>
+  <div id="workspaceContent" class="workspaceContent hidden"><div class="workspaceTabs" role="tablist" aria-label="Разделы пространства"><button type="button" data-ws-area="files" class="active">Файлы</button><button type="button" data-ws-area="photos">Фото</button><button type="button" data-ws-area="videos">Видео</button><button type="button" data-ws-area="shared">Мне открыли</button></div><div class="mhDest" id="wsDestination" aria-live="polite"></div><details id="grantPanel"><summary>Кому я открыл доступ</summary><p>Здесь только прямые разрешения. Чтобы изменить права, нажмите «Доступ» рядом с объектом и выберите тот же логин. Доступ через родительскую папку действует и для её содержимого.</p><div id="grantRows"></div></details><div class="workspaceTools"><div id="workspaceCrumb" class="workspaceCrumb"></div><div class="workspaceSearch"><input id="workspaceQuery" type="search" placeholder="Найти по имени" aria-label="Поиск по личным файлам"><button id="workspaceFind" type="button">Найти</button></div></div><div class="workspaceActions"><button id="workspaceBack" type="button">← Назад</button><button id="workspaceRefresh" type="button">Обновить</button><button id="workspaceNewFolder" type="button">Новая папка</button><label class="workspaceUpload">Добавить файлы<input id="workspaceUploadInput" type="file" multiple hidden></label><span id="workspaceActionState" role="status"></span></div><div id="workspaceItems" class="workspaceItems"></div></div>
   </div></section>
-<dialog id="workspaceShareDialog" class="workspaceDialog"><div class="workspaceDialogHead"><h2>Доступ к файлу или папке</h2><button id="workspaceShareClose" type="button" aria-label="Закрыть">✕</button></div><p id="workspaceShareName"></p><form id="workspaceShareForm"><input id="workspaceShareLogin" placeholder="Логин пользователя" required autocomplete="off"><select id="workspaceShareMode"><option value="view">Просмотр</option><option value="edit">Редактирование</option></select><button class="primary">Открыть доступ</button></form><div id="workspaceShareList"></div></dialog>
+<dialog id="project27" class="workspaceDialog" aria-labelledby="p27title">
+ <div class="workspaceDialogHead"><div><small>ПРОСТРАНСТВО　/　GIT</small><h2 id="p27title">Проект</h2></div><button type="button" aria-label="Закрыть" id="p27close">✕</button></div>
+ <div id="p27status" role="status"></div>
+ <div id="p27body" hidden>
+  <div class="p27bar"><label>Ветка <select id="p27branch"></select></label><button id="p27fork">Новая ветка</button><button id="p27refresh">Обновить</button></div>
+  <p>Одна папка для всех веток. Выбор ветки меняет сравнение и место записи версии, но не заменяет файлы на диске.</p>
+  <div class="p27bar"><button id="p27changes">Изменения</button><button id="p27history">История</button></div>
+  <section id="p27current"><div id="p27list"></div><details id="p27ignored"><summary></summary><pre></pre></details>
+   <div id="p27save"><label>Что изменилось?<input id="p27message" maxlength="180" placeholder="Например, исправил загрузку фото"></label>
+   <p>Сохраняются все перечисленные изменения. Проверьте секреты вручную: .gitignore не применяется. История доступна только владельцу и не публикуется в интернете.</p>
+   <button id="p27commit" class="primary">Сохранить версию</button></div>
+  </section>
+  <section id="p27past" hidden></section>
+ </div>
+</dialog>
+<dialog id="workspaceShareDialog" class="workspaceDialog"><div class="workspaceDialogHead"><h2>Доступ к файлу или папке</h2><button id="workspaceShareClose" type="button" aria-label="Закрыть">✕</button></div><p id="workspaceShareName"></p><p id="modeHelp"></p><form id="workspaceShareForm"><input id="workspaceShareLogin" aria-label="Логин получателя" placeholder="Логин пользователя" required autocomplete="off"><select id="workspaceShareMode" aria-label="Права получателя"><option value="view">Просмотр</option><option value="edit">Просмотр и добавление</option></select><button class="primary">Открыть доступ</button></form><div id="workspaceShareList"></div></dialog>
 <dialog id="workspaceViewer" class="workspaceViewer"><button id="workspaceViewerClose" type="button" aria-label="Закрыть">✕</button><div id="workspaceViewerBody"></div></dialog>
-<section id="filesPage" class="page hidden"><div class="panel"><div class="panelHead"><div><h1>Файлы медиатеки</h1><p>Добавляй вручную скачанные папки прямо в медиатеку. Удалить можно любой файл и любую папку, кроме корней разделов.</p></div><div><button id="upBtn">Выше</button><button id="rootBtn">/mnt/media</button><button id="deleteHereBtn" class="dangerBtn hidden">Удалить эту папку</button></div></div><div id="currentPath" class="crumb"></div><div id="browser"></div></div></section>
+<section id="filesPage" class="page hidden"><div class="panel"><div class="panelHead"><div><h1>Файлы медиатеки</h1><p>Здесь находятся файлы общей медиатеки. Удаление затронет всех зрителей. Для частных документов и фотографий выберите «Файлы и доступ».</p></div><div><button id="upBtn">Выше</button><button id="rootBtn">/mnt/media</button><button id="deleteHereBtn" class="dangerBtn hidden">Удалить эту папку</button></div></div><div id="currentPath" class="crumb"></div><div id="browser"></div></div></section>
 
 <section id="servicesPage" class="page hidden"><div class="panel"><div class="panelHead"><div><h1>Стабильность</h1><p id="cacheStamp">Проверяю кэш…</p></div><div><button id="startStack">Запустить стек</button><button id="localRefresh">Обновить библиотеку</button><button id="scanServices">Скан</button></div></div><div id="systemHealth" class="healthGrid"></div><div id="sourceStates" class="sourceGrid"></div>
 <div class="qualityPrefs">
@@ -447,29 +462,89 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 
 <section id="setupPage" class="page hidden">
   <nav id="settingsTabs" class="settingsTabs" aria-label="Разделы настроек">
-    <button type="button" data-stab="account">Аккаунт</button>
-    <button type="button" data-stab="hub">Хаб и приложения</button>
-    <button type="button" data-stab="services" data-admin>Сервисы</button>
-    <button type="button" data-stab="settings" data-admin>Источники</button>
-    <button type="button" data-stab="files" data-admin>Файлы медиатеки</button>
-    <button type="button" data-stab="quality" data-admin>Качество</button>
-    <button type="button" data-stab="activity" data-admin>История</button>
+<button id="nav26" type="button" aria-expanded="false" aria-controls="group26">Разделы настроек</button><div id="group26"><div class="groupBox26"><small>Профиль</small>    <button type="button" data-stab="account">Аккаунт</button>    <button type="button" data-stab="workspace">Файлы и доступ</button></div><div class="groupBox26" data-admin><small>Данные</small>    <button type="button" data-stab="disks" data-admin>Диски</button>    <button type="button" data-stab="files" data-admin>Файлы медиатеки</button></div><div class="groupBox26" data-admin><small>Медиатека</small>    <button type="button" data-stab="settings" data-admin>Источники</button>    <button type="button" data-stab="quality" data-admin>Качество</button></div><div class="groupBox26"><small>Система</small>    <button type="button" data-stab="hub">Хаб и приложения</button>    <button type="button" data-stab="services" data-admin>Сервисы</button>    <button type="button" data-stab="activity" data-admin>История</button></div></div>
   </nav>
   <div class="panel setupPanel">
     <div class="setupHero">
       <div>
         <div class="eyebrow">MEDIAHUB · НАСТРОЙКИ</div>
         <h1>Ваш MediaHUB</h1>
-        <p>Управляйте хранилищем, приложениями и обновлениями. В новой VM медиасервисы уже установлены и связаны.</p>
+        <p>Выберите раздел. Просмотр настроек не изменяет данные.</p>
       </div>
       <button id="installRecommended" class="primary setupPrimary">Установить рекомендуемый комплект</button>
     </div>
 
-    <div class="hubSettingsIntro"><div class="hubQuickLinks"><a href="#hubInterface">Интерфейс</a><a href="#workspaceStorage">Хранилища</a><a href="#hubApps">Приложения</a><a href="#hubUpdates">Обновления</a><a href="#setupWizard">Состояние сервера</a><a href="#hubConnections">Подключения</a><a href="#hubVpn">VPN</a></div></div>
+    <nav id="hubSections" aria-label="Разделы хаба">
+      <button type="button" data-hsec="home">Сеть и друзья</button>
+      <button type="button" data-hsec="storage" data-admin>Диски и папки</button>
+      <button type="button" data-hsec="apps">Приложения и обновления</button>
+      <button type="button" data-hsec="https" data-admin>Домен и HTTPS</button>
+      <button type="button" data-hsec="server" data-admin>Сервер</button>
+      <button type="button" data-hsec="connections" data-admin>Подключения</button>
+      <button type="button" data-hsec="vpn" data-admin>VPN</button>
+    </nav>
+    <div id="diskMap" data-admin>
+      <div class="mapTitle"><h2>Где хранятся данные</h2><button type="button" class="softBtn" id="rescanMap">Обновить</button></div>
+      <div id="diskRoutes" aria-live="polite">Проверяю точки подключения…</div>
+      <nav id="diskActions" aria-label="Назначение диска"><button type="button" data-dsec="view">Обзор</button><button type="button" data-dsec="library">Медиатека</button><button type="button" data-dsec="files">Личные файлы</button><button type="button" data-dsec="pve">Из Proxmox</button></nav>
+    </div>
+    <section id="pveGuide" class="panel">
+      <div class="mapTitle"><h2>Подключить диск из Proxmox</h2><button type="button" class="softBtn" id="pveScan">Обновить</button></div>
+      <p>Один физический диск → виртуальная машина → Debian. Создавать Storage в Proxmox не нужно.</p>
+      <div class="mhSteps"><article><b>01　На Mac</b><p>Откройте <code>Proxmox-Mac.command</code> в папке tools. Укажите адрес узла Proxmox, не адрес MediaHUB.</p></article><article><b>02　В окнах выбора</b><p>Выберите ВМ хаба и свободный диск. Сверьте номер ВМ и серийный номер в Терминале. Подключение только для чтения.</p></article><article><b>03　В хабе</b><p>Нажмите «Проверить снова». Сравните слот SCSI с данными ниже. Нет диска? Проверьте отложенные изменения ВМ.</p></article></div>
+      <h3>Уже видны в Debian</h3><div id="pveSeen" aria-live="polite">Проверяю диски…</div>
+      <details><summary>Как получить доступ на запись</summary><p>Передача диска и подключение папки — разные операции. Сначала проверьте содержимое. После отдельного разрешения записи на узле и монтирования раздела в Debian выберите «Личные файлы» или «Медиатека». Не создавайте новый пул поверх данных.</p><p>Без Mac: скопируйте tools/pve_disk.py на отдельный узел Proxmox и запустите в Shell: <code>python3 pve_disk.py</code>. Диски ZFS, RAID и LVM не подходят.</p></details>
+    </section>
     <section class="panel hubWhere" id="hubWhere"><h2>Где работает MediaHub</h2><p>Загружаю адреса…</p></section>
-    <section class="panel workspaceStorage" id="workspaceStorage"><div class="detailSubHead"><div><span class="hubEyebrow">ДВА НАЗНАЧЕНИЯ · ОДИН ХАБ</span><h2>Хранилища</h2><p>Диски сервера и их назначение. Для личных файлов можно сохранить данные готового тома или отдельно подтвердить полную очистку диска.</p></div></div><div class="workspaceStorageGrid"><div><b>Медиатека</b><code id="workspaceSettingsMedia">—</code><small>Диски MediaPool настраиваются в мастере ниже.</small></div><div><b>Файлы и проекты</b><code id="workspaceSettingsFiles">Не выбрано</code><small id="workspaceStorageMessage">Нужен отдельный смонтированный том.</small></div></div><div class="workspaceDiskHead"><div><h3>Диски сервера</h3><p>Готовый том подключается с сохранением файлов. Очистка требует отдельного подтверждения.</p></div><button id="workspaceScanDisks" type="button">Обновить список</button></div><div id="workspaceDiskList" class="workspaceDiskList"></div><label class="workspaceRootLabel" for="workspaceRootInput">Точка монтирования для файлов с сохранением данных</label><div class="workspaceRootForm"><input id="workspaceRootInput" placeholder="/mnt/workspace" spellcheck="false" autocomplete="off"><button id="workspaceSaveRoot" class="primary" type="button">Закрепить том</button></div><div id="workspaceCandidates" class="workspaceCandidates"></div><p class="workspaceStorageHint">MediaHub запомнит источник выбранного тома и его маркер. Если диск пропадёт или будет заменён, файловые операции остановятся. Несмонтированный раздел с нужными файлами сначала подключите в Linux без форматирования.</p></section>
+    <div class="setupStorage storageWizard">
+      <div class="wizardHead">
+        <div><span class="wizardStep">1</span><h2>Хранилище и MediaPool</h2><p>MediaHub сам найдёт физические диски, защитит системный и сможет собрать расширяемый пул.</p></div>
+        <button id="scanStorageDisks">Пересканировать диски</button>
+      </div>
+      <div id="storagePoolState" class="poolSummary"></div>
+      <div id="storageEnvironmentHint" class="storageEnvironmentHint hidden"></div>
+      <div class="storageChoice">
+        <button id="modePool" class="storageMode" disabled><b>MediaPool</b><small>Рекомендуется · один или несколько дисков · можно расширять</small></button>
+        <button id="modeExisting" class="storageMode active"><b>Существующая папка</b><small>Без форматирования · использовать уже смонтированное хранилище</small></button>
+      </div>
+      <div id="poolModePanel" class="hidden">
+        <div class="poolFields">
+          <label>Имя пула<input id="poolNameInput" value="MediaPool" maxlength="40"></label>
+          <label>Точка монтирования<input id="poolMountInput" value="/mnt/media" spellcheck="false"></label>
+          <label>Резерв на каждом диске, GB<input id="poolReserveInput" type="number" min="1" max="10000" value="20"></label>
+        </div>
+        <div class="diskTitleRow"><div><h3>Диски для медиатеки</h3><p>Здесь диски добавляются только в MediaPool. Для личных файлов используйте отдельный том в блоке «Хранилища» выше.</p></div><span id="selectedDiskTotal">0 дисков</span></div>
+        <div id="storageDiskGrid" class="storageDiskGrid"></div>
+        <div id="poolDanger" class="poolDanger">
+          <div><b>⚠ Выбранные диски будут полностью очищены</b><small>MediaHub создаст GPT, один ext4-раздел и подключит его в MediaPool. Существующие данные на выбранных дисках удалить будет невозможно отменить.</small></div>
+          <label class="eraseConfirm"><input id="poolEraseCheck" type="checkbox"> Я понимаю, что данные на выбранных дисках будут удалены</label>
+          <button id="applyPoolStorage" class="primary" disabled>Создать MediaPool</button>
+        </div>
+      </div>
+      <div id="existingModePanel">
+        <div class="existingStorageBox">
+          <div><h3>Использовать готовое хранилище</h3><p>Ничего не форматируется. Укажи уже существующую точку монтирования или папку.</p></div>
+          <div class="storageForm"><input id="mediaRootInput" value="/mnt/media" spellcheck="false"><button id="saveMediaRoot">Использовать эту папку</button></div>
+        </div>
+      </div>
+      <div id="storageRestart" class="restartNotice hidden">Хранилище изменено. Перезапусти MediaHub, чтобы все разделы начали использовать новый путь. <button id="restartMediaHub">Перезапустить MediaHub</button></div>
+    </div>
+    <section class="panel workspaceStorage" id="workspaceStorage"><div class="detailSubHead"><div><span class="hubEyebrow">ДВА НАЗНАЧЕНИЯ · ОДИН ХАБ</span><h2>Хранилища</h2><p>Диски сервера и их назначение. Для личных файлов можно сохранить данные готового тома или отдельно подтвердить полную очистку диска.</p></div></div><div class="workspaceStorageGrid"><div><b>Медиатека</b><code id="workspaceSettingsMedia">—</code><small>Управление в разделе «Медиатека».</small></div><div><b>Файлы и проекты</b><code id="workspaceSettingsFiles">Не выбрано</code><small id="workspaceStorageMessage">Нужен отдельный смонтированный том.</small></div></div><div class="workspaceDiskHead"><div><h3>Диски, видимые в Debian</h3><p>Готовый том подключается с сохранением файлов. Очистка требует отдельного подтверждения.</p></div><button id="workspaceScanDisks" type="button">Обновить список</button></div><div id="workspaceDiskList" class="workspaceDiskList"></div><label class="workspaceRootLabel" for="workspaceRootInput">Папка отдельного тома для личных файлов</label><div class="workspaceRootForm"><input id="workspaceRootInput" placeholder="/mnt/workspace" spellcheck="false" autocomplete="off"><button id="workspaceSaveRoot" class="primary" type="button">Закрепить том</button></div><div id="workspaceCandidates" class="workspaceCandidates"></div><p class="workspaceStorageHint">MediaHub запомнит источник выбранного тома и его маркер. Если диск пропадёт или будет заменён, файловые операции остановятся. Несмонтированный раздел с нужными файлами сначала подключите в Linux без форматирования.</p></section>
     <dialog id="workspacePrepareDialog" class="workspaceDialog"><div class="workspaceDialogHead"><h2>Очистить диск для личных файлов</h2><button id="workspacePrepareClose" type="button" aria-label="Закрыть">✕</button></div><p>MediaHub удалит все разделы и файлы на <b id="workspacePrepareName"></b>, создаст ext4 и подключит диск как <code>/mnt/workspace</code>. Восстановить удалённые данные через MediaHub будет нельзя.</p><form id="workspacePrepareForm"><label>Введите путь диска для подтверждения<input id="workspacePrepareConfirm" autocomplete="off" spellcheck="false" required></label><label class="workspaceEraseCheck"><input id="workspacePrepareCheck" type="checkbox" required> Я понимаю, что все данные на этом диске будут удалены</label><button id="workspacePrepareStart" class="dangerBtn" type="submit" disabled>Очистить и подключить</button></form><p id="workspacePrepareError" role="alert"></p></dialog>
-    <section class="panel hidden" id="hubHttps"><h2>Домен и HTTPS</h2><p>Домен должен указывать на ваш внешний IP. Для сертификата направьте путь /.well-known/acme-challenge/ по TCP 80 на этот сервер. Внешний порт может быть 443 или 8090: для 8090 HTTPS слушает на сервере 8443, пробросьте 8090 на 8443. Домашний HTTP 8090 продолжит работать. Сертификат Let’s Encrypt продлевается автоматически.</p><div class="attachPageRow"><input id="httpsDomain" placeholder="hub.example.ru" autocomplete="off" aria-label="Домен хаба"><input id="httpsPort" type="number" min="1" max="65535" value="443" aria-label="Внешний порт HTTPS" title="Внешний порт HTTPS"><button id="httpsStart" type="button" class="primary">Включить HTTPS</button></div><details><summary>Общий сертификат с Nextcloud на Proxmox</summary><p>Если домен уже открывает Nextcloud, укажите его LXC-контейнер. Сертификат выпускается там, HTTPS включается для Nextcloud и хаба; хаб получает обновления сертификата автоматически. HTTP Nextcloud сохраняется. Внешний TCP 443 направьте на Nextcloud, а порт хаба — на его HTTPS-порт.</p><label>Номер контейнера Nextcloud<input id="httpsNextcloud" type="number" min="0" max="999999" value="0"></label><small>0 — выпускать сертификат на самом хабе.</small></details><p id="httpsStatus"></p></section>
+    <section class="panel hidden" id="hubHttps">
+      <div class="mapTitle"><h2>Домен и HTTPS</h2><button type="button" class="softBtn" id="certRefresh">Обновить статус</button></div>
+      <div id="certState" class="mhDest" aria-live="polite"></div><p id="httpsStatus" role="status"></p>
+      <h3>1. Адрес портала</h3><p>У регистратора направьте A-запись поддомена на внешний IPv4 роутера. Если задана AAAA, сервер должен быть доступен также по IPv6.</p>
+      <div class="certFields"><label>Домен без пути<input id="httpsDomain" placeholder="hub.example.ru" autocapitalize="none" autocomplete="off"></label>
+      <label>Внешний IP для сравнения · необязательно<input id="certExpected" placeholder="Публичный IP провайдера" autocomplete="off"></label>
+      <label>Внешний порт HTTPS<input id="httpsPort" type="number" min="1" max="65535" value="443"></label></div>
+      <button type="button" class="softBtn" id="certCheck">Проверить DNS</button><div id="certResult" role="status"></div>
+      <h3>2. Перенаправление портов на роутере</h3><div id="certPorts" class="mhDest"></div>
+      <p>Проверка DNS использует резолвер Debian, а не внешнюю проверку портов. Не открывайте наружу HTTP-порт приложения, SSH и панель Proxmox.</p>
+      <h3>3. Бесплатный сертификат Let’s Encrypt</h3>
+      <p><a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener noreferrer">Условия Let’s Encrypt</a>. При выпуске сервер установит Nginx и Certbot, передаст домен в Let’s Encrypt и включит автоматическое продление. Домен будет публичным. Не закрывайте порт 80 после выпуска.</p>
+      <button id="httpsStart" type="button" class="primary" disabled>Получить сертификат и включить HTTPS</button>
+<details><summary>Общий сертификат с Nextcloud на Proxmox</summary><p>Если домен уже открывает Nextcloud, укажите его LXC-контейнер. Сертификат выпускается там, HTTPS включается для Nextcloud и хаба; хаб получает обновления сертификата автоматически. HTTP Nextcloud сохраняется. Внешний TCP 443 направьте на Nextcloud, а порт хаба — на его HTTPS-порт.</p><label>Номер контейнера Nextcloud<input id="httpsNextcloud" type="number" min="0" max="999999" value="0"></label><small>0 — выпускать сертификат на самом хабе.</small></details></section>
     <section class="panel hidden" id="hubFriends"><h2>Друзья: подключение</h2><p>Другие MediaHub видят вашу семейную библиотеку и могут скачать из неё тайтл к себе. Сами друзья и их библиотеки — в разделе «Друзья».</p>
   <div id="friendsMine" class="friendsBlock hidden"><h2>Мои данные для друга</h2><p>Отправьте другу адрес и код — он введёт их у себя в «Добавить друга», и ваш хаб появится у него сам, а он — у вас.</p>
    <div class="friendsCodeRow"><code id="friendsMyCode"></code><button id="friendsCopy" type="button" class="softBtn">Скопировать адрес и код</button><button id="friendsNewCode" type="button" class="softBtn">Сменить код</button></div>
@@ -503,39 +578,6 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <div id="isoJobs"></div>
       <div id="isoFiles" class="sourceGrid"></div>
     </details>
-    <div class="setupStorage storageWizard">
-      <div class="wizardHead">
-        <div><span class="wizardStep">1</span><h2>Хранилище и MediaPool</h2><p>MediaHub сам найдёт физические диски, защитит системный и сможет собрать расширяемый пул.</p></div>
-        <button id="scanStorageDisks">Пересканировать диски</button>
-      </div>
-      <div id="storagePoolState" class="poolSummary"></div>
-      <div id="storageEnvironmentHint" class="storageEnvironmentHint hidden"></div>
-      <div class="storageChoice">
-        <button id="modePool" class="storageMode active"><b>MediaPool</b><small>Рекомендуется · один или несколько дисков · можно расширять</small></button>
-        <button id="modeExisting" class="storageMode"><b>Существующая папка</b><small>Без форматирования · использовать уже смонтированное хранилище</small></button>
-      </div>
-      <div id="poolModePanel">
-        <div class="poolFields">
-          <label>Имя пула<input id="poolNameInput" value="MediaPool" maxlength="40"></label>
-          <label>Точка монтирования<input id="poolMountInput" value="/mnt/media" spellcheck="false"></label>
-          <label>Резерв на каждом диске, GB<input id="poolReserveInput" type="number" min="1" max="10000" value="20"></label>
-        </div>
-        <div class="diskTitleRow"><div><h3>Диски для медиатеки</h3><p>Здесь диски добавляются только в MediaPool. Для личных файлов используйте отдельный том в блоке «Хранилища» выше.</p></div><span id="selectedDiskTotal">0 дисков</span></div>
-        <div id="storageDiskGrid" class="storageDiskGrid"></div>
-        <div id="poolDanger" class="poolDanger">
-          <div><b>⚠ Выбранные диски будут полностью очищены</b><small>MediaHub создаст GPT, один ext4-раздел и подключит его в MediaPool. Существующие данные на выбранных дисках удалить будет невозможно отменить.</small></div>
-          <label class="eraseConfirm"><input id="poolEraseCheck" type="checkbox"> Я понимаю, что данные на выбранных дисках будут удалены</label>
-          <button id="applyPoolStorage" class="primary" disabled>Создать MediaPool</button>
-        </div>
-      </div>
-      <div id="existingModePanel" class="hidden">
-        <div class="existingStorageBox">
-          <div><h3>Использовать готовое хранилище</h3><p>Ничего не форматируется. Укажи уже существующую точку монтирования или папку.</p></div>
-          <div class="storageForm"><input id="mediaRootInput" value="/mnt/media" spellcheck="false"><button id="saveMediaRoot">Использовать эту папку</button></div>
-        </div>
-      </div>
-      <div id="storageRestart" class="restartNotice hidden">Хранилище изменено. Перезапусти MediaHub, чтобы все разделы начали использовать новый путь. <button id="restartMediaHub">Перезапустить MediaHub</button></div>
-    </div>
     <div class="setupTitleRow"><div><h2><span class="wizardStep">2</span> Компоненты</h2><p>После хранилища установи медиасервисы. Можно весь комплект или только нужные части.</p></div><button id="refreshSetup">Обновить состояние</button></div>
     <div id="setupGrid" class="setupGrid"></div>
     </details><div class="setupIntegrations" id="hubConnections">
@@ -667,17 +709,61 @@ function fmtTime(sec){sec=Number(sec||0);if(!sec||sec>=8640000)return "—";let 
 function setKind(k){if(libraryMode&&k==="games")k="movies";kind=k;document.querySelectorAll(".type").forEach(x=>x.classList.toggle("active",x.dataset.kind===k));saveUI();refreshProviderSelect();if(libraryMode&&$("searchWorkspace")&&!$("searchWorkspace").classList.contains("hidden"))loadLibraryCached()}
 function markNav(page){document.querySelectorAll(".sideNav [data-page],.mobileNav [data-page],.cinematicBottom [data-page],.cinematicTop [data-page]").forEach(x=>{let on=x.dataset.page===page;x.classList.toggle("active",on);if(on)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});$("cineMore").classList.toggle("active",!["home","library","browse","favorites"].includes(page))}
 // «Настройки» — одна вкладка панели: аккаунт отдельно, хаб и служебные страницы — своими вкладками.
-const SETTINGS_PAGES=new Set(["setup","services","settings","files","quality","activity"]);
+const SETTINGS_PAGES=new Set(["workspace","setup","services","settings","files","quality","activity"]);
+var hubSection="home",diskSection="view";
+function selectHubSection(){
+ const panel=document.querySelector(".setupPanel"),admin=!!window.mediahubAccount?.isAdmin;
+ if(!admin&&!["home","apps"].includes(hubSection))hubSection="home";
+ const h=hubSection,d=diskSection;
+ const caption={https:["Внешний адрес","Подключение по домену и управление сертификатом."],home:["Сеть и друзья","Адреса хаба, защищённый доступ и обмен между серверами."],storage:["Диски и папки","Сначала проверьте назначение. В обзоре нельзя случайно очистить диск."],server:["Сервер","Состояние системы, установка и обслуживание компонентов."],connections:["Подключения","Связь с загрузчиком, поиском и каталогами."],vpn:["VPN","Выберите, какие запросы хаба отправлять через туннель."],apps:["Приложения и обновления","Клиенты для ТВ и телефона, версия сервера и обновления."]}[h];
+ panel.querySelector(".setupHero h1").textContent=caption[0];panel.querySelector(".setupHero p").textContent=caption[1];
+ const groups={home:"#hubWhere,#hubFriends",https:"#hubHttps",storage:"#diskMap",apps:".hubSettingsGrid",server:".hubServerDetails,.setupSafety",connections:"#hubConnections",vpn:"#hubVpn"};
+ for(const [key,sel] of Object.entries(groups))for(const e of panel.querySelectorAll(sel))e.classList.toggle("hubOff",key!==h);
+ panel.querySelector(".storageWizard").classList.toggle("hubOff",h!=="storage"||d!=="library");
+ $("workspaceStorage").classList.toggle("hubOff",h!=="storage"||!["view","files"].includes(d));
+ $("workspaceStorage").classList.toggle("viewOnly",d==="view");
+ $("pveGuide").classList.toggle("hubOff",h!=="storage"||d!=="pve");
+ $("installRecommended").classList.toggle("hubOff",h!=="server"||!admin);
+ panel.querySelectorAll("[data-hsec]").forEach(b=>{b.classList.toggle("hubOff",!admin&&b.hasAttribute("data-admin"));b.setAttribute("aria-pressed",b.dataset.hsec===h);b.onclick=()=>{hubSection=b.dataset.hsec;diskSection="view";placeSettingsTabs("setup")}});
+ panel.querySelectorAll("[data-dsec]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.dsec===d);b.onclick=()=>{diskSection=b.dataset.dsec;selectHubSection()}});
+ $("pveScan").onclick=$("rescanMap").onclick=()=>{loadWorkspaceStorage();loadStorageWizard()};
+}
+function badge26(tone,label){
+ return `<span class="mhFlag ${tone}">${esc(label)}</span>`
+}
+function renderDiskMap(j){
+ const branches=j.mediaBranches||[],present=new Set((j.disks||[]).flatMap(d=>d.mounts||[])),lost=branches.filter(x=>!present.has(x));
+ const warn=j.layoutUnknown||lost.length||j.externalPool&&!j.mediaMounted;
+ const routes=[
+ ["Медиатека",j.mediaRoot,branches.length?branches.map(x=>x+(present.has(x)?"":" · нет подключения")).join(" + "):"Фильмы, сериалы и аниме",warn?["warn","Проверить"]:j.mediaMounted?["good","Том подключён"]:["neutral","Папка"]],
+ ["Новые загрузки",j.inboxPath,"Папка приёма MediaHUB. Внутри общего пула диск выбирает mergerfs.",j.inboxWritable?["info","Запись разрешена"]:["warn","Проверьте папку"]],
+ ["Личные файлы",j.root||"Не назначено",j.ready?"Файлы, фотографии и проекты":j.message,j.ready?["good","Готово"]:j.configured?["bad","Недоступно"]:["neutral","Нет тома"]],
+ ["База и история",j.dbPath,"Аккаунты, коллекции и просмотр",j.dbPresent?["good","Файл найден"]:["warn","Не подтверждено"]]];
+ $("diskRoutes").innerHTML=routes.map(([k,v,h,status])=>`<article><header><b>${k}</b>${badge26(...status)}</header><code>${esc(v||"—")}</code><small>${esc(h||"")}</small></article>`).join("")+(warn?'<p role="alert">Проверьте подключение веток в Debian. Не создавайте новый пул поверх старого.</p>':"");
+ $("pveSeen").replaceChildren();
+ for(const x of j.disks||[]){
+  const slot=/^drive-(scsi\d+|virtio\d+|sata\d+)$/.exec(x.serial||"")?.[1];
+  let row=document.createElement("div");row.className="mhSlot";
+  row.innerHTML=`<b>${esc(slot||x.model||"Диск")} → ${esc(x.path)}</b> ${badge26(x.system?"neutral":x.readonly?"info":x.mounted?"good":"warn",x.system?"Системный":x.readonly?"Только чтение":x.mounted?"Смонтирован":"Не смонтирован")}<small>${esc(x.sizeText||fmt(x.size))} · ${esc((x.mounts||[]).join(" · ")||"Нет точки подключения")}</small>`;
+  $("pveSeen").append(row)
+ }
+ $("pveScan").textContent="Проверить снова";
+}
 var setupTab;try{setupTab=localStorage.getItem("mhSetupTab")||"account"}catch(e){setupTab="account"}
 function placeSettingsTabs(n){
  if(!SETTINGS_PAGES.has(n))return;let nav=$("settingsTabs"),page=$(n+"Page"),tab=n==="setup"?setupTab:n;
  nav.querySelectorAll("[data-admin]").forEach(b=>b.classList.toggle("hidden",!window.mediahubAccount?.isAdmin));
- nav.querySelectorAll("[data-stab]").forEach(b=>{let on=b.dataset.stab===tab;b.classList.toggle("active",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ nav.querySelectorAll("[data-stab]").forEach(b=>{let on=b.dataset.stab===(tab==="hub"&&hubSection==="storage"?"disks":tab);b.classList.toggle("active",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
  page.prepend(nav);
+ const opener=$("nav26"),current=nav.querySelector("[aria-current=page]");
+ opener.textContent=(current?.textContent||"Настройки")+"　·　Все разделы ▾";
+ opener.setAttribute("aria-expanded","false");
+ opener.onclick=()=>opener.setAttribute("aria-expanded",String(opener.getAttribute("aria-expanded")!=="true"));
  // «Аккаунт»: свой аккаунт и вид интерфейса на этом устройстве; «Хаб и приложения» — всё остальное.
+ if(n==="setup")selectHubSection();
  if(n==="setup")[...page.querySelector(".setupPanel").children].forEach(el=>el.classList.toggle("tabHidden",(setupTab==="account")!==(el.id==="hubAccount"||el.id==="hubInterface")));
 }
-document.querySelectorAll("#settingsTabs [data-stab]").forEach(b=>b.onclick=()=>{let t=b.dataset.stab;if(t==="account"||t==="hub"){setupTab=t;try{localStorage.setItem("mhSetupTab",t)}catch(e){}showPage("setup");window.scrollTo({top:0})}else showPage(t)});
+document.querySelectorAll("#settingsTabs [data-stab]").forEach(b=>b.onclick=()=>{let t=b.dataset.stab;if(t==="disks"){hubSection="storage";diskSection="view";t="hub"}else if(t==="hub")hubSection="home";if(t==="account"||t==="hub"){setupTab=t;try{localStorage.setItem("mhSetupTab",t)}catch(e){}showPage("setup");window.scrollTo({top:0})}else showPage(t)});
 let navReturn=null;
 /** Меню разделов открывается поверх страницы и получает клавиатурный фокус. */
 function openMobileNav(){navReturn=document.activeElement;$("cineMore").setAttribute("aria-expanded","true");$("mobileNavBackdrop").classList.add("open");document.querySelector(".mobileNav").classList.add("open");document.body.classList.add("drawerOpen");$("mobileMenuClose").focus()}
@@ -2713,7 +2799,7 @@ async function loadActivity(){let r=await fetch("/api/activity?limit=150"),j=awa
 
 
 let setupPoll=null;
-let storageInfo=null,storageMode="pool",setupStatusData=null;
+let storageInfo=null,storageMode="existing",setupStatusData=null;
 let hubUpdateData=null,hubUpdatePoll=null,hubUpdateStatus=null;
 document.querySelectorAll('.hubQuickLinks a').forEach(a=>a.onclick=()=>{let target=document.querySelector(a.getAttribute('href'));for(let p=target?.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true});
 async function loadHubApps(){
@@ -2791,25 +2877,25 @@ async function loadWorkspaceStorage(){
   $("workspaceBadge").textContent=j.ready?"Том подключён":j.configured?"Том недоступен":"Том не выбран";
   $("workspaceBadge").classList.toggle("ready",j.ready);$("workspaceStorageMessage").textContent=j.ready?`${fmt(j.stats.free)} свободно из ${fmt(j.stats.total)}`:j.message;
   if(j.root&&!$("workspaceRootInput").value)$("workspaceRootInput").value=j.root;
-  renderWorkspaceDisks(j);
- }catch(e){$("workspaceBadge").textContent="Не удалось проверить";$("workspaceStorageMessage").textContent=String(e);$("workspaceDiskList").textContent="Не удалось получить список дисков."}
+  renderDiskMap(j);renderWorkspaceDisks(j);
+ }catch(e){$("pveSeen").textContent=$("diskRoutes").textContent="Не удалось обновить данные";$("workspaceBadge").textContent="Не удалось проверить";$("workspaceStorageMessage").textContent=String(e);$("workspaceDiskList").textContent="Не удалось получить список дисков."}
 }
 /** Показать обнаруженные диски и доступные тома для личного пространства. */
 function renderWorkspaceDisks(state){
  let disks=state.disks||[],roles={system:"Системный",media:"Медиатека",workspace:"Личные файлы",available:"Можно выбрать",other:"Занят",unmounted:"Не подключён"};
  $("workspaceDiskList").innerHTML=disks.length?disks.map(d=>{
   let role=roles[d.workspaceRole]||"Проверить",parts=(d.partitions||[]).map(p=>`${esc(p.path)} · ${esc(p.fstype||"без файловой системы")}${p.mounts?.length?" · "+esc(p.mounts.join(", ")):" · не смонтирован"}`).join("<br>");
-  let mounts=(d.workspaceMounts||[]).map(v=>`<button type="button" data-ws-mount="${esc(v.mount)}">Сохранить данные · ${esc(v.mount)}</button>`).join("");
+  let mounts=(state.layoutUnknown?[]:d.workspaceMounts||[]).map(v=>`<button type="button" data-ws-mount="${esc(v.mount)}">Сохранить данные · ${esc(v.mount)}</button>`).join("");
   let note=d.workspaceRole==="system"?"Системный диск защищён от выбора.":d.workspaceRole==="media"?"Уже используется медиатекой.":d.workspaceRole==="unmounted"?"Диск не смонтирован. Если на нём есть файлы, сначала подключите раздел без форматирования.":d.workspaceRole==="other"?"Нет подходящего отдельного тома в /mnt или /srv.":"";
-  let erase=d.eligible&&!state.configured&&state.localInstallAllowed?`<button type="button" class="dangerBtn" data-ws-erase="${esc(d.path)}">Очистить для личных файлов</button>`:"";
-  return `<article class="workspaceDiskCard ${esc(d.workspaceRole)}"><div class="workspaceDiskTop"><b>${esc(d.model||d.name||d.path)}</b><strong>${esc(d.sizeText||fmt(d.size))}</strong></div><div class="workspaceDiskMeta">${esc(d.path)} · ${role}${d.serial?" · S/N "+esc(d.serial):""}</div>${parts?`<div class="workspaceDiskParts">${parts}</div>`:""}${note?`<p>${esc(note)}</p>`:""}<div class="workspaceDiskActions">${mounts}${erase}</div></article>`
+  let erase=!state.layoutUnknown&&d.eligible&&!state.configured&&state.localInstallAllowed?`<button type="button" class="dangerBtn" data-ws-erase="${esc(d.path)}">Очистить для личных файлов</button>`:"";
+  return `<article class="workspaceDiskCard ${esc(d.workspaceRole)}"><div class="workspaceDiskTop"><b>${esc(role)}</b><strong>${esc(d.sizeText||fmt(d.size))}</strong></div><span class="mhFlag ${d.system?"neutral":d.readonly?"info":d.mounted?"good":"warn"}">${d.system?"Защищён":d.readonly?"Только чтение":d.mounted?"Смонтирован":"Нет подключения"}</span><div class="workspaceDiskMeta">${esc(d.model||d.name)} · ${esc(d.path)}${d.serial?" · S/N "+esc(d.serial):""}</div>${(d.volumeUsage||[]).map(v=>`<div class="diskUsage"><code>${esc(v.mount)}</code>${v.total?`<meter min="0" max="100" value="${Number(v.percent)}"></meter><small>Доступно ${fmt(v.free)} из ${fmt(v.total)}</small>`:"Нет статистики"}</div>`).join("")}${parts?`<div class="workspaceDiskParts">${parts}</div>`:""}${note?`<p>${esc(note)}</p>`:""}<div class="workspaceDiskActions">${mounts}${erase?`<details><summary>Очистка · удаляет данные</summary>${erase}</details>`:""}</div></article>`
  }).join(""):'<p class="workspaceEmpty">Диски не обнаружены. Если MediaHub работает в контейнере, проверьте передачу диска или тома внутрь контейнера.</p>';
  $('workspaceCandidates').textContent=disks.some(d=>(d.workspaceMounts||[]).length)?'Выбор готового тома заполнит путь ниже. Закрепите его отдельной кнопкой.':'Готовых томов для сохранения файлов пока нет. После подключения диска обновите список.';
  $("workspaceDiskList").querySelectorAll("[data-ws-mount]").forEach(b=>b.onclick=()=>{$("workspaceRootInput").value=b.dataset.wsMount;$("workspaceRootInput").focus();$("workspaceRootInput").scrollIntoView({behavior:"smooth",block:"center"})});
  $("workspaceDiskList").querySelectorAll("[data-ws-erase]").forEach(b=>b.onclick=()=>wsOpenPrepare(b.dataset.wsErase))
 }
 $("workspaceScanDisks").onclick=()=>loadWorkspaceStorage();
-$("workspaceOpenSettings").onclick=()=>{setupTab="hub";showPage("setup");setTimeout(()=>$('workspaceStorage').scrollIntoView({behavior:"smooth",block:"start"}),80)};
+$("workspaceOpenSettings").onclick=()=>{setupTab="hub";hubSection="storage";diskSection="files";showPage("setup");setTimeout(()=>$('workspaceStorage').scrollIntoView({behavior:"smooth",block:"start"}),80)};
 $("workspaceSaveRoot").onclick=async()=>{let b=$("workspaceSaveRoot"),fd=new FormData();fd.append("root",$("workspaceRootInput").value.trim());b.disabled=true;try{let r=await fetch("/api/setup/workspace/storage",{method:"POST",headers:{"X-MediaHub-Setup":"1"},body:fd}),j=await r.json();toast(j.message||j.detail||"Не удалось закрепить том",!r.ok);if(r.ok)loadWorkspaceStorage()}catch(e){toast("Сервер не ответил",true)}finally{b.disabled=false}};
 let wsPrepareDisk="";
 /** Не разрешать очистку, пока не указан точный путь и не отмечено удаление данных. */
@@ -2819,21 +2905,110 @@ function wsOpenPrepare(disk){wsPrepareDisk=disk;$("workspacePrepareName").textCo
 $("workspacePrepareConfirm").oninput=wsPrepareCheck;$("workspacePrepareCheck").onchange=wsPrepareCheck;$("workspacePrepareClose").onclick=()=>$("workspacePrepareDialog").close();
 $("workspacePrepareForm").onsubmit=async e=>{e.preventDefault();wsPrepareCheck();let button=$("workspacePrepareStart");if(button.disabled)return;button.disabled=true;let fd=new FormData();fd.set("disk",wsPrepareDisk);fd.set("confirm",$("workspacePrepareConfirm").value.trim());try{let r=await fetch("/api/setup/workspace/prepare",{method:"POST",headers:{"X-MediaHub-Setup":"1"},body:fd}),j=await r.json();if(!r.ok)throw Error(j.detail||"Не удалось начать подготовку");$("workspacePrepareDialog").close();toast(j.message);$("setupJob").classList.remove("hidden");pollSetupJob()}catch(error){$("workspacePrepareError").textContent=error.message;wsPrepareCheck()}};
 
+let gitItem27=null,gitState27=null,gitSeq27=0;
+function gitChanges27(rows){
+ return rows.map(x=>`<details class="gitRow"><summary>${badge26(({A:"good",D:"bad",M:"info"})[x.kind]||"neutral",({A:"Добавлен",D:"Удалён",M:"Изменён"})[x.kind]||"Файл")} ${esc(x.path)}</summary><pre>${esc(x.diff||"Сравнение строк недоступно для этого файла.")}</pre></details>`).join("")||"<p>Нет изменений в отслеживаемых файлах.</p>"
+}
+async function gitApi27(action,extra={}){
+ let fd=new FormData();
+ for(const [k,v] of Object.entries({area:gitItem27.area,path:gitItem27.path,action,branch:gitState27?.branch||"main",...extra}))fd.set(k,v);
+ return wsRequest("/api/workspace/project",{method:"POST",headers:{"X-MediaHub-Auth":"1"},body:fd})
+}
+function gitTab27(past){
+ $("p27current").hidden=past;$("p27past").hidden=!past;
+ $("p27changes").setAttribute("aria-pressed",String(!past));$("p27history").setAttribute("aria-pressed",String(past))
+}
+async function gitLoad27(branch="main",action="",params={}){
+ const seq=++gitSeq27;
+ $("p27body").hidden=true;$("p27status").textContent=action?"Сохраняю…":"Сравниваю папку с Git…";
+ try{
+  if(action){
+   await gitApi27(action,params);
+   if(seq!==gitSeq27)return;
+   if(action==="commit"){$("p27message").value="";if(activePage==="workspace")wsLoad()}
+  }
+  let j=await gitApi27("status",{branch});if(seq!==gitSeq27)return;
+  gitState27=j;$("p27status").innerHTML=badge26(j.active?j.changes.length?"warn":"good":"info",j.active?j.changes.length?"Есть изменения":"Нет изменений":"Предпросмотр проекта")+" · Файлов: "+j.count+" · Исключено: "+j.skipped.length;
+  $("p27branch").replaceChildren(...j.branches.map(n=>new Option(n,n,false,n===j.branch)));
+  $("p27fork").hidden=!j.active;$("p27history").disabled=!j.active;
+  $("p27changes").textContent="Изменения · "+j.changes.length;
+  $("p27list").innerHTML=gitChanges27(j.changes);
+  $("p27ignored").querySelector("summary").textContent="Не включены в Git · "+j.skipped.length;
+  $("p27ignored").querySelector("pre").textContent="Типовые базы, ключи, .env, ссылки, файлы свыше 16 МиБ и служебные папки.\n"+j.skipped.join("\n");
+  $("p27save").hidden=j.active&&!j.changes.length;
+  $("p27commit").textContent=j.active?"Сохранить версию в "+j.branch:"Создать проект и первую версию";
+  if(!j.active&&!$("p27message").value)$("p27message").value="Начальная версия";
+  $("p27past").replaceChildren();
+  for(let entry of j.history){
+   const el=document.createElement("details");el.className="gitRow";
+   el.innerHTML=`<summary>${esc(entry.title)}<small>${esc(entry.id.slice(0,8))} · ${new Date(entry.time*1000).toLocaleString("ru-RU")}</small></summary><div></div>`;
+   el.ontoggle=async()=>{if(!el.open||el.dataset.ready||seq!==gitSeq27)return;let out=el.querySelector("div");out.textContent="Загружаю…";try{const data=await gitApi27("history",{revision:entry.id});if(seq===gitSeq27){out.innerHTML=gitChanges27(data.changes);el.dataset.ready="1"}}catch(e){out.textContent=e.message}};
+   $("p27past").append(el)
+  }
+  gitTab27(false);$("p27body").hidden=false
+ }catch(e){if(seq===gitSeq27){$("p27status").textContent=e.message;let b=document.createElement("button");b.textContent="Сверить заново";b.onclick=()=>gitLoad27(gitState27?.branch||"main");$("p27status").append(b)}}
+}
+function openProject27(item){
+ gitState27=null;gitItem27=item;$("p27title").textContent=item.path;$("p27message").value="";
+ $("project27").showModal();gitLoad27()
+}
+$("p27close").onclick=()=>$("project27").close();
+$("project27").onclose=()=>{gitSeq27++;gitItem27=gitState27=null;for(let k of ["p27list","p27past","p27status"])$(k).replaceChildren();$("p27ignored").querySelector("pre").textContent=""};
+$("p27branch").onchange=e=>gitLoad27(e.target.value);
+$("p27refresh").onclick=()=>gitLoad27(gitState27.branch);
+$("p27history").onclick=()=>gitTab27(true);
+$("p27changes").onclick=()=>gitTab27(false);
+$("p27fork").onclick=()=>{const name=prompt("Новая ветка от "+gitState27.branch+" (например feature/menu). Несохранённые изменения останутся в папке.");if(name?.trim())gitLoad27(name.trim(),"branch",{expected:gitState27.head,new_branch:name.trim()})};
+$("p27commit").onclick=()=>{const message=$("p27message").value.trim();if(!message){$("p27message").focus();return}if(confirm("Зафиксировать все изменения ("+gitState27.changes.length+") в "+gitState27.branch+"?"))gitLoad27(gitState27.branch,"commit",{expected:gitState27.token,message})};
+
+const areas26={files:"Файлы",photos:"Фото",videos:"Видео",shared:"Мне открыли"};
+function showDestination26(shared,search,editable){
+ const dest=$("wsDestination"),foreign=!!wsOwner&&wsOwner!==window.mediahubAccount?.id;
+ const label=search?"Поиск":shared?"Полученные доступы":(foreign?"Общая папка":"Моё пространство")+" / "+(areas26[wsArea]||"")+(wsPath?" / "+wsPath:"");
+ const hints={photos:"JPEG, PNG, WebP",videos:"MP4, WebM",files:"Файлы и документы"};
+ dest.innerHTML=`<header><b>${esc(label)}</b>${badge26(editable?"good":"info",editable?"Можно добавлять":shared||search?"Выберите папку":"Только просмотр")}</header><small>${editable?(hints[wsArea]||"")+" · до 2 ГиБ на файл. Одноимённые файлы не заменяются.":shared||search?"Права указаны у каждого объекта.":"Загрузка в эту папку недоступна."}</small>`
+}
+let grantSeq26=0;
+async function listGrants26(){
+ const box=$("grantRows"),seq=++grantSeq26;
+ box.textContent="Проверяю выданные права…";
+ try{
+  const {items}=await wsRequest("/api/workspace/granted");
+  if(seq!==grantSeq26||!$("grantPanel").open)return;
+  box.textContent=items.length?"":"Вы пока никому не открывали доступ.";
+  for(const g of items){
+   const el=document.createElement("article");el.className="mhSlot";
+   el.innerHTML=`<b>${esc(g.login)}</b>${badge26(g.mode==="edit"?"info":"neutral",g.mode==="edit"?"Добавление и просмотр":"Просмотр")}<small>${esc(areas26[g.area]||g.area)} / ${esc(g.path)}</small><button type="button" class="softBtn">Отозвать</button>`;
+   el.querySelector("button").onclick=async()=>{
+    if(!confirm("Отозвать доступ к «"+g.path+"» у "+g.login+"? Доступ через общую родительскую папку может сохраниться."))return;
+    try{await wsRequest("/api/workspace/shares/"+encodeURIComponent(g.id),{method:"DELETE"});await listGrants26()}catch(e){toast(e.message,true)}
+   };box.append(el)
+  }
+ }catch(e){if(seq===grantSeq26)box.textContent=e.message}
+}
+$("grantPanel").ontoggle=()=>{if($("grantPanel").open)listGrants26();else{grantSeq26++;$("grantRows").replaceChildren()}};
+$("workspaceShareDialog").addEventListener("close",()=>{if($("grantPanel").open)listGrants26()});
+function modeHelp26(){
+ $("modeHelp").textContent=$("workspaceShareMode").value==="edit"?"Можно просматривать содержимое и добавлять файлы и папки. Право распространяется на вложенные папки.":"Можно просматривать и скачивать. Добавлять файлы нельзя, если нет другого разрешения."
+}
+$("workspaceShareMode").onchange=modeHelp26;
+
 let wsArea="files",wsOwner=0,wsPath="",wsSharedRoot=false,wsMode="edit",wsShareItem=null,wsRequestId=0;
 /** Выполнить запрос к личному пространству и показать сообщение сервера. */
 async function wsRequest(url,options={}){let r=await fetch(url,{cache:"no-store",...options}),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.detail||"Не удалось открыть пространство");return j}
 /** Сформировать адрес файла, включая владельца и область. */
 function wsUrl(item,download=false){let q=new URLSearchParams({area:item.area,owner:String(item.owner),path:item.path});if(download)q.set("download","true");return "/api/workspace/content?"+q}
 /** Проверить разблокировку и показать нужное состояние страницы. */
-async function loadWorkspaceData(){try{let state=await wsRequest("/api/workspace/status");$("workspaceLocked").classList.toggle("hidden",!state.ready||state.unlocked);$("workspaceContent").classList.toggle("hidden",!state.ready||!state.unlocked);$("workspaceState").textContent=state.ready?(state.unlocked?"Личное пространство открыто для «"+state.user+"»":"Том готов. Введите пароль своего аккаунта."):"Подключите отдельный том в настройках хаба.";if(state.ready&&state.unlocked)await wsLoad()}catch(e){$("workspaceActionState").textContent=e.message}}
+async function loadWorkspaceData(){grantSeq26++;wsRequestId++;$("workspaceItems").replaceChildren();$("wsDestination").textContent="";$("grantPanel").open=false;$("grantRows").replaceChildren();$("workspaceContent").classList.add("hidden");try{let state=await wsRequest("/api/workspace/status");$("workspaceLocked").classList.toggle("hidden",!state.ready||state.unlocked);$("workspaceContent").classList.toggle("hidden",!state.ready||!state.unlocked);$("workspaceState").textContent=state.ready?(state.unlocked?"Личное пространство открыто для «"+state.user+"»":"Том готов. Введите пароль своего аккаунта."):"Подключите отдельный том в настройках хаба.";if(state.ready&&state.unlocked)await wsLoad()}catch(e){$("workspaceActionState").textContent=e.message}}
 /** Показать папку, общие ресурсы или результаты поиска. */
-async function wsLoad(search=false){let id=++wsRequestId,query=$("workspaceQuery").value.trim();$("workspaceActionState").textContent="Загружаю…";try{let j;if(search&&query.length>=2){j=await wsRequest("/api/workspace/search?"+new URLSearchParams({q:query,area:wsArea==="shared"?"all":wsArea}));wsSharedRoot=false}else if(wsArea==="shared"&&wsSharedRoot){j=await wsRequest("/api/workspace/shared")}else{j=await wsRequest("/api/workspace/items?"+new URLSearchParams({area:wsArea,owner:String(wsOwner),path:wsPath}))}if(id!==wsRequestId)return;wsRender(j.items||[],search&&query.length>=2);$("workspaceActionState").textContent=j.limited?"Показаны первые результаты":""}catch(e){if(id===wsRequestId){$("workspaceItems").textContent=e.message;$("workspaceActionState").textContent=e.message}}}
+async function wsLoad(search=false){$("workspaceNewFolder").classList.add("hidden");$("workspaceUploadInput").parentElement.classList.add("hidden");$("wsDestination").textContent="Проверяю права…";
+ let id=++wsRequestId,query=$("workspaceQuery").value.trim();$("workspaceActionState").textContent="Загружаю…";try{let j;if(search&&query.length>=2){j=await wsRequest("/api/workspace/search?"+new URLSearchParams({q:query,area:wsArea==="shared"?"all":wsArea}));wsSharedRoot=false}else if(wsArea==="shared"&&wsSharedRoot){j=await wsRequest("/api/workspace/shared")}else{j=await wsRequest("/api/workspace/items?"+new URLSearchParams({area:wsArea,owner:String(wsOwner),path:wsPath}))}if(id!==wsRequestId)return;if(j.mode!==undefined)wsMode=j.mode;wsRender(j.items||[],search&&query.length>=2);$("workspaceActionState").textContent=j.limited?"Показаны первые результаты":""}catch(e){if(id===wsRequestId){$("wsDestination").textContent="Права не подтверждены";$("workspaceItems").textContent=e.message;$("workspaceActionState").textContent=e.message}}}
 /** Нарисовать элементы папки без HTML из имён и путей пользователя. */
-function wsRender(items,search=false){let shared=wsArea==="shared"&&wsSharedRoot;$("workspaceCrumb").textContent=search?"Результаты поиска":shared?"Мне открыли":((wsOwner&&wsOwner!==window.mediahubAccount?.id)?"Чужая папка · ":"")+(wsPath||"Моё пространство");$("workspaceBack").disabled=shared||(!wsPath&&!wsOwner);let editable=!search&&!shared&&wsMode==="edit";$("workspaceNewFolder").classList.toggle("hidden",!editable);$("workspaceUploadInput").parentElement.classList.toggle("hidden",!editable);$("workspaceItems").replaceChildren();if(!items.length){let empty=document.createElement("p");empty.className="workspaceEmpty";empty.textContent=search?"Совпадений нет":shared?"Другие пользователи пока ничего не открыли":"Папка пуста. Добавьте файлы или создайте папку.";$("workspaceItems").append(empty);return}for(let item of items){let row=document.createElement("article");row.className="workspaceItem";let open=document.createElement("button");open.className="workspaceItemOpen";open.type="button";let media=document.createElement("span");media.className="workspaceThumb";if(item.area==="photos"&&!item.folder){let img=document.createElement("img");img.src=wsUrl(item);img.alt="";img.loading="lazy";media.append(img)}else media.textContent=item.folder?"▤":item.area==="videos"?"▶":item.area==="photos"?"▧":"▣";let info=document.createElement("span");info.className="workspaceItemInfo";let title=document.createElement("b");title.textContent=item.name;let detail=document.createElement("small");detail.textContent=(item.ownerName?"От «"+item.ownerName+"» · ":"")+(item.folder?"Папка":fmt(item.size))+(item.mode?" · "+(item.mode==="edit"?"Редактирование":"Просмотр"):"");info.append(title,detail);open.append(media,info);open.onclick=()=>{if(item.folder){wsOwner=item.owner;wsArea=item.area;wsPath=item.path;wsSharedRoot=false;wsMode=item.mode||wsMode;$("workspaceQuery").value="";wsLoad()}else wsOpen(item)};row.append(open);if(!item.folder){let link=document.createElement("a");link.href=wsUrl(item,true);link.download=item.name;link.textContent="Скачать";row.append(link)}if(item.owner===window.mediahubAccount?.id){let share=document.createElement("button");share.type="button";share.textContent="Доступ";share.onclick=()=>wsOpenShare(item);row.append(share)}$("workspaceItems").append(row)}}
+function wsRender(items,search=false){let shared=wsArea==="shared"&&wsSharedRoot;$("workspaceCrumb").textContent=search?"Результаты поиска":shared?"Мне открыли":((wsOwner&&wsOwner!==window.mediahubAccount?.id)?"Чужая папка · ":"")+(wsPath||"Моё пространство");$("workspaceBack").disabled=shared||(!wsPath&&!wsOwner);let editable=!search&&!shared&&wsMode==="edit";showDestination26(shared,search,editable);$("workspaceUploadInput").accept=wsArea==="photos"?"image/jpeg,image/png,image/webp":wsArea==="videos"?"video/mp4,video/webm":"";$("workspaceNewFolder").classList.toggle("hidden",!editable);$("workspaceUploadInput").parentElement.classList.toggle("hidden",!editable);$("workspaceItems").replaceChildren();if(!items.length){let empty=document.createElement("p");empty.className="workspaceEmpty";empty.textContent=search?"Совпадений нет":shared?"Другие пользователи пока ничего не открыли":"Папка пуста. Добавьте файлы или создайте папку.";$("workspaceItems").append(empty);return}for(let item of items){let row=document.createElement("article");row.className="workspaceItem";let open=document.createElement("button");open.className="workspaceItemOpen";open.type="button";let media=document.createElement("span");media.className="workspaceThumb";if(item.area==="photos"&&!item.folder){let img=document.createElement("img");img.src=wsUrl(item);img.alt="";img.loading="lazy";media.append(img)}else media.textContent=item.folder?"▤":item.area==="videos"?"▶":item.area==="photos"?"▧":"▣";let info=document.createElement("span");info.className="workspaceItemInfo";let title=document.createElement("b");title.textContent=item.name;let detail=document.createElement("small");detail.textContent=(item.ownerName?"От «"+item.ownerName+"» · ":"")+(item.folder?"Папка":fmt(item.size));info.append(title,detail);if(item.mode){let tag=document.createElement("span");tag.className="mhFlag "+(item.mode==="edit"?"info":"neutral");tag.textContent=item.mode==="edit"?"Можно добавлять":"Просмотр";info.append(tag)}open.append(media,info);open.onclick=()=>{if(item.folder){wsOwner=item.owner;wsArea=item.area;wsPath=item.path;wsSharedRoot=false;wsMode=item.mode||wsMode;$("workspaceQuery").value="";wsLoad()}else wsOpen(item)};row.append(open);if(!item.folder){let link=document.createElement("a");link.href=wsUrl(item,true);link.download=item.name;link.textContent="Скачать";row.append(link)}if(item.owner===window.mediahubAccount?.id){if(item.folder){const gitBtn=document.createElement("button");gitBtn.type="button";gitBtn.className="gitOpen";gitBtn.textContent=item.project?"Git · Проект":"Назначить проектом";gitBtn.onclick=()=>openProject27(item);row.append(gitBtn)}let share=document.createElement("button");share.type="button";share.textContent="Доступ";share.onclick=()=>wsOpenShare(item);row.append(share)}$("workspaceItems").append(row)}}
 /** Открыть просмотр фото и видео в портале. */
 function wsOpen(item){if(!["photos","videos"].includes(item.area)){location.href=wsUrl(item,true);return}let viewer=$("workspaceViewer"),body=$("workspaceViewerBody");body.replaceChildren();let media=document.createElement(item.area==="photos"?"img":"video");media.src=wsUrl(item);media.alt=item.name;if(item.area==="videos"){media.controls=true;media.autoplay=true}body.append(media);viewer.showModal()}
 /** Открыть форму выдачи доступа к своему файлу или папке. */
-async function wsOpenShare(item){wsShareItem=item;$("workspaceShareName").textContent=item.name;$("workspaceShareLogin").value="";$("workspaceShareMode").value="view";$("workspaceShareMode").querySelector('[value="edit"]').disabled=!item.folder;$("workspaceShareDialog").showModal();await wsLoadShares()}
+async function wsOpenShare(item){wsShareItem=item;$("workspaceShareName").textContent=(areas26[item.area]||item.area)+" / "+item.path;modeHelp26();$("workspaceShareLogin").value="";$("workspaceShareMode").value="view";$("workspaceShareMode").querySelector('[value="edit"]').disabled=!item.folder;modeHelp26();$("workspaceShareDialog").showModal();await wsLoadShares()}
 /** Показать получателей и отзыв каждого доступа. */
 async function wsLoadShares(){if(!wsShareItem)return;let list=$("workspaceShareList");list.textContent="Загружаю доступы…";try{let j=await wsRequest("/api/workspace/shares?"+new URLSearchParams({area:wsShareItem.area,path:wsShareItem.path}));list.replaceChildren();for(let x of j.items){let row=document.createElement("div");row.className="workspaceShareRow";let label=document.createElement("span");label.textContent=x.login+" · "+(x.mode==="edit"?"Редактирование":"Просмотр");let revoke=document.createElement("button");revoke.type="button";revoke.textContent="Отозвать";revoke.onclick=async()=>{try{await wsRequest("/api/workspace/shares/"+encodeURIComponent(x.id),{method:"DELETE"});await wsLoadShares()}catch(e){toast(e.message,true)}};row.append(label,revoke);list.append(row)}if(!j.items.length)list.textContent="Доступ пока никому не выдан."}catch(e){list.textContent=e.message}}
 document.querySelectorAll("[data-ws-area]").forEach(button=>button.onclick=()=>{wsArea=button.dataset.wsArea;wsOwner=0;wsPath="";wsSharedRoot=wsArea==="shared";wsMode="edit";$("workspaceQuery").value="";$("workspaceUploadInput").accept=wsArea==="photos"?"image/jpeg,image/png,image/webp":wsArea==="videos"?"video/mp4,video/webm":"";document.querySelectorAll("[data-ws-area]").forEach(x=>x.classList.toggle("active",x===button));wsLoad()});
@@ -2853,14 +3028,16 @@ $("workspaceShareClose").onclick=()=>$("workspaceShareDialog").close();$("worksp
 function storageBadge(d){if(d.system)return ["system","СИСТЕМНЫЙ"];if(d.poolMember)return ["pool","В ПУЛЕ"];if(d.workspaceMember)return ["pool","ЛИЧНЫЕ ФАЙЛЫ"];if(d.mounted)return ["busy","ИСПОЛЬЗУЕТСЯ"];if(!d.eligible)return ["busy","ЗАЩИЩЁН"];return ["free","ДОСТУПЕН"]}
 function setStorageMode(mode){storageMode=mode;$("modePool").classList.toggle("active",mode==="pool");$("modeExisting").classList.toggle("active",mode==="existing");$("poolModePanel").classList.toggle("hidden",mode!=="pool");$("existingModePanel").classList.toggle("hidden",mode!=="existing")}
 function selectedStorageDisks(){return [...document.querySelectorAll(".diskSelect:checked")].map(x=>x.value)}
-function refreshPoolButton(){let sel=selectedStorageDisks(),ok=sel.length>0&&$("poolEraseCheck").checked&&(storageInfo?.localInstallAllowed!==false);$("applyPoolStorage").disabled=!ok;let total=(storageInfo?.disks||[]).filter(x=>sel.includes(x.path)).reduce((a,b)=>a+Number(b.size||0),0);$("selectedDiskTotal").textContent=`${sel.length} ${sel.length===1?"диск":"диска"} · ${fmt(total)}`;$("applyPoolStorage").textContent=storageInfo?.configured?"Добавить диски в MediaPool":"Создать MediaPool"}
+function refreshPoolButton(){let sel=selectedStorageDisks(),ok=!storageInfo?.externalPool&&!storageInfo?.layoutUnknown&&sel.length>0&&$("poolEraseCheck").checked&&(storageInfo?.localInstallAllowed!==false);$("applyPoolStorage").disabled=!ok;let total=(storageInfo?.disks||[]).filter(x=>sel.includes(x.path)).reduce((a,b)=>a+Number(b.size||0),0);$("selectedDiskTotal").textContent=`${sel.length} ${sel.length===1?"диск":"диска"} · ${fmt(total)}`;$("applyPoolStorage").textContent=storageInfo?.configured?"Добавить диски в MediaPool":"Создать MediaPool"}
 async function loadStorageWizard(){
  try{let r=await fetch("/api/setup/storage/disks"),j=await r.json();storageInfo=j;
   $("poolMountInput").value=j.mountpoint||"/mnt/media";$("poolNameInput").value=j.name||"MediaPool";$("poolReserveInput").value=j.reserveGb||20;
   $("poolMountInput").disabled=!!j.configured;$("poolNameInput").disabled=!!j.configured;$("poolReserveInput").disabled=!!j.configured;
-  if(j.configured){let cap=j.stats||{},healthy=j.mounted&&!j.pending;$("storagePoolState").innerHTML=`<div class="poolStateIcon ${healthy?"":"idle"}">${healthy?"✓":"!"}</div><div><b>${esc(j.name||"MediaPool")} ${healthy?"подключён":"требует проверки"}</b><small>${esc(j.mountpoint)} · ${j.branches.length} дисков · ${healthy?`${fmt(cap.free||0)} свободно из ${fmt(cap.total||0)}`:"пул сохранён, но сейчас не смонтирован"}</small><small class="dbPathHint">База MediaHub: ${esc(j.databasePath||"/var/lib/mediahub/cache.db")}</small></div><div class="poolMembers">${j.branches.map(b=>`<span>${esc(b.device||b.label||b.mountpoint)} · ${b.mounted?fmt((b.stats||{}).total||0):"не смонтирован"}</span>`).join("")}</div>`}else{$("storagePoolState").innerHTML=`<div class="poolStateIcon idle">＋</div><div><b>MediaPool ещё не создан</b><small>Можно начать даже с одного диска и позже добавлять новые.</small></div>`}
+  $("modePool").disabled=!!(j.externalPool||j.layoutUnknown);
+  setStorageMode($("modePool").disabled?"existing":storageMode);
+  if(j.externalPool||j.layoutUnknown){$("storagePoolState").textContent=j.layoutUnknown?"Не удалось определить состав пула. Проверьте подключения в Debian.":"Внешний пул mergerfs · "+j.mountpoint+(j.mounted?" · подключён":" · не подключён")+". Состав меняется в Debian. Создавать пул повторно не нужно."}else if(j.configured){let cap=j.stats||{},healthy=j.mounted&&!j.pending;$("storagePoolState").innerHTML=`<div class="poolStateIcon ${healthy?"":"idle"}">${healthy?"✓":"!"}</div><div><b>${esc(j.name||"MediaPool")} ${healthy?"подключён":"требует проверки"}</b><small>${esc(j.mountpoint)} · ${j.branches.length} дисков · ${healthy?`${fmt(cap.free||0)} свободно из ${fmt(cap.total||0)}`:"пул сохранён, но сейчас не смонтирован"}</small><small class="dbPathHint">База MediaHub: ${esc(j.databasePath||"/var/lib/mediahub/cache.db")}</small></div><div class="poolMembers">${j.branches.map(b=>`<span>${esc(b.device||b.label||b.mountpoint)} · ${b.mounted?fmt((b.stats||{}).total||0):"не смонтирован"}</span>`).join("")}</div>`}else{$("storagePoolState").innerHTML=`<div class="poolStateIcon idle">＋</div><div><b>MediaPool ещё не создан</b><small>Можно начать даже с одного диска и позже добавлять новые.</small></div>`}
   if(j.container){$("storageEnvironmentHint").classList.remove("hidden");$("storageEnvironmentHint").innerHTML=`<b>MediaHub запущен в контейнере (${esc(j.virtualization||"LXC/Docker")})</b><span>Создание пула возможно только для block-device, которые реально переданы внутрь контейнера в <code>/dev</code> с правом записи. Обычные bind-mount папки используй через режим «Существующая папка».</span>`}else{$("storageEnvironmentHint").classList.add("hidden")}
-  let disks=j.disks||[];$("storageDiskGrid").innerHTML=disks.length?disks.map(d=>{let [cls,label]=storageBadge(d),fs=d.filesystems?.length?d.filesystems.join(", "):"чистый/не определён",detail=d.warning||`${d.rotational?"HDD":"SSD/NVMe"} · ${fs}`;return `<label class="diskCard ${cls} ${d.eligible?"selectable":""}"><input class="diskSelect" type="checkbox" value="${esc(d.path)}" ${d.eligible?"":"disabled"}><div class="diskGlyph">${d.rotational?"◉":"▰"}</div><div class="diskMain"><div><b>${esc(d.model||d.name||d.path)}</b><span class="diskState ${cls}">${label}</span></div><strong>${esc(d.sizeText||fmt(d.size))}</strong><small>${esc(d.path)}${d.serial?` · S/N ${esc(d.serial)}`:""}</small><small>${esc(detail)}</small>${d.hasExistingLayout&&d.eligible?`<em>На диске есть разметка/файловая система. При добавлении она будет удалена.</em>`:""}</div></label>`}).join(""):`<div class="emptyState">Физические диски не обнаружены.</div>`;
+  let disks=j.disks||[];$("storageDiskGrid").innerHTML=disks.length?disks.map(d=>{let [cls,label]=storageBadge(d),fs=d.filesystems?.length?d.filesystems.join(", "):"чистый/не определён",detail=d.warning||`${d.rotational?"HDD":"SSD/NVMe"} · ${fs}`;return `<label class="diskCard ${cls} ${d.eligible?"selectable":""}"><input class="diskSelect" type="checkbox" value="${esc(d.path)}" ${d.eligible?"":"disabled"}><div class="diskGlyph">${d.rotational?"◉":"▰"}</div><div class="diskMain"><div><b>${esc(role)}</b><span class="diskState ${cls}">${label}</span></div><strong>${esc(d.sizeText||fmt(d.size))}</strong><small>${esc(d.path)}${d.serial?` · S/N ${esc(d.serial)}`:""}</small><small>${esc(detail)}</small>${d.hasExistingLayout&&d.eligible?`<em>На диске есть разметка/файловая система. При добавлении она будет удалена.</em>`:""}</div></label>`}).join(""):`<div class="emptyState">Физические диски не обнаружены.</div>`;
   document.querySelectorAll(".diskSelect").forEach(x=>x.onchange=refreshPoolButton);$("poolEraseCheck").checked=false;refreshPoolButton();
  }catch(e){$("storageDiskGrid").innerHTML=`<div class="emptyState">Не удалось получить список дисков: ${esc(String(e))}</div>`}
 }
@@ -3124,13 +3301,47 @@ var recommendationFeed={items:[],unread:0},recommendationNotified=new Set();
 async function pollRecommendations(){
  try{let r=await fetch('/api/recommendations',{cache:'no-store'});if(!r.ok)return;let j=await r.json();for(let x of j.items){if(!x.seen&&!recommendationNotified.has(x.id))toast(`${x.sender} советует «${x.card.title}»`);recommendationNotified.add(x.id)}recommendationFeed=j}catch(e){}
 }
+let tlsBusy26=false,checked26="",tlsBackend26=8090,dnsRunning26=false;
+function certInput26(){return ["httpsDomain","certExpected","httpsPort","httpsNextcloud"].map(k=>$(k).value.trim()).join("|")}
+function certPorts26(){
+ const port=Number($("httpsPort").value),next=Number($("httpsNextcloud").value)>0;
+ const valid=Number.isInteger(port)&&port>0&&port<=65535&&port!==80&&!(next&&port===443);
+ const inside=port===tlsBackend26?8443:port;
+ $("certPorts").textContent=valid?"TCP 80 → "+(next?"Nextcloud":"Debian MediaHUB")+":80 · TCP "+port+" → Debian MediaHUB:"+inside:"Проверьте порт HTTPS. Порт 80 нужен для выпуска, а при общем домене 443 занят Nextcloud.";
+ $("httpsStart").disabled=tlsBusy26||dnsRunning26||!valid||checked26!==certInput26();
+}
+function showCert26(j){
+ tlsBusy26=!!j.running;tlsBackend26=j.backend||8090;
+ const expiry=j.expires?new Date(j.expires*1000):null;
+ $("certState").innerHTML=badge26(...(j.running?["info","Настройка"]:!j.active?["neutral","Не настроено"]:!expiry?["warn","Срок неизвестен"]:expiry<=new Date()?["bad","Истёк"]:["good","Срок не истёк"]))+
+ (j.active?" "+esc(j.url||j.domain)+"<small>До "+(expiry?expiry.toLocaleDateString("ru-RU"):"—")+" · Таймер продления: "+(j.renewal===true?"активен":j.renewal===false?"неактивен":"нет данных")+"</small>":"");
+ certPorts26()
+}
+for(const k of ["httpsDomain","certExpected","httpsPort","httpsNextcloud"])$(k).addEventListener("input",()=>{checked26="";$("certResult").textContent="";certPorts26()});
+$("certRefresh").onclick=()=>loadHttps();
+$("certCheck").onclick=async()=>{
+ if(dnsRunning26)return;
+ const key=certInput26(),out=$("certResult"),body=new FormData();
+ body.set("domain",$("httpsDomain").value.trim());body.set("expected",$("certExpected").value.trim());
+ dnsRunning26=true;checked26="";certPorts26();out.textContent="Проверяю DNS…";
+ try{
+  const r=await fetch("/api/setup/https/check",{method:"POST",headers:{"X-MediaHub-Setup":"1","X-MediaHub-Auth":"1"},body}),j=await r.json();
+  if(key!==certInput26())return;
+  if(!r.ok)throw Error(j.detail||"Не удалось проверить домен");
+  const ok=j.public&&j.match!==false&&!j.defaultPassword;
+  out.innerHTML=badge26(ok?"good":"warn",j.defaultPassword?"Смените пароль admin":!j.public?"Нет публичного DNS":j.match===false?"IP не совпадает":j.match?"IP совпадает":"Адрес найден")+" "+esc(j.addresses.join(", "));
+  if(ok)checked26=key
+ }catch(e){if(key===certInput26())out.textContent=e.message}
+ finally{dnsRunning26=false;certPorts26()}
+};
+
 async function loadHttps(){
  let admin=window.mediahubAccount?.isAdmin;$('hubHttps').classList.toggle('hidden',!admin);if(!admin)return;
- try{let r=await fetch('/api/setup/https',{cache:'no-store'});if(!r.ok)return;let j=await r.json();if(document.activeElement!==$('httpsDomain')&&!$('httpsDomain').value)$('httpsDomain').value=j.requestedDomain||j.domain||'';if(document.activeElement!==$('httpsPort')&&!window.httpsPortEdited)$('httpsPort').value=j.requestedPort||j.publicPort||443;if(document.activeElement!==$('httpsNextcloud')&&!window.httpsNextcloudEdited)$('httpsNextcloud').value=j.requestedNextcloudContainer||j.nextcloudContainer||0;$('httpsStatus').textContent=j.message||'';$('httpsStart').disabled=!!j.running;if(j.active)$('httpsStatus').append(document.createTextNode(' · '+j.url));if(j.running){clearTimeout(window.httpsTimer);window.httpsTimer=setTimeout(loadHttps,3000)}else loadHubWhere()}catch(e){$('httpsStatus').textContent='Не удалось получить состояние HTTPS'}
+ try{let r=await fetch('/api/setup/https',{cache:'no-store'});if(!r.ok)return;let j=await r.json();if(document.activeElement!==$('httpsDomain')&&!$('httpsDomain').value)$('httpsDomain').value=j.requestedDomain||j.domain||'';if(document.activeElement!==$('httpsPort')&&!window.httpsPortEdited)$('httpsPort').value=j.requestedPort||j.publicPort||443;if(document.activeElement!==$('httpsNextcloud')&&!window.httpsNextcloudEdited)$('httpsNextcloud').value=j.requestedNextcloudContainer||j.nextcloudContainer||0;$('httpsStatus').textContent=j.message||'';showCert26(j);if(j.active)$('httpsStatus').append(document.createTextNode(' · '+j.url));if(j.running){clearTimeout(window.httpsTimer);window.httpsTimer=setTimeout(loadHttps,3000)}else loadHubWhere()}catch(e){$('httpsStatus').textContent='Не удалось получить состояние HTTPS'}
 }
 $('httpsNextcloud').oninput=()=>{window.httpsNextcloudEdited=true};
 $('httpsPort').oninput=()=>{window.httpsPortEdited=true};
-$('httpsStart').onclick=async()=>{let f=new FormData();f.append('domain',$('httpsDomain').value);f.append('port',$('httpsPort').value);f.append('nextcloud_container',$('httpsNextcloud').value);$('httpsStart').disabled=true;try{let r=await fetch('/api/setup/https',{method:'POST',headers:{'X-MediaHub-Setup':'1'},body:f}),j=await r.json();if(!r.ok)throw Error(j.detail);$('httpsStatus').textContent=j.message;clearTimeout(window.httpsTimer);window.httpsTimer=setTimeout(loadHttps,2000)}catch(e){$('httpsStatus').textContent=e.message;$('httpsStart').disabled=false}};
+$('httpsStart').onclick=async()=>{certPorts26();if($('httpsStart').disabled||!confirm('Выпустить сертификат для '+$('httpsDomain').value+' и изменить конфигурацию Nginx? При продолжении вы принимаете условия Let’s Encrypt.'))return;checked26="";tlsBusy26=true;let f=new FormData();f.append('domain',$('httpsDomain').value);f.append('port',$('httpsPort').value);f.append('nextcloud_container',$('httpsNextcloud').value);$('httpsStart').disabled=true;try{let r=await fetch('/api/setup/https',{method:'POST',headers:{'X-MediaHub-Setup':'1'},body:f}),j=await r.json();if(!r.ok)throw Error(j.detail);$('httpsStatus').textContent=j.message;clearTimeout(window.httpsTimer);window.httpsTimer=setTimeout(loadHttps,2000)}catch(e){$('httpsStatus').textContent=e.message;tlsBusy26=false;certPorts26()}};
 accountReady.then(ok=>{if(ok)loadHttps()});
 async function familyPoll(){
  await pollRecommendations();
