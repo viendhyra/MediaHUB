@@ -7018,7 +7018,7 @@ async def card_sources31(q,kind,year):
 
 
 @app.post('/api/library/card-search')
-async def card_search31(q:str=Form(''),kind:str=Form('movies'),year:str=Form(''),url:str=Form(''),reader:str=Form('')):
+async def card_search31(q:str=Form(''),kind:str=Form('movies'),year:str=Form(''),url:str=Form(''),reader:str=Form('auto')):
     """Вернуть варианты или предпросмотр одной страницы без записи в базу."""
     from bs4 import BeautifulSoup
     if kind not in ('anime','tv','movies'):raise HTTPException(400,'Неизвестный раздел')
@@ -7029,10 +7029,7 @@ async def card_search31(q:str=Form(''),kind:str=Form('movies'),year:str=Form('')
             if magnet or response is None:raise ValueError()
             html=decode_page_html(response)
             soup=BeautifulSoup(html,'html.parser')
-            if reader=='gpt':
-                page=await read_card39(soup,str(response.url))
-                return {'items':[dict(page,url=url,source=urlparse_host(url))],'sources':{}}
-            page=page_media_metadata(soup,html,str(response.url))
+            page=await agent_page40(soup,html,str(response.url),reader)
             if not any(page.get(k) for k in ('title','poster','overview')):raise ValueError()
             return {'items':[dict(page,url=url,source=urlparse_host(url))],'sources':{}}
         except HTTPException:raise
@@ -12476,13 +12473,9 @@ async def torrent_links_from_page(url:str,return_meta=False,reader=False):
             links=[{"type":"torrent","url":str(response.url),"title":"Файл .torrent"}]
             return (links,empty) if return_meta else (links,"")
         html=decode_page_html(response);soup=BeautifulSoup(html,"html.parser")
-        if reader:
-            meta=await read_card39(soup,str(response.url))
-            meta["sourceUrl"]=url
-            poster=page_media_metadata(soup,html,str(response.url)).get("poster")
-            if poster:meta["poster"]=poster
-        else:
-            meta=page_media_metadata(soup,html,str(response.url));meta["sourceUrl"]=url
+        meta=await agent_page40(soup,html,str(response.url),reader) if reader else page_media_metadata(soup,html,str(response.url))
+        meta["sourceUrl"]=url
+        if not meta.get("reader39"):
             meta["title"]=re.sub(r"(?<=[^\s(])\(", " (",meta.get("title") or "")
         links,truncated=page_link_candidates(soup,html,str(response.url))
         links=rank_page_links(links,str(response.url),meta)
@@ -12493,7 +12486,7 @@ async def torrent_links_from_page(url:str,return_meta=False,reader=False):
         elif not links:meta["error"]="На странице нет открытых ссылок на торрент. Возможно, требуется вход или ссылки появляются только после выполнения JavaScript. Можно приложить свой .torrent."
         return (links,meta) if return_meta else (links,meta.get("title") or meta.get("error") or "")
     except HTTPException:
-        if reader:raise
+        if reader=="gpt":raise
         return fail("Не удалось прочитать страницу")
     except Exception as error:
         return fail(f"страница недоступна: {page_fetch_error_text(error)}")
@@ -12686,7 +12679,7 @@ async def _prowlarr_page_links(page_url,title,year,kind="movies",original=""):
 
 
 @app.post("/api/torrent-page-preview")
-async def torrent_page_preview(page_url:str=Form(...),title_hint:str=Form(""),reader:str=Form("")):
+async def torrent_page_preview(page_url:str=Form(...),title_hint:str=Form(""),reader:str=Form("auto")):
     """Показать данные страницы и варианты раздач, сохранив их для выбранной загрузки.
 
     Если страница не отдаёт торрент (нужен вход, защита от ботов), ищем ту же
@@ -12696,11 +12689,11 @@ async def torrent_page_preview(page_url:str=Form(...),title_hint:str=Form(""),re
     url=page_url.strip()
     if not url.lower().startswith(("http://","https://")):
         raise HTTPException(400,"Нужна ссылка http или https на страницу проекта")
-    if reader=="gpt":
-        links,meta=await torrent_links_from_page(url,return_meta=True,reader=True)
-        if not meta.get("reader39"):raise HTTPException(422,"Нужна открытая страница с текстом")
+    if reader in ("gpt","auto"):
+        links,meta=await torrent_links_from_page(url,return_meta=True,reader=reader)
+        if reader=="gpt" and not meta.get("reader39"):raise HTTPException(422,"Нужна открытая страница с текстом")
     else:links,meta=await torrent_links_from_page(url,return_meta=True)
-    if reader!="gpt" and meta.get("title") and not (meta.get("overview") or meta.get("poster")):
+    if not meta.get("reader39") and meta.get("title") and not (meta.get("overview") or meta.get("poster")):
         try:meta=await enrich_page_meta(meta)
         except Exception:pass
     page_error=meta.get("error") or ""
@@ -15678,6 +15671,24 @@ def assistant_plan32():
 async def assistant_web32(q:str=Form(...,min_length=2,max_length=180)):
     """Использовать только разрешённую подписку, без резервного платного API."""
     return await plan_response39(q,False)
+
+
+async def agent_page40(soup,html,url,reader):
+    """Читаем по выбору страницы, без GPT в фоновом обходе и чужих сессиях."""
+    reason='Обычный разбор страницы'
+    if reader=='gpt' or (reader=='auto' and web_url34(url)):
+        try:
+            if reader=='gpt' or (await asyncio.to_thread(assistant_plan32))['linked']:
+                card=await read_card39(soup,url)
+                try:poster=page_media_metadata(soup,html,url).get('poster')
+                except Exception:poster=None
+                if poster:card['poster']=poster
+                return card
+            reason+=' · ChatGPT не подключён'
+        except HTTPException as e:
+            if reader=='gpt':raise
+            reason+=' · ChatGPT не подтвердил данные'
+    return dict(page_media_metadata(soup,html,url),parsed40=True,notice40=reason)
 
 
 async def read_card39(soup,url):

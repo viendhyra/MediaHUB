@@ -31,6 +31,19 @@ async def run():
             card=r.json()['meta'] if key=='page_url' else r.json()['items'][0]
             assert card['episodes']==12 and card['year']=='1997' and 'ложь' not in r.text
             assert 'secret' not in a.plan_response39.call_args.args[0]
+        from unittest.mock import patch
+        from scripts import chatgpt_plan
+        with a.cache_db() as db:uid=db.execute("select id from accounts where login='admin'").fetchone()[0]
+        for who,fail in [(uid,False),(uid+1,False),(None,False),(uid,True)]:
+            with patch.object(chatgpt_plan,'read',return_value={'uid':who,'access_token':'fixture'}):
+                a.plan_response39.reset_mock()
+                a.plan_response39.side_effect=a.HTTPException(429,'limit') if fail else None
+                for path,key in [('library/card-search','url'),('torrent-page-preview','page_url')]:
+                    r=await c.post('/api/'+path,data={key:'https://example.org/movie'})
+                    assert r.status_code==200,r.text
+                    item=r.json()['meta'] if key=='page_url' else r.json()['items'][0]
+                    assert item.get('reader39') if who==uid and not fail else item.get('notice40'),item
+                assert a.plan_response39.await_count==(2 if who==uid else 0)
         a.qbit_login=AsyncMock(return_value=None)
         assert (await c.get('/api/downloads')).json()['error']
         print('OK')
