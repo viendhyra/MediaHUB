@@ -1872,3 +1872,35 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px s
 #p27save{margin-top:18px}#p27save input{display:block;width:100%;margin-top:7px;box-sizing:border-box}
 @media(max-width:740px){.workspaceItem:has(.gitOpen){flex-wrap:wrap}.workspaceItem:has(.gitOpen) .workspaceItemOpen{flex:1 0 100%;min-width:0}.workspaceItem .gitOpen{white-space:normal;max-width:100%}}
 html #project27.workspaceDialog{background:#1b1918;color:#faf7ed}#project27::backdrop{background:rgba(0,0,0,.78)}
+
+/* Сверка карточек библиотеки */
+dialog.meta31{width:min(650px,95vw);max-height:90dvh;padding:0;color:#f5f3ed;background:#201e1c;border:1px solid #49433c;border-radius:20px;overflow:auto;overscroll-behavior:contain}
+.meta31::backdrop{background:#000b;backdrop-filter:blur(4px)}
+.meta31 header,.meta31 .mrow{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.meta31 header{position:sticky;top:0;padding:12px 18px;font-size:19px;background:#282521;z-index:2}
+.meta31 main{padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.meta31 input:not([type=checkbox]),.meta31 textarea,.meta31 select{width:100%;min-width:0;background:#141312;color:inherit;padding:10px;border-radius:10px;border:1px solid #514b43;font:inherit;box-sizing:border-box}
+.meta31 label,.meta31 small{font-size:14px;color:#cfc7bc;overflow-wrap:anywhere}
+.meta31 button{padding:10px 14px;min-height:42px;border-radius:12px;white-space:normal;flex-shrink:0}
+.meta31 .mpreview,.meta31 article{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;align-items:center}
+.meta31 article{grid-template-columns:65px minmax(0,1fr) auto;padding:10px 0;border-bottom:1px solid #443e38;overflow-wrap:anywhere}
+.meta31 article p{font-size:13px;margin:5px 0;color:#cbc1b2}
+.meta31 a{color:#ffd58b}.meta31 img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:9px}
+.meta31 article>div:first-child,.meta31 .mpreview>div:first-child{position:relative;overflow:hidden;aspect-ratio:2/3}
+@media(max-width:520px){.meta31 article{grid-template-columns:56px minmax(0,1fr)}.meta31 article button{grid-column:2}.meta31 .mrow button{max-width:48%}.meta31 main{padding:12px}}
+
+/* Фиксируем центр SVG независимо от темы, подписей и состояния плеера. */
+#webPlayerModal .wpCenterPlay{display:grid;place-items:center;place-content:center;line-height:0;margin:0;box-sizing:border-box;appearance:none}
+#webPlayerModal :is(.wpCenterPlay,.wpIconBtn)>.mhIcon{display:block;position:static;margin:0;padding:0;transform:none;flex:none}
+#webPlayerModal .wpIconBtn:has(>.mhIcon:only-child){padding-inline:0;flex-shrink:0;box-sizing:border-box}
+#webPlayerModal .wpSpinner{box-sizing:border-box}
+.card .content button:is(.libraryWatch,.openCard).wide{display:flex;align-items:center;justify-content:center;gap:8px}
+.card button.wide>.cardActionGlyph{margin:0;flex:none}
+@media(max-width:940px){
+ #webPlayerModal .wpPlaybackStatus,#webPlayerModal :is(.wpNextBtn,.wpEpisodesBtn) span{display:none}
+}
+@media(max-width:420px){
+ #webPlayerModal .wpControls{flex-wrap:wrap;gap:6px;justify-content:space-evenly}
+ #webPlayerModal :is(.wpTransport,.wpActions){flex:none;gap:2px}
+ #webPlayerModal .wpPlayBtn{margin-right:0}
+}

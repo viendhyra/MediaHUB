@@ -40,7 +40,7 @@ class LibraryPosterTests(unittest.TestCase):
         def client(timeout):yield None
         scope=dict(json=json,re=re,time=time,sqlite3=sqlite3,httpx=httpx,SequenceMatcher=SequenceMatcher,
                    JELLYFIN_KEY="",TMDB_KEY="key",external_client=client,_tmdb_detail=detail,_tmdb_find_ru=find,
-                   download_meta_index=lambda con:{},download_meta_for=lambda index,path,title:None,
+                   download_meta_index=lambda con:{},download_meta_for=lambda index,path,title,*args:None,
                    state=lambda con,source,ok,count=0,error="",started=None:None)
         tree=ast.parse((Path(__file__).parents[1]/"cache_refresh.py").read_text(encoding="utf-8"))
         nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {"repair_jellyfin_posters","_norm_title"}]

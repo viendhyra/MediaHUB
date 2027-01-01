@@ -33,7 +33,8 @@ def load_parser():
             nodes.append(node)
         elif isinstance(node, ast.Assign) and any(isinstance(x, ast.Name) and x.id == 'SITE_TITLE_NOISE' for x in node.targets):
             nodes.append(node)
-    scope = dict(re=re, json=json, ipaddress=ipaddress, time=time, httpx=httpx,
+    async def keep_download_card(meta):return meta
+    scope = dict(save_download_details=lambda *args:None,keep_download_card=keep_download_card,re=re, json=json, ipaddress=ipaddress, time=time, httpx=httpx,
                  asyncio=asyncio, Form=Form, File=File, HTTPException=HTTPException,
                  UploadFile=UploadFile, JSONResponse=JSONResponse,
                  TMDB_KEY='', PAGE_IMPORT_CACHE={}, PAGE_DNS_CACHE={}, outbound_proxy=lambda: "", page_outbound_proxy=lambda: "", vpn_route=lambda scope=None: None, TORRENT_CATEGORIES={'movies', 'tv', 'anime', 'manual'})

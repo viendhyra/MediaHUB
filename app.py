@@ -400,7 +400,7 @@ AUTH_AVATAR_PRESETS=12
 
 # Маршруты, которые обычный аккаунт может вызывать: загрузки и правка своих тайтлов.
 FAMILY_USER_POSTS={'/api/add','/api/torrent-upload','/api/torrent-page-preview','/api/provider-grab','/api/series/download',
-    '/api/movie/collection-download','/api/library/rename','/api/library/manual-meta','/api/library/attach-page',
+    '/api/movie/collection-download','/api/library/rename','/api/library/manual-meta','/api/library/attach-page','/api/library/card-search',
     '/api/library/section','/api/library/merge','/api/library/file-rename','/api/library/file-move','/api/library/split-collection',
     '/api/download-action','/api/games/tv','/api/games/upload','/api/games/delete','/api/games/card','/api/games/page-preview','/api/games/launch','/api/games/preferences'}
 
@@ -1157,47 +1157,40 @@ def save_manual_meta(con,path,kind,title,year="",poster="",overview="",source_ur
          json.dumps(extra,ensure_ascii=False)))
 
 
-def download_meta_index():
-    """Карточки со страниц-источников для уже скачанных раздач."""
+def download_meta_index(con=None):
+    """Индекс загрузок: точный путь, папка сезона и полные названия внутри раздела."""
     index={}
+    sql="""select m.hash,m.title,m.year,m.poster,m.overview,m.source_url,j.kind,j.final_path,j.media_title,j.release_title
+           from download_meta m join download_jobs j on j.hash=m.hash
+           order by m.created_at desc"""
     try:
-        with cache_db() as con:
-            rows=con.execute("""select m.title as mtitle, m.year, m.poster, m.overview, m.source_url,
-                                       j.final_path, j.media_title, j.release_title
-                                from download_meta m left join download_jobs j on j.hash=m.hash""").fetchall()
-    except Exception:
+        if con is None:
+            with cache_db() as db:return download_meta_index(db)
+        rows=con.execute(sql).fetchall()
+    except sqlite3.OperationalError:
         return index
+    details={r[0]:_json_dict(r[1]) for r in con.execute('select hash,payload from download_card_details')} if con.execute("select 1 from sqlite_master where type='table' and name='download_card_details'").fetchone() else {}
     for r in rows:
-        meta={"title":r["mtitle"] or "","year":r["year"] or "","poster":r["poster"] or "",
-              "overview":r["overview"] or "","sourceUrl":r["source_url"] or ""}
-        if not (meta["poster"] or meta["overview"]):
-            continue
-        path=str(r["final_path"] or "").rstrip("/")
+        meta={k:r[k] or '' for k in ('title','year','poster','overview')}
+        for field in ('genres','rating','episodesTotal'):meta[field]=details.get(r['hash'],{}).get(field)
+        meta['sourceUrl']=r['source_url'] or ''
+        if not any(meta.get(k) for k in ('poster','overview','genres','episodesTotal','rating','year')):continue
+        path=str(r['final_path'] or '').rstrip('/')
         if path:
-            index[path]=meta
-        for name in (r["media_title"],r["release_title"],r["mtitle"]):
-            n=normalize_search_text(name)
-            if n:
-                index.setdefault("title:"+n,meta)
+            for parent in (Path(path),*Path(path).parents[:2]):
+                index.setdefault((r['kind'],'path',str(parent)),[]).append(meta)
+        for name in {r['media_title'],r['release_title'],r['title']}:
+            if name:index.setdefault((r['kind'],'title',' '.join(name.casefold().split())),[]).append(meta)
     return index
 
 
-def download_meta_for(index,path,title):
-    if not index:
-        return None
-    hit=index.get(str(path or "").rstrip("/"))
-    if hit:
-        return hit
-    n=normalize_search_text(title)
-    if n and "title:"+n in index:
-        return index["title:"+n]
-    for key,meta in index.items():
-        if not key.startswith("title:"):
-            continue
-        base=key[6:]
-        if base and n and (n.startswith(base) or base.startswith(n)):
-            return meta
-    return None
+def download_meta_for(index,path,title,kind=None,year=''):
+    """Не смешивать одноимённые ремейки, другие разделы и похожие названия."""
+    key=' '.join(str(title or '').casefold().split())
+    hits=index.get((kind,'path',str(path or '').rstrip('/'))) or index.get((kind,'title',key),[])
+    matches=[m for m in hits if not year or not m['year'] or str(m['year'])==str(year)]
+    if not matches or len({str(m['year']) for m in matches if m['year']})>1:return None
+    return {k:next((m[k] for m in matches if m[k]),'') for k in matches[0]}
 
 
 def _fs_entry_signature(child:Path):
@@ -1268,7 +1261,7 @@ def live_filesystem_items(kind,previous=None):
         year=_fs_library_year(base_name)
         added=datetime.fromtimestamp(newest,tz=timezone.utc).isoformat() if newest else datetime.now(timezone.utc).isoformat()
         # Папка скачана по ссылке на страницу — берём её карточку.
-        page=manual_index.get(p) or download_meta_for(meta_index,p,title) or {}
+        page=manual_index.get(p) or download_meta_for(meta_index,p,title,kind,year) or {}
         out.append({
             "kind":kind,"item_key":"live-"+hashlib.sha1(f"{kind}|{p}".encode('utf-8')).hexdigest()[:20],
             "title":page.get("title") or title,"year":page.get("year") or year,
@@ -1352,7 +1345,7 @@ def upsert_live_library_item(kind,path,title=None):
     year=_fs_library_year(raw_title) or _fs_library_year(folder.name)
     title=_fs_library_title(raw_title)
     added=datetime.fromtimestamp(newest,tz=timezone.utc).isoformat() if newest else datetime.now(timezone.utc).isoformat()
-    page=manual_meta_index().get(rp.rstrip("/")) or download_meta_for(download_meta_index(),rp,title) or {}
+    page=manual_meta_index().get(rp.rstrip("/")) or download_meta_for(download_meta_index(),rp,title,kind,year) or {}
     extra={"genres":[],"runtime":0,"rating":None,"status":"local","studio":"","network":"","catalog":"filesystem","videoCount":count,"needsMetadata":not bool(page)}
     if page:
         extra["sourceUrl"]=page.get("sourceUrl") or ""
@@ -1884,6 +1877,7 @@ def cache_db():
         path text primary key, kind text, title text, year text, poster text,
         overview text, source_url text, episodes integer not null default 0,
         updated_at text)""")
+    con.execute("create table if not exists download_card_details(hash text primary key, payload text not null)")
     con.execute("""create table if not exists download_meta(
         hash text primary key, title text, year text, poster text, overview text,
         source_url text, created_at text)""")
@@ -3296,7 +3290,7 @@ async def setup_config_save(
     if qbit_user.strip(): values["QBIT_USER"]=qbit_user.strip()
     if qbit_pass: values["QBIT_PASS"]=qbit_pass
     if jellyfin_api_key.strip(): values["JELLYFIN_API_KEY"]=jellyfin_api_key.strip()
-    if tmdb_api_key.strip(): values["TMDB_API_KEY"]=tmdb_api_key.strip()
+    if tmdb_api_key.strip(): values["TMDB_API_KEY"]=re.sub(r'(?i)^bearer\s+','',tmdb_api_key.strip()).strip()
     if kinopoisk_api_key.strip(): values["KINOPOISK_API_KEY"]=kinopoisk_api_key.strip()
     if jellyfin_public_url.strip(): values["JELLYFIN_PUBLIC_URL"]=jellyfin_public_url.strip().rstrip("/")
     if outbound_proxy.strip(): values["MEDIAHUB_OUTBOUND_PROXY"]=outbound_proxy.strip()
@@ -3313,7 +3307,7 @@ async def setup_config_save(
 @app.post("/api/setup/test-tmdb")
 async def setup_test_tmdb(request:Request, credential:str=Form("")):
     require_setup_access(request)
-    cred=(credential or _persistent_value("TMDB_API_KEY") or TMDB_KEY).strip()
+    cred=re.sub(r'(?i)^bearer\s+','',(credential or _persistent_value("TMDB_API_KEY") or TMDB_KEY).strip()).strip()
     if not cred:
         raise HTTPException(400,"Вставь TMDB API Key или API Read Access Token")
     try:
@@ -3346,12 +3340,15 @@ async def setup_test_tmdb(request:Request, credential:str=Form("")):
         if test_items:
             with cache_db() as con:
                 _store_live_tmdb_shelf(con,"movies","popular",test_items)
-        live=await refresh_tmdb_live_cache()
+        try:live=await asyncio.wait_for(refresh_tmdb_live_cache(),8)
+        except Exception:live={'total':len(test_items),'partial':True}
         return {"ok":True,"saved":saved,"configured":bool(_persistent_value("TMDB_API_KEY")),
                 "message":f"TMDB подключён и ключ сохранён: {tmdb_credential_type(cred)} · тест {len(rows)} карточек · витрина {live.get('total',0)}",
                 "tmdb":live}
     except Exception as e:
-        raise HTTPException(400,f"TMDB не принял ключ: {str(e)[:180]}")
+        status=e.response.status_code if isinstance(e,httpx.HTTPStatusError) else None
+        detail={401:'Ключ не принят',403:'Доступ запрещён',429:'Лимит запросов'}.get(status)
+        raise HTTPException(400,'TMDB: '+(detail or (f'HTTP {status}' if status else 'нет ответа или ошибка обновления каталога. Проверьте сеть Debian и прокси.'))) from e
 
 @app.get("/api/preferences")
 async def preferences():
@@ -4744,6 +4741,10 @@ def family_with_downloads(items,cards):
         same=next((x for x in items if x.get('path') and family_title_key(x.get('title'))==key
                    and (not c['year'] or not x.get('year') or str(x.get('year'))[:4]==c['year'][:4])),None)
         if same is not None:
+            if not same.get('manualMetadata') and same.get('kind')==c.get('kind') and c.get('downloadSource')=='torrent':
+                for field in ('poster','year','overview'):
+                    if c.get(field) and (not same.get(field) or str(same[field]).startswith('Локальная медиатека')):
+                        same[field]=c[field]
             same.update({k:c[k] for k in ('downloading','downloadProgress','downloadLabel','downloadSource')})
         else:fresh.append(c)
     return fresh+items
@@ -5692,6 +5693,13 @@ async def _library_cached_source(kind):
     by_path={str(x.get("path") or "").rstrip("/"):x for x in cached if x.get("path")}
     for x in live:
         p=str(x.get("path") or "").rstrip("/")
+        if p in by_path:
+            old=by_path[p]
+            if not old.get('manualMetadata') and not x.get('manualMetadata') and (not old.get('year') or not x.get('year') or str(old['year'])==str(x['year'])):
+                for field in ('poster','overview','year'):
+                    value=x.get(field)
+                    if value and not str(value).startswith('Локальная медиатека') and (not old.get(field) or str(old[field]).startswith('Локальная медиатека')):
+                        old[field]=value
         if p not in by_path:
             x.update({"inLibrary":True,"hasFile":True,"tracked":True,"awaitingFiles":False,
                       "libraryStatus":"complete","libraryLabel":"✓ В библиотеке","monitored":False})
@@ -5708,6 +5716,7 @@ async def _library_cached_source(kind):
         p=str(x.get("path") or "").rstrip("/") or id(x);old=unique.get(p)
         if old is None or ((old.get("catalog") or old.get("catalog_source"))=="filesystem" and (x.get("catalog") or x.get("catalog_source"))!="filesystem"):unique[p]=x
     cached=list(unique.values())
+    with cache_db() as con:player_restore_cards(con,cached)
     cached.sort(key=lambda x:(str(x.get("added_at") or ""),str(x.get("title") or "").casefold()),reverse=True)
     schedule_library_detail_warm(kind,cached)
     return cached
@@ -5794,6 +5803,7 @@ def store_page_card(kind,item_key,path,title,url,meta):
     if not row:
         raise HTTPException(404,"Эта карточка ещё не в библиотеке — данные по ссылке можно привязать к тому, что уже скачано")
     path=str(row.get("path") or "").rstrip("/")
+    family_require_edit(kind,row["item_key"],path)
     with cache_db() as con:
         if path:
             # manual_meta переживает пересоздание library_cache синхронизацией с ARR.
@@ -5850,20 +5860,21 @@ async def library_attach_page(url:str=Form(...),kind:str=Form("movies"),
     if not (meta.get("title") or meta.get("poster") or meta.get("overview")):
         raise HTTPException(400,"На странице не нашлось названия, постера и описания")
 
+    meta["poster"]=await pin_card_poster(meta.get("poster"))
     item=store_page_card(kind,item_key,path,title,url,meta)
     log_activity("library-page",item.get("title") or "",f"данные взяты со страницы {url}",True)
     # Сразу отдаём карточку в Jellyfin, чтобы не нажимать кнопку отдельно.
     if JELLYFIN_KEY:
         try:asyncio.create_task(jellyfin_push_metadata(limit=20))
         except Exception:pass
-    return {"ok":True,"message":"Данные со страницы подставлены, отправляю в Jellyfin","item":item,"meta":meta}
+    return {"ok":True,"message":"Карточка сохранена на сервере","item":item,"meta":meta}
 
 
 @app.post("/api/library/manual-meta")
 async def library_manual_meta(kind:str=Form("movies"),item_key:str=Form(""),path:str=Form(""),
                               title:str=Form(""),url:str=Form(""),new_title:str=Form(""),
                               year:str=Form(""),poster:str=Form(""),overview:str=Form(""),
-                              genres:str=Form(""),episodes:int=Form(0)):
+                              genres:str=Form(""),episodes:int=Form(0),rating:str=Form("")):
     """Заполнить карточку проекта вручную — когда сервер не может открыть страницу.
 
     Сохраняется так же, как данные со страницы: только введённое, без TMDB.
@@ -5878,7 +5889,7 @@ async def library_manual_meta(kind:str=Form("movies"),item_key:str=Form(""),path
     if url and not url.lower().startswith(("http://","https://")):
         raise HTTPException(400,"Ссылка должна начинаться с http или https")
     poster=(poster or "").strip()
-    if poster and not poster.lower().startswith(("http://","https://")):
+    if poster and not poster.lower().startswith(("http://","https://",PIN_PREFIX)):
         raise HTTPException(400,"Постер — ссылка на картинку http или https")
     year=str(year or "").strip()
     if year and not re.fullmatch(r"(19|20)\d{2}",year):
@@ -5886,6 +5897,12 @@ async def library_manual_meta(kind:str=Form("movies"),item_key:str=Form(""),path
     meta={"title":new_title[:200],"year":year,"poster":poster,"overview":" ".join((overview or "").split())[:2000],
           "episodes":max(0,min(int(episodes or 0),5000)),
           "genres":[g.strip() for g in re.split(r"[,;]",genres or "") if g.strip()][:6],"rating":None}
+    if isinstance(rating,str) and rating.strip():
+        try:score=float(rating.strip().replace(",","."))
+        except ValueError:score=-1
+        if not 0<=score<=10:raise HTTPException(400,"Оценка должна быть от 0 до 10")
+        meta["rating"]=score
+    meta["poster"]=await pin_card_poster(poster)
     item=store_page_card(kind,item_key,path,title,url or "manual",meta)
     log_activity("library-page",item.get("title") or "","данные введены вручную"+(f" для {url}" if url else ""),True)
     if JELLYFIN_KEY:
@@ -6329,6 +6346,166 @@ ARTWORK_SLOTS=asyncio.Semaphore(3)
 ARTWORK_FAILED={}
 ARTWORK_RETRY=6*3600
 
+PIN_PREFIX='/api/library/posters/'
+
+
+async def pin_card_poster(url):
+    """Сохранить проверенную картинку вне очищаемого кэша, один файл на содержимое."""
+    url=str(url or '').strip()
+    if not url:return ''
+    if url.startswith(PIN_PREFIX):
+        pinned_poster(url[len(PIN_PREFIX):])
+        return url
+    if len(url)>4096:raise HTTPException(400,'Слишком длинная ссылка на обложку')
+    try:
+        response=await artwork(url)
+        data=Path(response.path).read_bytes()
+        if not 0<len(data)<=8388608:raise ValueError()
+        if not (data.startswith((b'\xff\xd8\xff',b'\x89PNG\r\n\x1a\n',b'GIF87a',b'GIF89a')) or (data[:4]==b'RIFF' and data[8:12]==b'WEBP')):raise ValueError()
+        digest=hashlib.sha256(data).hexdigest()
+        root=CACHE_DB.parent/'library-posters'
+        root.mkdir(mode=0o700,parents=True,exist_ok=True)
+        target=root/digest
+        if not target.is_file():
+            with tempfile.NamedTemporaryFile(dir=root,delete=False) as tmp:
+                tmp.write(data)
+            Path(tmp.name).replace(target)
+        return PIN_PREFIX+digest
+    except (OSError,ValueError,HTTPException,httpx.HTTPError,asyncio.TimeoutError) as exc:
+        raise HTTPException(422,'Не удалось сохранить обложку. Проверьте адрес картинки или выберите другой вариант.') from exc
+
+
+@app.get('/api/library/posters/{digest}')
+def pinned_poster(digest:str):
+    """Показать локальную копию без обращения к сайту."""
+    if not re.fullmatch('[a-f0-9]{64}',digest):raise HTTPException(404)
+    target=CACHE_DB.parent/'library-posters'/digest
+    if not target.is_file() or target.is_symlink():raise HTTPException(404)
+    with target.open('rb') as f:header=f.read(12)
+    mime='image/jpeg' if header.startswith(b'\xff\xd8\xff') else 'image/png' if header.startswith(b'\x89PNG') else 'image/webp' if header.startswith(b'RIFF') else 'image/gif'
+    return FileResponse(target,media_type=mime,headers={'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'})
+
+
+def save_download_details(con,h,meta):
+    """Сохранить дополнительные поля исходной страницы рядом с задачей."""
+    data=dict(genres=meta.get('genres') or [],rating=meta.get('rating'),episodesTotal=meta.get('episodes') or 0)
+    con.execute("insert or replace into download_card_details values(?,?)",(h,json.dumps(data,ensure_ascii=False)))
+
+
+async def keep_download_card(meta):
+    """Сбой сайта с обложкой не отменяет загрузку видео."""
+    if meta.get('poster'):
+        try:meta['poster']=await asyncio.wait_for(pin_card_poster(meta['poster']),12)
+        except (HTTPException,asyncio.TimeoutError):
+            meta['posterPending']=True
+    return meta
+
+
+async def card_sources31(q,kind,year):
+    """Параллельный поиск по публичным каталогам, без передачи путей к файлам."""
+    from urllib.parse import urljoin
+    async def get(url,params):
+        """Запросить JSON только у заранее заданного каталога."""
+        async with external_async_client(7) as c:
+            r=await c.get(url,params=params,headers={'User-Agent':'MediaHUB/23.10 (https://github.com/viendhyra/MediaHUB)'})
+            r.raise_for_status()
+            return r.json()
+    kp=_persistent_value("KINOPOISK_API_KEY")
+    async def source(name):
+        """Привести совпадения разных провайдеров к единой карточке."""
+        if name=='Киноафиша':
+            from bs4 import BeautifulSoup
+            from urllib.parse import urlparse
+            async with external_async_client(7) as c:
+                r=await c.get('https://www.kinoafisha.info/search/',params={'q':q},follow_redirects=False)
+                r.raise_for_status()
+            rows=[]
+            for node in BeautifulSoup(r.content,'html.parser').select('.shortList_item'):
+                a=node.select_one('a.shortList_ref[href]')
+                label=node.select_one('.shortList_name')
+                if not a or not label:continue
+                url=urljoin('https://www.kinoafisha.info/',a['href'])
+                loc=urlparse(url)
+                if loc.hostname not in ('www.kinoafisha.info','www.kinoafisha.ru','kinoafisha.info'):continue
+                if not loc.path.startswith(('/movies/',) if kind=='movies' else ('/movies/','/series/')):continue
+                info=[i.get_text(' ',strip=True) for i in node.select('.shortList_info')]
+                image=node.select_one('img[src]')
+                date=re.search(r'\b(?:19|20)\d{2}\b',info[0] if info else '')
+                rows.append(dict(title=label.get_text(' ',strip=True),url=url,year=date[0] if date else '',
+                                 overview=info[1] if len(info)>1 else '',poster=image['src'] if image else ''))
+                if len(rows)>=6:break
+            return rows
+        if name=='Кинопоиск':
+            base=os.getenv("KINOPOISK_API_URL","https://kinopoiskapiunofficial.tech").rstrip("/")
+            if not base.startswith("https://"):raise ValueError()
+            async with external_async_client(7) as c:
+                response=await c.get(base+"/api/v2.1/films/search-by-keyword",params={"keyword":q,"page":1},
+                                     headers={"X-API-KEY":kp},follow_redirects=False)
+                response.raise_for_status()
+                return [dict(title=x.get('nameRu') or x.get('nameEn'),year=x.get('year'),overview=x.get('description'),
+                        genres=[g.get("genre") for g in x.get("genres") or []],poster=x.get('posterUrl'),
+                        url='https://www.kinopoisk.ru/film/'+str(int(x['filmId']))+'/') for x in response.json().get("films",[])[:6]]
+        if name=='TMDB':
+            rows=await tmdb_search(q,kind,strict=True)
+            for x in rows:x['url']='https://www.themoviedb.org/'+('movie/' if kind=='movies' else 'tv/')+str(x['externalId'])
+            return rows
+        if name=='AniList':
+            rows=await anilist_search(q)
+            for x in rows:x['url']='https://anilist.co/anime/'+str(x['externalId'])
+            return rows
+        if name=='AniLiberty':
+            host='https://anilibria.top'
+            data=await get(host+'/api/v1/app/search/releases',{'query':q})
+            return [dict(title=x['name']['main'],year=x.get('year'),overview=strip_html(x.get('description') or ''),
+                         poster=urljoin(host,x['poster']['src']) if (x.get('poster') or {}).get('src') else '',
+                         episodes=x.get('episodes_total'),url=host+'/anime/releases/release/'+quote(x['alias'],safe='')) for x in data[:6]]
+        if name=='TVmaze':
+            data=await get('https://api.tvmaze.com/search/shows',{'q':q})
+            return [dict(title=x['name'],year=(x.get('premiered') or '')[:4],genres=x.get('genres'),
+                         overview=strip_html(x.get('summary') or ''),poster=(x.get('image') or {}).get('original'),url=x['url'])
+                    for x in (r['show'] for r in data[:6])]
+        data=await get('https://ru.wikipedia.org/w/api.php',dict(action='query',format='json',formatversion=2,
+             generator='search',gsrsearch=q+' '+{'movies':'фильм','tv':'сериал','anime':'аниме'}[kind],gsrlimit=5,
+             prop='extracts|pageimages',exintro=1,explaintext=1,exsentences=4,exlimit=5,pithumbsize=500))
+        return [dict(title=x['title'],overview=x.get('extract'),poster=(x.get('thumbnail') or {}).get('source'),
+                     url='https://ru.wikipedia.org/?curid='+str(x['pageid'])) for x in data.get('query',{}).get('pages',[])]
+    names=['Киноафиша']+({'movies':[],'tv':['TVmaze'],'anime':['AniLiberty','AniList']}[kind])+['Википедия']+(['Кинопоиск'] if kp else [])+(['TMDB'] if TMDB_KEY else [])
+    results=await asyncio.gather(*(asyncio.wait_for(source(n),9) for n in names),return_exceptions=True)
+    cards=[];states={}
+    for name,rows in zip(names,results):
+        if isinstance(rows,BaseException):
+            states[name]='HTTP '+str(rows.response.status_code) if isinstance(rows,httpx.HTTPStatusError) else 'нет ответа'
+            continue
+        states[name]=str(len(rows))
+        for x in rows[:6]:
+            if not x.get('title') or not str(x.get('url','')).startswith('https://'):continue
+            cards.append(dict(source=name,url=x['url'],title=str(x['title'])[:200],year=str(x.get('year') or '')[:4],
+               overview=str(x.get('overview') or '')[:2000],genres=[g for g in (x.get('genres') or []) if isinstance(g,str)][:6],
+               episodes=x.get('episodes') or 0,rating=x.get('rating'),poster=x.get('poster') if str(x.get('poster')).startswith(('http://','https://')) else ''))
+    cards.sort(key=lambda x:(normalize_search_text(x['title'])!=normalize_search_text(q),bool(year and x['year']!=year),not x['poster']))
+    return {'items':cards,'sources':states}
+
+
+@app.post('/api/library/card-search')
+async def card_search31(q:str=Form(''),kind:str=Form('movies'),year:str=Form(''),url:str=Form('')):
+    """Вернуть варианты или предпросмотр одной страницы без записи в базу."""
+    from bs4 import BeautifulSoup
+    if kind not in ('anime','tv','movies'):raise HTTPException(400,'Неизвестный раздел')
+    if url:
+        try:
+            if len(url)>4096 or not url.startswith(('https://','http://')) or _blocked_fetch_host(url):raise ValueError()
+            response,magnet=await asyncio.wait_for(fetch_page_resource(url),18)
+            if magnet or response is None:raise ValueError()
+            html=decode_page_html(response)
+            page=page_media_metadata(BeautifulSoup(html,'html.parser'),html,str(response.url))
+            if not any(page.get(k) for k in ('title','poster','overview')):raise ValueError()
+            return {'items':[dict(page,url=url,source=urlparse_host(url))],'sources':{}}
+        except Exception as exc:raise HTTPException(422,'Страница недоступна или не содержит данных. Попробуйте другую ссылку или ручной ввод.') from exc
+    q=' '.join(q.split())
+    if not 1<=len(q)<=160:raise HTTPException(400,'Введите название до 160 символов')
+    return await card_sources31(q,kind,year[:4])
+
+
 @app.get('/api/artwork')
 async def artwork(url: str = Query(...,max_length=4096)):
     """Кэшировать публичные обложки через настроенный канал хаба с ограничением нагрузки."""
@@ -6613,6 +6790,48 @@ def player_next_episode(project,done,after):
     return next((f for f in videos[names.index(after)+1:] if str(f) not in done),None)
 
 
+def player_restore_cards(con,items):
+    """Дополнить пустые карточки сохранёнными данными, не меняя файлы и права."""
+    if not items:return
+    def key(value):
+        """Сравнить полные названия, не склеивая фильмы по началу строки."""
+        return ' '.join(str(value or '').casefold().replace('ё','е').split())
+    def fill(item,meta):
+        """Не затирать заполненные поля и явную привязку пользователя."""
+        if item.get('manualMetadata'):return
+        for field in ('poster','overview','year'):
+            old=str(item.get(field) or '').strip()
+            if field=='overview' and (old.startswith('Локальная медиатека') or old in {'.','·','…'}):old=''
+            if not old and meta.get(field):item[field]=meta[field]
+        for field in ('genres','rating','episodesTotal'):
+            if not item.get(field) and meta.get(field):item[field]=meta[field]
+        if item.get('poster') and item.get('overview') and not str(item['overview']).startswith('Локальная медиатека'):
+            item['needsMetadata']=False
+    tables={r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+    if not {'download_jobs','download_meta'}<=tables:return
+    index=download_meta_index(con)
+    catalog={}
+    if 'catalog' in tables:
+        for row in con.execute("select kind,title,year,poster,overview,external_id from catalog where year!=''"):
+            catalog.setdefault((row['kind'],key(row['title']),str(row['year'])),[]).append(dict(row))
+    manual={}
+    if 'manual_meta' in tables:
+        manual={r['path'].rstrip('/'):dict(r) for r in con.execute("select path,poster,overview,year from manual_meta where path is not null")}
+    for item in items:
+        path=str(item.get('path') or '').rstrip('/')
+        if not path or item.get('manualMetadata'):continue
+        if path in manual:
+            fill(item,manual[path])
+            continue
+        kind=item.get('kind');title=key(item.get('title'));year=str(item.get('year') or '')
+        saved=download_meta_for(index,path,title,kind,year)
+        if saved:fill(item,saved)
+        year=str(item.get('year') or '')
+        candidates=catalog.get((kind,title,year),[])
+        if candidates and len({m['external_id'] for m in candidates})==1 and candidates[0]['external_id']:
+            for meta in candidates:fill(item,meta)
+
+
 def player_resume_items():
     """Полка «Продолжить просмотр»: по каждому тайтлу решает последний просмотр —
     недосмотренная серия продолжается, после досмотренной предлагается следующая."""
@@ -6620,7 +6839,8 @@ def player_resume_items():
     uid=auth_user_id()
     with cache_db() as con:
         rows=con.execute('select * from account_playback_history where user_id=? order by updated_at desc limit 400',(uid,)).fetchall()
-        cards={r['path']:dict(r) for r in con.execute('select path,title,poster,kind from library_cache where has_file=1')}
+        cards={r['path']:dict(r) for r in con.execute('select * from library_cache where has_file=1')}
+        player_restore_cards(con,list(cards.values()))
         watched={r['project'] for r in con.execute('select project from account_watched where user_id=?',(uid,))}
     done={}
     for row in rows:
@@ -11695,7 +11915,7 @@ async def torrent_page_preview(page_url:str=Form(...),title_hint:str=Form("")):
     if not url.lower().startswith(("http://","https://")):
         raise HTTPException(400,"Нужна ссылка http или https на страницу проекта")
     links,meta=await torrent_links_from_page(url,return_meta=True)
-    if meta.get("title"):
+    if meta.get("title") and not (meta.get("overview") or meta.get("poster")):
         try:meta=await enrich_page_meta(meta)
         except Exception:pass
     page_error=meta.get("error") or ""
@@ -11788,13 +12008,14 @@ async def torrent_upload(
         if chosen["type"]=="prowlarr":
             seed = {**page_meta, 'title': media_title.strip() or page_meta.get('title') or '',
                     'year': media_year.strip() or page_meta.get('year') or '', 'suggestedCategory': category}
-            try: page_meta = await asyncio.wait_for(enrich_page_meta(seed, prefer_catalog=True), timeout=55)
+            try: page_meta = seed if (seed.get("poster") or seed.get("overview")) else await asyncio.wait_for(enrich_page_meta(seed, prefer_catalog=True), timeout=12)
             except Exception: page_meta = {**seed, 'metadataStatus': 'unavailable'}
             if page_meta.get('catalogMatched'): media_title = page_meta.get('title') or media_title
             result=await provider_grab(token=chosen["url"].split(":",1)[1],category=category,
                                        media_title=media_title.strip() or page_meta.get("title") or "",season=season,force="0")
             if isinstance(result,JSONResponse):return result
             if result.get("hash") and (page_meta.get("poster") or page_meta.get("overview")):
+                await keep_download_card(page_meta)
                 with cache_db() as con:
                     con.execute("""insert or replace into download_meta
                         (hash,title,year,poster,overview,source_url,created_at)
@@ -11802,6 +12023,7 @@ async def torrent_upload(
                         (result["hash"],page_meta.get("title") or media_title,page_meta.get("year") or "",
                          page_meta.get("poster") or "",page_meta.get("overview") or "",page_url,
                          datetime.now(timezone.utc).isoformat()))
+                    save_download_details(con,result["hash"],page_meta)
                     con.commit()
             return {**result, "metadataSaved":bool(result.get('hash') and (page_meta.get('poster') or page_meta.get('overview'))),
                     "metadataStatus":page_meta.get('metadataStatus') or 'page_only',
@@ -11835,7 +12057,7 @@ async def torrent_upload(
     if category in {'movies', 'tv', 'anime'} and (media_title.strip() or page_meta.get('title')):
         seed = {**page_meta, 'title': media_title.strip() or page_meta.get('title'),
                 'year': media_year.strip() or page_meta.get('year') or '', 'suggestedCategory': category}
-        try: page_meta = await asyncio.wait_for(enrich_page_meta(seed, prefer_catalog=True), timeout=55)
+        try: page_meta = seed if (seed.get("poster") or seed.get("overview")) else await asyncio.wait_for(enrich_page_meta(seed, prefer_catalog=True), timeout=12)
         except Exception: page_meta = {**seed, 'metadataStatus': 'unavailable'}
         if page_meta.get('catalogMatched'): media_title = page_meta.get('title') or media_title
 
@@ -11884,6 +12106,7 @@ async def torrent_upload(
     title=(media_title or "").strip() or (detected or {}).get("name") or _magnet_name(magnet) or filename or "Свой торрент"
     metadata_saved=False
     if detected and isinstance(page_meta,dict) and (page_meta.get("poster") or page_meta.get("overview") or page_url):
+        await keep_download_card(page_meta)
         # Сохраняем карточку со страницы: постер и описание пригодятся и в
         # очереди загрузок, и после переноса в медиатеку.
         with cache_db() as con:
@@ -11893,6 +12116,7 @@ async def torrent_upload(
                 (detected.get("hash"),page_meta.get("title") or title,page_meta.get("year") or "",
                  page_meta.get("poster") or "",page_meta.get("overview") or "",page_url,
                  datetime.now(timezone.utc).isoformat()))
+            save_download_details(con,detected["hash"],page_meta)
             con.commit()
             metadata_saved=True
     if detected and category in {"movies","tv","anime"}:

@@ -169,7 +169,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
       <div class="tools">
         <button id="newBtn">✦ Новинки</button><button id="popularBtn">◉ Популярное</button><button id="trendingBtn">↗ В тренде</button>
         <button id="providerNewBtn">⌁ У поставщиков</button><button id="libraryBtn">▤ Библиотека</button>
-        <select id="libScope" class="hidden" aria-label="Чья библиотека"><option value="mine">Моя библиотека</option><option value="family">Вся семья</option></select><button id="rescanLibraryBtn" class="hidden">↻ Пересканировать библиотеку</button><button id="collMakeBtn" class="hidden">▦ Собрать коллекцию</button><select id="sort"><option value="title">По названию</option><option value="yd">Новые сначала</option><option value="ya">Старые сначала</option></select>
+        <select id="libScope" class="hidden" aria-label="Чья библиотека"><option value="mine">Моя библиотека</option><option value="family">Вся семья</option></select><button id="cards31" class="hidden">Обложки и описания</button><button id="rescanLibraryBtn" class="hidden">↻ Пересканировать библиотеку</button><button id="collMakeBtn" class="hidden">▦ Собрать коллекцию</button><select id="sort"><option value="title">По названию</option><option value="yd">Новые сначала</option><option value="ya">Старые сначала</option></select>
         <span id="msg"></span>
       </div>
     </div>
@@ -795,7 +795,116 @@ document.addEventListener("keydown",e=>{if(e.key!=="Tab"||!document.body.classLi
 $("logoHome").onclick=()=>showPage("home");
 document.querySelectorAll(".type").forEach(b=>b.onclick=()=>setKind(b.dataset.kind));
 
+/** Поиск по выбранной карточке или пакетная проверка личной библиотеки. */
+async function cardPicker31(single){
+ const d=document.createElement("dialog");d.className="meta31";document.body.append(d);
+ d.innerHTML=`<header><strong>Обложки и описания</strong><button type="button" aria-label="Закрыть">✕</button></header><main><p role="status">Собираю карточки…</p></main>`;
+ const main=d.querySelector("main");let changed=false,stop=false,serial=0,all=[],list=[],pos=0,cache=new Map(),busy=false;
+ d.querySelector("button").onclick=()=>d.close();
+ d.onclose=()=>{stop=true;serial++;d.remove();if(changed){mediaCardCache.clear();closeWatchProject();if(libraryMode)loadLibraryCached();else if(activePage==="home")loadHome()}};
+ d.showModal();
+ try{
+  if(single)all=[single];
+  else for(let k of ["movies","tv","anime","cartoons"]){
+   if(!d.open)return;
+   let r=await fetch("/api/library-cached?kind="+k+libScopeQuery(),{cache:"no-store"});
+   if(!r.ok)throw Error("Не удалось открыть библиотеку");
+   all.push(...(await r.json()).filter(x=>x.path&&x.canEdit!==false&&x.hasFile!==false));
+  }
+ }catch(e){main.textContent=e.message;return}
+ all=[...new Map(all.map(x=>[x.path,x])).values()];
+ if(!all.length){main.textContent="Нет доступных для редактирования тайтлов.";return}
+ let missing=x=>!x.poster||!x.overview||/^Локальная медиатека|^[.·…]$/.test(x.overview);
+ list=all.filter(missing);if(!list.length||single)list=all;
+ const select=(a)=>d.querySelector('[data-f="'+a+'"]');
+ const request=async (route,obj)=>{let fd=new FormData();for(let [k,v] of Object.entries(obj))fd.append(k,v??"");let r=await fetch("/api/library/"+route,{method:"POST",body:fd}),j=await r.json();if(!r.ok)throw Error(j.detail||"Нет ответа");return j};
+ const search=x=>request("card-search",{kind:x.kind,q:x.title,year:x.year});
+ function draw(){
+  if(!d.open)return;
+  let x=list[pos],ticket=++serial;d.scrollTop=0;
+  main.innerHTML=`<div class="mrow"><select data-f="titleList" aria-label="Тайтл">${list.map((v,i)=>`<option value="${i}">${i+1}. ${esc(v.title)} ${esc(v.year||"")}</option>`).join("")}</select><button data-f="next">Далее ›</button></div>
+  ${single?"":`<div class="mrow"><button data-f="all">${list===all?"Только неполные":"Все тайтлы"}</button><button data-f="bulk">Найти для списка (${list.length})</button></div><small data-f="count"></small>`}
+  <div class="mrow"><input data-f="q" aria-label="Название для поиска" value="${esc(x.title)}"><button data-f="find">Найти</button></div>
+  <div class="mrow"><input data-f="link" type="url" aria-label="Страница тайтла" placeholder="Или вставь ссылку на страницу"><button data-f="parse">Прочитать</button></div>
+  <small>Ещё сайты: <a data-f="ya" target="_blank" rel="noopener noreferrer">Яндекс ↗</a> · <a data-f="gg" target="_blank" rel="noopener noreferrer">Google ↗</a>. Вставь адрес найденной страницы выше.</small><small data-f="msg" role="status">Выбери вариант или заполни поля вручную. Сохранение только по кнопке.</small>
+  <div data-f="hits"></div><label><input type="checkbox" data-f="replace"> Заменить и заполненные поля выбранным вариантом</label>
+  <div class="mpreview"><div data-f="img"></div><div><label>Название<input data-f="title"></label><label>Год<input data-f="year" maxlength="4"></label></div></div>
+  <label>Ссылка на изображение<input data-f="poster"></label><label>Описание<textarea data-f="overview" rows="5"></textarea></label>
+  <label>Жанры через запятую<input data-f="genres"></label><label>Всего серий<input data-f="episodes" type="number" min="0"></label>
+  <label>Рейтинг из 10<input data-f="rating" inputmode="decimal"></label><small data-f="origin"></small><button class="primary" data-f="save">Сохранить на сервере</button><p data-f="result" role="status"></p>`;
+  const webLinks=()=>{let terms=encodeURIComponent([select("q").value,x.year,({movies:"фильм",tv:"сериал",anime:"аниме"})[x.kind],"описание постер"].filter(Boolean).join(" "));select("ya").href="https://ya.ru/search/?text="+terms;select("gg").href="https://www.google.com/search?q="+terms};
+  select("q").oninput=webLinks;webLinks();
+  let origin=/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"";
+  const preview=()=>{let u=select("poster").value;select("img").innerHTML=posterImg(/^https?:\/\/|^\/api\/library\/posters\//i.test(u)?u:"",select("title").value);select("origin").textContent=origin?"Источник: "+origin:"Вручную"};
+  function fill(v,init=false){
+   for(let field of ["title","year","poster","overview","genres","episodes","rating"]){
+    let el=select(field),val=v[field]||(field==="episodes"?v.episodesTotal:"");
+    if(field==="overview"&&/^Локальная медиатека|^[.·…]$/.test(val))val="";
+    if(init||(!el.value.trim()||select("replace").checked)&&val)el.value=Array.isArray(val)?val.join(", "):val||"";
+   }
+   if(!init){origin=v.url||"";select("msg").textContent="Проверь поля перед сохранением.";select("title").scrollIntoView({block:"center"})}
+   preview();
+  }
+  fill(x,true);select("poster").onchange=preview;
+  function show(j){
+   if(ticket!==serial)return;
+   let hits=select("hits");hits.replaceChildren();
+   select("msg").textContent=Object.entries(j.sources||{}).map(([k,v])=>k+": "+v).join(" · ")+(j.items.length?"":" Нет совпадений. Уточни название или вставь ссылку.");
+   for(let v of j.items){
+    let row=document.createElement("article");
+    row.innerHTML=`<div>${posterImg(/^https?:\/\//i.test(v.poster||"")?v.poster:"",v.title)}</div><div><strong>${esc(v.title||"Без названия")} ${esc(v.year||"")}</strong><p>${esc((v.overview||"").slice(0,145))}</p><a target="_blank" rel="noopener noreferrer">${esc(v.source)} ↗</a></div><button>Выбрать</button>`;
+    if(/^https?:\/\//i.test(v.url||""))row.querySelector("a").href=v.url;
+    row.querySelector("button").onclick=async()=>{
+     if(v.source!=="Киноафиша"){fill(v);return}
+     let btn=row.querySelector("button");btn.disabled=true;btn.textContent="Читаю…";
+     try{
+      let details=(await request("card-search",{kind:x.kind,url:v.url})).items[0];
+      if(ticket!==serial)return;
+      fill({...v,poster:details.poster&&!details.posterWeak?details.poster:v.poster,overview:details.overview||v.overview,genres:details.genres,rating:details.rating,episodes:details.episodes});
+     }catch(e){if(ticket===serial){fill(v);select("msg").textContent="Сайт не открылся, показаны краткие данные. Проверь их перед сохранением."}}
+     finally{btn.disabled=false;btn.textContent="Выбрать"}
+    };hits.append(row)
+   }
+  }
+  if(cache.has(x.path))show(cache.get(x.path));
+  async function run(link){
+   let msg=select("msg");msg.textContent="Ищу…";select("hits").replaceChildren();
+   try{let j=await request("card-search",{kind:x.kind,q:select("q").value,year:x.year,url:link});cache.set(x.path,j);show(j)}catch(e){msg.textContent=e.message}
+  }
+  select("find").onclick=()=>run("");select("q").onkeydown=e=>{if(e.key==="Enter")run("")};
+  select("parse").onclick=()=>{let u=select("link").value.trim();if(u)run(u)};
+  select("titleList").value=pos;select("titleList").onchange=e=>{pos=+e.target.value;draw()};
+  select("next").onclick=()=>{pos=(pos+1)%list.length;draw()};
+  if(!single){
+   select("all").onclick=()=>{let v=all.filter(missing);list=list===all&&v.length?v:all;pos=0;draw()};
+   if(busy){select("bulk").textContent="Остановить";select("bulk").onclick=()=>{stop=true};return}
+   select("bulk").onclick=async()=>{
+    if(!confirm("Искать по названиям "+list.length+" тайтлов во внешних каталогах? Файлы не отправляются. Результаты не применяются автоматически."))return;
+    let queue=list.slice(),n=0,fail=0;stop=false;busy=true;
+    const tick=()=>{if(!d.open)return;select("count").textContent="Проверено "+n+" из "+queue.length+" · ошибок "+fail;select("bulk").textContent="Остановить";select("bulk").onclick=()=>{stop=true}};
+    for(let v of queue){
+     if(stop||!d.open)break;if(cache.has(v.path)){n++;continue}tick();
+     try{let j=await search(v);cache.set(v.path,j);if(list[pos]===v&&ticket===serial)show(j)}catch(e){fail++}
+     n++;tick();await new Promise(r=>setTimeout(r,1100))
+    }
+    busy=false;if(d.open){select("bulk").textContent=stop?"Продолжить":"Варианты в списке";select("bulk").onclick=()=>draw()}
+   }
+  }
+  select("save").onclick=async()=>{
+   let b=select("save"),out=select("result");b.disabled=true;out.textContent="Сохраняю…";
+   try{
+    let data={kind:x.kind,item_key:x.libraryItemKey||x.item_key||"",path:x.path,title:x.title,new_title:select("title").value,url:origin};
+    for(let k of ["poster","year","overview","genres","episodes","rating"])data[k]=select(k).value||(k==="episodes"?0:"");
+    let j=await request("manual-meta",data);Object.assign(x,j.item);changed=true;out.textContent="Сохранено на сервере";if(ticket===serial){select("poster").value=x.poster||"";preview()}
+   }catch(e){out.textContent=e.message}finally{b.disabled=false}
+  };
+ }
+ draw()
+}
+$("cards31").onclick=()=>cardPicker31();
+
 function applyModeUI(){
+ $("cards31").classList.toggle("hidden",!libraryMode);
  $("cartoonsType").classList.toggle("hidden",!libraryMode);
  $("catalogMode").classList.toggle("active",!libraryMode);$("libraryModeBtn").classList.toggle("active",libraryMode);
  document.querySelector('[data-kind="games"]').classList.toggle("hidden",libraryMode);
@@ -1628,7 +1737,7 @@ function renderMediaDetail(x,loading){
  // панели и введённое пользователем не должны при этом сбрасываться.
  let keep=detailRenderedToken===mediaCardToken?captureDetailState():null;
  detailRenderedToken=mediaCardToken;
- $("mediaDetail").innerHTML=`<div class="mediaDetailGrid"><div class="detailPoster">${posterImg(x.poster,x.title)}</div><div class="detailText">${libraryDetailHtml(x)}<div class="detailTitleRow"><div><h1>${esc(x.title||"")}</h1><div class="detailFacts">${factsHtml}</div></div><button id="favDetail" class="heartLarge" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div>${genresHtml}${studio?`<div class="studioLine">${esc(studio)}</div>`:""}${overviewHtml}${x.path&&kind!=="games"?`<button id="watchMediaBtn" class="primary watchMediaBtn">Смотреть</button>`:""}${x.path&&kind==="movies"&&Number(x.videoCount||0)!==1?`<div id="collectionSplit" class="collectionSplit hidden"></div>`:""}${x.inLibrary&&x.owner&&x.inMyLibrary===false?`<div class="familyHave"><b>Уже скачано в семье</b><span>Загрузил ${esc(x.owner)} — повторно качать не нужно, смотреть можно независимо.</span><button id="familyHaveAdd" class="primary" type="button">＋ Добавить к себе</button></div>`:""}${kind!=="games"&&((x.externalId||x.external_id)||loading)?`<button id="addMediaBtn" class="${x.path&&kind!=="games"?"softBtn":"primary"}" ${x.tracked&&!x.inLibrary?"disabled":""}>${addLabel}</button>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage renamePanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Переименовать</b><small>изменить название карточки и папку</small></summary><div class="attachPageRow"><input id="renameTitle" placeholder="Новое название" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"><button id="renameBtn" class="softBtn">Сохранить</button></div><label class="checkRow renameFolderRow"><input id="renameFolder" type="checkbox" checked> Переименовать и папку на диске</label></details>`:""}${x.path&&kind!=="games"?`<details id="mergePanel" class="attachPage mergePanel" ${openMergeFor===x.path?"open":""}><summary><span class="attachPageIcon">${icon("ic-library")}</span><b>Объединить с другим проектом</b><small>${kind==="movies"?"сложить файлы в папку другого фильма":"например, сезон, скачанный отдельной папкой"}</small></summary><div class="mergePanelBody"><label class="mergeLabel">Основной проект<select id="mergeTarget"><option value="">Загружаю список…</option></select></label>${kind!=="movies"?`<label class="mergeLabel">Сезон этой части<input id="mergeSeason" type="number" min="1" max="200" placeholder="авто"></label>`:""}<p id="mergeNote" class="mergeNote">Файлы этого проекта переедут в папку основного, а эта карточка исчезнет.</p><button id="mergeBtn" class="softBtn wide">Объединить</button></div></details>`:""}${x.path&&kind!=="games"?`<details class="attachPage filesPanel"><summary><span class="attachPageIcon">${icon("ic-folder")}</span><b>Файлы проекта</b><small id="projectFilesSummary">${x.videoCount?`${x.videoCount} видео · `:""}переименовать, сменить сезон, удалить</small></summary><div id="projectFiles" class="projectFiles"><div class="detailLoader"><span class="spinner"></span> Читаю папку…</div></div></details>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage deletePanel"><summary><span class="attachPageIcon">${icon("ic-trash")}</span><b>Удалить из библиотеки</b><small>${x.path?"карточку и файлы на диске":"карточку и отслеживание"}</small></summary><div class="deletePanelBody"><p class="deleteTarget">${x.path?`Будет удалено с диска: <code>${esc(x.path)}</code>`:"Пути на диске у карточки нет — уберём только карточку и отслеживание."}</p><label class="checkRow deleteOptRow"><input id="deleteWithFiles" type="checkbox" checked ${x.path?"":"disabled"}> Стереть файлы с диска</label><label class="checkRow deleteOptRow"><input id="deleteStopTracking" type="checkbox" checked> Снять с отслеживания, иначе ARR скачает заново</label><button id="deleteLibraryBtn" class="dangerBtn wide">Удалить из библиотеки</button></div></details>`:""}${kind!=="games"?`<details class="attachPage linkPanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Данные по ссылке</b><small>${x.sourceUrl?"карточка заполнена со страницы или вручную":"взять название, постер и описание со страницы"}</small></summary><div class="attachPageRow"><input id="attachPageUrl" placeholder="https://… страница тайтла" autocomplete="off" value="${esc(/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"")}"><button id="attachPageBtn" class="softBtn">Подтянуть</button></div><div class="manualMetaBar">${/^https?:/i.test(x.sourceUrl||"")?`<a class="linkbtn attachPageSource" href="${esc(x.sourceUrl)}" target="_blank" rel="noopener">Открыть источник</a>`:""}<button id="manualMetaToggle" class="linkbtn" type="button">Заполнить вручную</button></div><div id="manualMetaForm" class="manualMeta hidden"><p class="mergeNote">Если сервер не может открыть сайт, перенеси данные со страницы сюда. Карточка будет показывать только их.</p><label class="mergeLabel">Название<input id="mmTitle" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"></label><div class="manualMetaGrid"><label class="mergeLabel">Год<input id="mmYear" inputmode="numeric" maxlength="4" value="${esc(x.year||"")}"></label>${kind!=="movies"?`<label class="mergeLabel">Серий всего<input id="mmEpisodes" type="number" min="0" max="5000" value="${Number(x.episodesTotal||0)||""}"></label>`:""}</div><label class="mergeLabel">Постер — ссылка на картинку<input id="mmPoster" autocomplete="off" placeholder="https://…/poster.jpg" value="${esc(/^https?:/i.test(x.poster||"")?x.poster:"")}"></label><label class="mergeLabel">Жанры через запятую<input id="mmGenres" autocomplete="off" value="${esc((x.genres||[]).filter(g=>typeof g==="string").join(", "))}"></label><label class="mergeLabel">Описание<textarea id="mmOverview" rows="4">${esc(x.overview&&!/^Локальная медиатека/.test(x.overview)?x.overview:"")}</textarea></label><button id="mmSave" class="softBtn wide">Сохранить карточку</button></div></details>`:""}</div></div><div class="detailSelectionPanel">${seasonMapHtml(x)}${collectionHtml(x)}<div class="detailReleases"><h2>Доступные релизы</h2><div class="detailLoader"><span class="spinner"></span> ${loading?"Открываем карточку…":"Проверяем заранее подготовленный кэш…"}</div></div></div>`;
+ $("mediaDetail").innerHTML=`<div class="mediaDetailGrid"><div class="detailPoster">${posterImg(x.poster,x.title)}</div><div class="detailText">${libraryDetailHtml(x)}<div class="detailTitleRow"><div><h1>${esc(x.title||"")}</h1><div class="detailFacts">${factsHtml}</div></div><button id="favDetail" class="heartLarge" title="В избранное" aria-label="В избранное">${heartIcon(false)}</button></div>${genresHtml}${studio?`<div class="studioLine">${esc(studio)}</div>`:""}${overviewHtml}${x.path&&kind!=="games"?`<button id="watchMediaBtn" class="primary watchMediaBtn">Смотреть</button>`:""}${x.path&&kind==="movies"&&Number(x.videoCount||0)!==1?`<div id="collectionSplit" class="collectionSplit hidden"></div>`:""}${x.inLibrary&&x.owner&&x.inMyLibrary===false?`<div class="familyHave"><b>Уже скачано в семье</b><span>Загрузил ${esc(x.owner)} — повторно качать не нужно, смотреть можно независимо.</span><button id="familyHaveAdd" class="primary" type="button">＋ Добавить к себе</button></div>`:""}${kind!=="games"&&((x.externalId||x.external_id)||loading)?`<button id="addMediaBtn" class="${x.path&&kind!=="games"?"softBtn":"primary"}" ${x.tracked&&!x.inLibrary?"disabled":""}>${addLabel}</button>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage renamePanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Переименовать</b><small>изменить название карточки и папку</small></summary><div class="attachPageRow"><input id="renameTitle" placeholder="Новое название" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"><button id="renameBtn" class="softBtn">Сохранить</button></div><label class="checkRow renameFolderRow"><input id="renameFolder" type="checkbox" checked> Переименовать и папку на диске</label></details>`:""}${x.path&&kind!=="games"?`<details id="mergePanel" class="attachPage mergePanel" ${openMergeFor===x.path?"open":""}><summary><span class="attachPageIcon">${icon("ic-library")}</span><b>Объединить с другим проектом</b><small>${kind==="movies"?"сложить файлы в папку другого фильма":"например, сезон, скачанный отдельной папкой"}</small></summary><div class="mergePanelBody"><label class="mergeLabel">Основной проект<select id="mergeTarget"><option value="">Загружаю список…</option></select></label>${kind!=="movies"?`<label class="mergeLabel">Сезон этой части<input id="mergeSeason" type="number" min="1" max="200" placeholder="авто"></label>`:""}<p id="mergeNote" class="mergeNote">Файлы этого проекта переедут в папку основного, а эта карточка исчезнет.</p><button id="mergeBtn" class="softBtn wide">Объединить</button></div></details>`:""}${x.path&&kind!=="games"?`<details class="attachPage filesPanel"><summary><span class="attachPageIcon">${icon("ic-folder")}</span><b>Файлы проекта</b><small id="projectFilesSummary">${x.videoCount?`${x.videoCount} видео · `:""}переименовать, сменить сезон, удалить</small></summary><div id="projectFiles" class="projectFiles"><div class="detailLoader"><span class="spinner"></span> Читаю папку…</div></div></details>`:""}${(x.inLibrary||x.libraryItemKey||x.path)?`<details class="attachPage deletePanel"><summary><span class="attachPageIcon">${icon("ic-trash")}</span><b>Удалить из библиотеки</b><small>${x.path?"карточку и файлы на диске":"карточку и отслеживание"}</small></summary><div class="deletePanelBody"><p class="deleteTarget">${x.path?`Будет удалено с диска: <code>${esc(x.path)}</code>`:"Пути на диске у карточки нет — уберём только карточку и отслеживание."}</p><label class="checkRow deleteOptRow"><input id="deleteWithFiles" type="checkbox" checked ${x.path?"":"disabled"}> Стереть файлы с диска</label><label class="checkRow deleteOptRow"><input id="deleteStopTracking" type="checkbox" checked> Снять с отслеживания, иначе ARR скачает заново</label><button id="deleteLibraryBtn" class="dangerBtn wide">Удалить из библиотеки</button></div></details>`:""}${kind!=="games"?`<details class="attachPage linkPanel"><summary><span class="attachPageIcon">${icon("ic-notes")}</span><b>Данные по ссылке</b><small>${x.sourceUrl?"карточка заполнена со страницы или вручную":"взять название, постер и описание со страницы"}</small></summary><div class="attachPageRow"><input id="attachPageUrl" placeholder="https://… страница тайтла" autocomplete="off" value="${esc(/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"")}"><button id="attachPageBtn" class="softBtn">Подтянуть</button></div><div class="manualMetaBar">${/^https?:/i.test(x.sourceUrl||"")?`<a class="linkbtn attachPageSource" href="${esc(x.sourceUrl)}" target="_blank" rel="noopener">Открыть источник</a>`:""}<button id="manualMetaToggle" class="linkbtn" type="button">Заполнить вручную</button></div><div id="manualMetaForm" class="manualMeta hidden"><p class="mergeNote">Если сервер не может открыть сайт, перенеси данные со страницы сюда. Карточка будет показывать только их.</p><label class="mergeLabel">Название<input id="mmTitle" autocomplete="off" value="${esc(x.libraryTitle||x.title||"")}"></label><div class="manualMetaGrid"><label class="mergeLabel">Год<input id="mmYear" inputmode="numeric" maxlength="4" value="${esc(x.year||"")}"></label>${kind!=="movies"?`<label class="mergeLabel">Серий всего<input id="mmEpisodes" type="number" min="0" max="5000" value="${Number(x.episodesTotal||0)||""}"></label>`:""}</div><label class="mergeLabel">Постер — ссылка на картинку<input id="mmPoster" autocomplete="off" placeholder="https://…/poster.jpg" value="${esc(/^(https?:|\/api\/library\/posters\/)/i.test(x.poster||"")?x.poster:"")}"></label><label class="mergeLabel">Жанры через запятую<input id="mmGenres" autocomplete="off" value="${esc((x.genres||[]).filter(g=>typeof g==="string").join(", "))}"></label><label class="mergeLabel">Описание<textarea id="mmOverview" rows="4">${esc(x.overview&&!/^Локальная медиатека/.test(x.overview)?x.overview:"")}</textarea></label><button id="mmSave" class="softBtn wide">Сохранить карточку</button></div></details>`:""}</div></div><div class="detailSelectionPanel">${seasonMapHtml(x)}${collectionHtml(x)}<div class="detailReleases"><h2>Доступные релизы</h2><div class="detailLoader"><span class="spinner"></span> ${loading?"Открываем карточку…":"Проверяем заранее подготовленный кэш…"}</div></div></div>`;
  if(keep)restoreDetailState(keep);
  applyItemRights(x);
  if(x.friendHub&&x.id){$('favDetail').parentElement.insertAdjacentHTML('afterend','<button id="recommendDownload" type="button" class="primary">Скачать у друга</button>');$('recommendDownload').onclick=()=>takeFromFriend({hubId:x.friendHub,name:x.friend||'друг'},x,$('recommendDownload'))}
@@ -1800,7 +1909,9 @@ function addProjectSectionControl(modal,item){
 async function openWatchProject(item){
  closeWatchProject();watchProject={item:{...item,kind:item.kind||kind},season:null};let modal=document.createElement('div');modal.id='watchProjectModal';modal.className='watchProjectModal';
  modal.innerHTML=`<section class="watchProjectBox" role="dialog" aria-modal="true" aria-label="Просмотр проекта"><button id="watchClose" class="closeBtn watchClose" aria-label="Закрыть список серий"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><div class="watchHero"><div class="watchBackdrop">${posterImg(item.poster,item.title)}</div><div class="watchPoster">${posterImg(item.poster,item.title)}</div><div class="watchHeroText"><span class="watchEyebrow eyebrow">${item.owner&&item.owner!==window.mediahubAccount?.login?'Загрузил '+esc(item.owner):'Моя библиотека'}</span><h1>${esc(item.title||'Проект')}</h1><div class="watchFacts">${esc([item.year,genreText(item)].filter(Boolean).join(' · '))}</div><p>${esc(item.overview&&!item.overview.startsWith('/mnt/')?item.overview.slice(0,420):'Все скачанные серии, история и продолжение просмотра — в одном месте.')}</p><div class="watchHeroActions"><button id="watchContinue" class="primary" disabled>Подготавливаю просмотр…</button><button id="watchDetails" class="softBtn">О проекте</button></div><div id="watchSummary" class="watchSummary">Читаю медиатеку…</div></div></div><div class="watchEpisodeSection"><div class="watchEpisodeHead"><div><span class="watchEyebrow eyebrow">Смотреть</span><h2>Серии и сезоны</h2></div><div id="watchSeasons" class="watchSeasons"></div></div><p id="watchLast" class="watchLast"></p><div id="watchEpisodes" class="watchEpisodes"><div class="watchEmpty">Загружаю серии…</div></div></div></section>`;
- document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);if(uiSkin()==="cinematic"){let fav=document.createElement("button");fav.className="cineProjectFavorite";fav.setAttribute("aria-label","В избранное");fav.innerHTML=heartIcon(false);modal.querySelector(".watchHeroActions").append(fav);fav.onclick=()=>addFavorite(item,fav);syncCinemaFavorite(item,fav)}$("watchClose").onclick=closeWatchProject;modal.onclick=e=>{if(e.target===modal)closeWatchProject()};$("watchDetails").onclick=()=>{closeWatchProject();setKind(item.kind||kind);openMediaCard(item)};await refreshWatchProject();
+ document.body.append(modal);prepareProjectDialog(modal);addProjectSectionControl(modal,item);
+ if(item.canEdit!==false&&item.path){let meta=document.createElement("button");meta.type="button";meta.textContent="Найти обложку";meta.onclick=()=>cardPicker31({...item,kind:item.kind||kind});modal.querySelector(".watchHeroActions").append(meta)}
+ if(uiSkin()==="cinematic"){let fav=document.createElement("button");fav.className="cineProjectFavorite";fav.setAttribute("aria-label","В избранное");fav.innerHTML=heartIcon(false);modal.querySelector(".watchHeroActions").append(fav);fav.onclick=()=>addFavorite(item,fav);syncCinemaFavorite(item,fav)}$("watchClose").onclick=closeWatchProject;modal.onclick=e=>{if(e.target===modal)closeWatchProject()};$("watchDetails").onclick=()=>{closeWatchProject();setKind(item.kind||kind);openMediaCard(item)};await refreshWatchProject();
 }
 let webPlayer=null,webPlayerToken=0;
 // Встроенный просмотр: отдельное окно не мешает карточке дозагрузить данные.

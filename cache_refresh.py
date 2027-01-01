@@ -253,50 +253,35 @@ def scan_media_root(root,kind):
     return out
 
 def download_meta_index(con):
-    """Карточки, сохранённые при добавлении торрента по ссылке на страницу.
-
-    Ключи — итоговый путь загрузки и нормализованное название, чтобы папку в
-    медиатеке можно было связать с постером и описанием со страницы.
-    """
+    """Индекс загрузок: точный путь, папка сезона и полные названия внутри раздела."""
     index={}
+    sql="""select m.title,m.year,m.poster,m.overview,m.source_url,j.kind,j.final_path,j.media_title,j.release_title
+           from download_meta m join download_jobs j on j.hash=m.hash
+           order by m.created_at desc"""
     try:
-        rows=con.execute("""select m.title as mtitle, m.year, m.poster, m.overview, m.source_url,
-                                   j.final_path, j.media_title, j.release_title
-                            from download_meta m left join download_jobs j on j.hash=m.hash""").fetchall()
-    except Exception:
+        rows=con.execute(sql).fetchall()
+    except sqlite3.OperationalError:
         return index
     for r in rows:
-        meta={"title":r["mtitle"] or "","year":r["year"] or "","poster":r["poster"] or "",
-              "overview":r["overview"] or "","sourceUrl":r["source_url"] or ""}
-        if not (meta["poster"] or meta["overview"]):
-            continue
-        for key in (str(r["final_path"] or "").rstrip("/"),):
-            if key:
-                index[key]=meta
-        for name in (r["media_title"],r["release_title"],r["mtitle"]):
-            n=_norm_title(name)
-            if n:
-                index.setdefault("title:"+n,meta)
+        meta={k:r[k] or '' for k in ('title','year','poster','overview')}
+        meta['sourceUrl']=r['source_url'] or ''
+        if not (meta['poster'] or meta['overview']):continue
+        path=str(r['final_path'] or '').rstrip('/')
+        if path:
+            for parent in (Path(path),*Path(path).parents[:2]):
+                index.setdefault((r['kind'],'path',str(parent)),[]).append(meta)
+        for name in {r['media_title'],r['release_title'],r['title']}:
+            if name:index.setdefault((r['kind'],'title',' '.join(name.casefold().split())),[]).append(meta)
     return index
 
 
-def download_meta_for(index,path,title):
-    if not index:
-        return None
-    hit=index.get(str(path or "").rstrip("/"))
-    if hit:
-        return hit
-    n=_norm_title(title)
-    if n and "title:"+n in index:
-        return index["title:"+n]
-    # Папка вида «Название - 8 серия»: пробуем сопоставить по началу имени.
-    for key,meta in index.items():
-        if not key.startswith("title:"):
-            continue
-        base=key[6:]
-        if base and n and (n.startswith(base) or base.startswith(n)):
-            return meta
-    return None
+def download_meta_for(index,path,title,kind=None,year=''):
+    """Не смешивать одноимённые ремейки, другие разделы и похожие названия."""
+    key=' '.join(str(title or '').casefold().split())
+    hits=index.get((kind,'path',str(path or '').rstrip('/'))) or index.get((kind,'title',key),[])
+    matches=[m for m in hits if not year or not m['year'] or str(m['year'])==str(year)]
+    if not matches or len({str(m['year']) for m in matches if m['year']})>1:return None
+    return {k:next((m[k] for m in matches if m[k]),'') for k in matches[0]}
 
 
 def manual_meta_index(con):
@@ -391,7 +376,7 @@ def merge_filesystem_library(con):
                     continue
                 # Ручная привязка важнее всего, затем данные страницы, с которой
                 # раздача была скачана.
-                page=manual_index.get(p) or download_meta_for(meta_index,p,x["title"])
+                page=manual_index.get(p) or download_meta_for(meta_index,p,x["title"],kind,x["year"])
                 extra={
                     "genres":prev_extra.get("genres",[]),
                     "runtime":prev_extra.get("runtime",0),
@@ -653,7 +638,7 @@ def repair_jellyfin_posters(con):
                 d=_tmdb_find_ru(client,row["kind"],extra.get("originalTitle") or title,str(row["year"] or ""))
             url=("https://image.tmdb.org/t/p/w500"+d["poster_path"]) if d and d.get("poster_path") else None
             if not url:
-                page=download_meta_for(meta_index,row["path"],title)
+                page=download_meta_for(meta_index,row["path"],title,row["kind"],row["year"])
                 url=(page or {}).get("poster") or None
             con.execute("update library_cache set poster=? where kind=? and item_key=?",(url,row["kind"],row["item_key"]))
             if url:fixed+=1

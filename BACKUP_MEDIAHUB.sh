@@ -33,6 +33,7 @@ fi
 if [[ -f /var/lib/mediahub/secrets.json ]]; then cp -a /var/lib/mediahub/secrets.json "$TMP/"; fi
 if [[ -f /var/lib/mediahub/setup/storage.json ]]; then mkdir -p "$TMP/setup"; cp -a /var/lib/mediahub/setup/storage.json "$TMP/setup/"; fi
 if [[ -f /var/lib/mediahub/setup/workspace-storage.json ]]; then mkdir -p "$TMP/setup"; cp -a /var/lib/mediahub/setup/workspace-storage.json "$TMP/setup/"; fi
+if [[ -d "$DATA_DIR/library-posters" ]]; then cp -a "$DATA_DIR/library-posters" "$TMP/"; fi
 if [[ -d "$DATA_DIR/avatars" ]]; then cp -a "$DATA_DIR/avatars" "$TMP/"; fi
 for f in /etc/systemd/system/mediahub.service /etc/systemd/system/mediahub-*.service /etc/systemd/system/mediahub-*.timer; do
   if [[ -e "$f" ]]; then cp -a "$f" "$TMP/etc-systemd/"; fi
@@ -43,7 +44,7 @@ MediaHub backup created: $TS
 Database source: $DB_PATH
 
 Restore /etc/mediahub.env first. The MEDIAHUB_CACHE_DB path inside it determines
-where mediahub.db belongs. Restore the database to that path (avatars/ next to it), then restart:
+where mediahub.db belongs. Restore the database to that path (avatars/ and library-posters/ next to it), then restart:
   systemctl daemon-reload
   systemctl restart mediahub
 The archive also contains fstab. Review disk UUIDs and mountpoints before restoring it.
