@@ -1,0 +1,8 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вход на ТВ · MediaHUB</title>
+<style>
+*{box-sizing:border-box}body{background:#091222;color:#eef6ff;font:17px/1.5 system-ui;margin:0;padding:8vh 6vw}main{max-width:420px;margin:auto}b{color:#64e3de;letter-spacing:2px}h1{font-size:30px;margin:12px 0}p{color:#c6d6ee}strong{font-size:40px;letter-spacing:6px}input,button{width:100%;margin:7px 0;font:inherit;color:inherit;border:1px solid #547297;border-radius:14px;padding:14px;background:#172842}button{background:#71ede4;font-weight:650;color:#062435;cursor:pointer}button:disabled{opacity:.5}
+</style><main><b>MEDIAHUB</b><h1>Вход на телевизоре</h1><p id="msg" role="status">Проверяем запрос…</p>
+<form hidden><label>Логин<input required name="login" autocomplete="username"></label><label>Пароль<input required name="password" type="password" autocomplete="current-password"></label><button>Войти на телефоне</button></form>
+<section hidden><strong></strong><p>Сверь цифры на своём телевизоре. Подтверждай только свой запрос: телевизор получит доступ к этому аккаунту.</p><button>Подтвердить вход на ТВ</button></section>
+</main><script src="/static/tv-login.js"></script></html>

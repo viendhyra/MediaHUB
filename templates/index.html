@@ -1200,7 +1200,12 @@ async function cardPicker31(single){
      b.textContent="Прочитать карточку";b.onclick=()=>{select("link").value=ref.url;select("parse").click()};
      line.append(a,document.createElement("br"),b);box.append(line)
     }
-   }catch(e){box.textContent=e.message}finally{btn.disabled=false}
+    if(!res.links.length&&ticket===serial)await run("");
+   }catch(e){
+    if(ticket!==serial)return;
+    box.textContent=e.message+". Ниже поиск по каталогам без GPT.";
+    await run("")
+   }finally{btn.disabled=false}
   };
   let origin=/^https?:/i.test(x.sourceUrl||"")?x.sourceUrl:"";
   const preview=()=>{let u=select("poster").value;select("img").innerHTML=posterImg(/^https?:\/\/|^\/api\/library\/posters\//i.test(u)?u:"",select("title").value);select("origin").textContent=origin?"Источник: "+origin:"Вручную"};
