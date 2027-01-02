@@ -1037,9 +1037,9 @@ function assistant32(value="",section="all",provider=""){
    const data=await res.json();if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:"Не удалось выполнить поиск");return data
   }).then(x=>{
    if(n!==seq||!d.open)return;
-   p.textContent=x.library.length+x.catalog.length?"":x.message||"Ничего не найдено. Попробуйте другое название.";
+   const wanted=x.request53||{};p.textContent=x.library.length+x.catalog.length?(wanted.title&&wanted.title!==text?`Ищу «${wanted.title}»${wanted.voice?` · озвучка: ${wanted.voice}`:""}${wanted.quality?` · ${wanted.quality}`:""}`:""):x.message||"Ничего не найдено. Попробуйте другое название.";
    x.library.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year].filter(Boolean).join(" · "),()=>{d.close();openWatchProject({...y,kind:y.kind||x.kind})},true));
-   x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider})},!!y.inLibrary));
+   x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider,request53:wanted})},!!y.inLibrary));
    if(explicit&&d.open&&f.contains(document.activeElement)&&h.firstElementChild){const btn=h.querySelector("button");btn.focus({preventScroll:true});btn.scrollIntoView({block:"nearest"})}
   }).catch(e=>{if(n===seq)p.textContent=e.message});
  };
@@ -2114,6 +2114,7 @@ function renderDetailReleases(items,note="",sources=[]){
   let isPack=(inf.pt==="series-pack"||inf.pt==="multi-season");
   let pack=isPack?`<span class="packBadge">${inf.nums.length?`S${String(Math.min(...inf.nums)).padStart(2,"0")}–S${String(Math.max(...inf.nums)).padStart(2,"0")}`:"ВСЕ СЕЗОНЫ"}</span>`:"";
   if(!isPack&&inf.nums.length===1)pack=`<span class="seasonBadge">S${String(inf.nums[0]).padStart(2,"0")}</span>`;
+  if(y.audioSource)pack+=`<span class="smartTag">${esc(y.audioSource)}</span>`;
   if(inf.epLabel)pack+=`<span class="episodeBadge${inf.full?" fullSeason":""}">${esc(inf.epLabel)}${inf.full?" · полный сезон":""}</span>`;let warn=y.uncertainMatch?`<span class="mismatchBadge" title="${esc(y.relevanceReason||"Совпадение под вопросом")}">Другое кино?</span>`:"";return `<article class="releaseCard ${i===0&&y.smartScore!=null&&!y.uncertainMatch?"smartBest":""} ${y.uncertainMatch?"uncertainRelease":""}"><div class="releaseIcon">${y.smartScore!=null?`<b>${y.smartScore}</b><small>★</small>`:(y.quality==="2160p"?"4K":y.quality||"↓")}</div><div class="releaseMain"><h3>${esc(y.title)}</h3><div class="chips">${pack}${warn}${y.sourcePage&&y.sourcePage.startsWith("https://")?'<a target="_blank" rel="noopener noreferrer" href="'+esc(y.sourcePage)+'">Страница раздачи ↗</a>':""}<span>${esc(y.quality||"Качество не указано")}</span><span>${esc((y.audioOptions||[y.audioLabel||"Озвучка не указана"]).join(" · "))}</span><span>${esc(y.sources?.join(" · ")||y.indexer||"")}</span><span>${esc(y.sizeHuman||"")}</span><span>seed ${y.seeders??"?"}</span>${y.format?`<span class="smartTag${y.playable===false?" unplayableBadge":""}" title="${esc(y.playWarning||"")}">${esc(y.format)}</span>`:""}${(y.smartTags||[]).slice(0,3).map(t=>`<span class="smartTag">${esc(t)}</span>`).join("")}</div>${y.uncertainMatch&&y.relevanceReason?`<div class="smartWhy"><em>${esc(y.relevanceReason)}</em></div>`:y.smartScore!=null?`<div class="smartWhy">${esc((y.smartReasons||[]).slice(0,3).join(" · "))}</div>`:""}</div><button class="detailGrab" data-i="${i}">${isPack?"Скачать сборник":inf.nums.length===1?`Скачать S${String(inf.nums[0]).padStart(2,"0")}`:i===0&&y.smartScore!=null&&!y.uncertainMatch?"Лучший · "+y.smartScore:"Выбрать"}</button></article>`}
  box.innerHTML=`<div class="detailReleaseHead"><h2>Доступные релизы</h2>${note?`<span class="releaseCacheNote">${esc(note)}</span>`:""}</div>`+groups.map(g=>`<div class="releaseGroup"><h3>${esc(g[0])}<small>${g[1].length}</small></h3><div class="releaseGrid detailList">${g[1].map(([y,i])=>card(y,i)).join("")}</div></div>`).join("");
  box.querySelectorAll(".detailGrab").forEach(b=>b.onclick=()=>openRelease(detailReleaseResults[+b.dataset.i]));
@@ -2125,6 +2126,7 @@ function renderDetailReleases(items,note="",sources=[]){
  });
  const [res,voice]=filter.querySelectorAll("select");
  if(prior.token===mediaCardToken){res.value=prior.res||"";voice.value=prior.voice||"";res.onchange()}
+ else if(activeMedia?.request53){const wanted=activeMedia.request53;res.value=wanted.quality||"";const match=[...voice.options].find(x=>x.value&&wanted.voice&&x.value.toLocaleLowerCase().includes(wanted.voice.toLocaleLowerCase()));if(match)voice.value=match.value;res.onchange()}
  filter.onchange=()=>box.filters33={token:mediaCardToken,res:res.value,voice:voice.value};
 }
 let pendingRelease33=-1;
@@ -2138,7 +2140,8 @@ function preview33(x,token){
  btn.onclick=async()=>{
   if(pendingRelease33===token||!mediaCardAlive(token))return;
   pendingRelease33=token;btn.disabled=true;status.textContent="Ищу открытые страницы раздач…";
-  const args=new URLSearchParams({q:x.title,kind:x.kind||kind,year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
+  const wanted=x.request53||{};const q=[x.title,wanted.quality||"",wanted.voice?`с озвучкой ${wanted.voice}`:""].filter(Boolean).join(" ");
+  const args=new URLSearchParams({q,kind:x.kind||kind,year:String(x.year||""),original_title:x.originalTitle||x.original_title||""});
   if(x.explicitProvider38)args.set("provider",x.explicitProvider38);
   try{
    const result=await read32("/api/assistant/releases?"+args);
@@ -2681,7 +2684,7 @@ async function openMediaCard(x){
  const token=++mediaCardToken;
  const cacheKey=mediaCacheKey(x);
  const cached=mediaCardCache.get(cacheKey);
- activeMedia=cached||x;
+ activeMedia={...(cached||x),request53:x.request53||cached?.request53};
  prepareProjectDialog($("mediaModal"));$("mediaModal").classList.remove("hidden");
  $("mediaModal").querySelector(".detailbox").scrollTop=0;
  // Уже открывали — показываем готовую карточку без скелетона.
@@ -2692,7 +2695,8 @@ async function openMediaCard(x){
  if(!mediaCardAlive(token))return;
  // Пока шла дозагрузка, к карточке привязали страницу: её данные главнее.
  if(pageCardToken===token)full=activeMedia;
- activeMedia=full;
+ full={...full,request53:x.request53||full.request53};
+ activeMedia={...full,request53:x.request53||full.request53};
  mediaCardCache.set(cacheKey,full);
  if(mediaCardCache.size>120){mediaCardCache.delete(mediaCardCache.keys().next().value)}
  renderMediaDetail(full,false);

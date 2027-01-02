@@ -2056,6 +2056,7 @@ def cache_db():
         updated_at text)""")
     con.execute("create table if not exists poster45(path text primary key,previous text,chosen text)")
     con.execute("create table if not exists art37(path text primary key,kind text,title text,year text,poster text,wide text,overview text)")
+    con.execute("create table if not exists art_meta53(path text primary key,kind text,source_title text,year text,display_title text,original_title text,genres_json text,rating real)")
     con.execute("create table if not exists download_card_details(hash text primary key, payload text not null)")
     con.execute("""create table if not exists download_meta(
         hash text primary key, title text, year text, poster text, overview text,
@@ -2414,6 +2415,12 @@ def page_audio52(soup,links,kind):
     def labels(node):
         fragment=BeautifulSoup(str(node)[:160000],'html.parser')
         for tag in fragment.select('script,style,footer,nav,.comments,#comments,blockquote'):tag.decompose()
+        for tag in fragment.select('dt,th'):
+            next_tag=tag.find_next_sibling(['dd','td'])
+            if next_tag and len(tag.get_text(' ',strip=True))<60:
+                tag.append(': '+next_tag.get_text(' ',strip=True)[:350])
+                next_tag.decompose()
+                tag.insert_after('\n')
         for tag in fragment.select('br,p,div,tr,li'):tag.insert_after('\n')
         text=fragment.get_text(' ').replace('\xa0',' ')
         out=[]
@@ -2452,7 +2459,7 @@ async def detail_audio52(items,kind):
     sem=asyncio.Semaphore(3)
     async def read(page,rows):
         async with sem:
-            response=await asyncio.wait_for(web_get34(page,600000),1.6)
+            response=await asyncio.wait_for(web_get34(page,600000),3.5)
             if urlparse_host(str(response.url))!=urlparse_host(page):return
             html=decode_page_html(response)
             soup=BeautifulSoup(html,'html.parser')
@@ -9072,6 +9079,7 @@ def _format_release_items(all_rels,kind,catalog_hint,q,used_terms):
     out=[]
     for smart,x,rel in scored[:120]:
         play=release_playback(x.get("title"))
+        audio=audio_options33(x,kind)
         out.append({
             "token":store_release(kind,x),
             "title":x.get("title"),
@@ -9088,7 +9096,8 @@ def _format_release_items(all_rels,kind,catalog_hint,q,used_terms):
             "sourcePage":x.get("sourcePage","") if x.get("directWeb34") else "",
             "sources":x.get("sources") if x.get("directWeb34") and x.get("sources") else [x.get("indexer") or "Индексатор"],
             "smartScore":smart["score"],"smartLabel":" · ".join(filter(None,[voice33(x.get("title"),kind,x.get("indexer"))[1],smart["label"]])),
-            "audioOptions":audio_options33(x,kind),
+            "audioOptions":audio,
+            "audioSource":"Со страницы раздачи" if x.get('pageAudio52') else "По названию раздачи" if audio!=['Не указано'] else "Не указано",
             "audioLabel":voice33(x.get("title"),kind,x.get("indexer"))[1],
             "smartReasons":smart["reasons"],"smartWarnings":smart["warnings"],
             "smartTags":smart["tags"],"russianAudio":smart["russian"],
@@ -15152,6 +15161,28 @@ def intent32(q,kind):
     return q,kind,False
 
 
+def assistant_request53(q,kind):
+    """Отделить название от явных пожеланий к раздаче, не переписывая обычный заголовок."""
+    raw=' '.join(str(q or '').split()).strip();title=raw;section=kind;voice='';quality='';season=0;year=''
+    if not raw:return dict(title='',kind=kind,voice='',quality='',season=0,year='')
+    title=re.sub(r'(?i)^(?:(?:найди|найти|покажи|ищу|хочу найти|помоги найти)\s+(?:мне\s+)?)+','',title).strip()
+    title=re.sub(r'(?i)^(?:(?:торрент|раздач[уаи]|для скачивания)\s+)+','',title).strip()
+    m=re.match(r'(?i)^(фильм(?:а)?|сериал(?:а)?|аниме)\s+(.+)$',title)
+    if m:section={'фильм':'movies','фильма':'movies','сериал':'tv','сериала':'tv','аниме':'anime'}[m[1].casefold()];title=m[2]
+    m=re.search(r'(?i)(?:^|\s)(2160p|1080p|720p|4k|4к)(?=\s|$)',title)
+    if m and title[:m.start()].strip():quality={'4k':'2160p','4к':'2160p'}.get(m[1].casefold(),m[1].lower());title=(title[:m.start()]+title[m.end():]).strip()
+    m=re.search(r'(?i)\s+(?:с|в)\s+(?:русской\s+)?озвучк(?:ой|е|у)\s+(.+)$',title)
+    if m and title[:m.start()].strip():voice=m[1].strip(' .,-');title=title[:m.start()].strip()
+    m=re.search(r'(?i)\s+(?:сезон\s*(\d{1,2})|(\d{1,2})\s*(?:-й|ый)?\s+сезон|s(\d{1,2}))(?:\s|$)',title)
+    if m and title[:m.start()].strip():season=int(next(x for x in m.groups() if x));title=(title[:m.start()]+title[m.end():]).strip()
+    m=re.search(r'(?i)\s+[\(]?((?:19|20)\d{2})[\)]?(?:\s+года?)?$',title)
+    if m and title[:m.start()].strip():year=m[1];title=title[:m.start()].strip()
+    m=re.search(r'(?i)\s+((?:19|20)\d{2})(?:\s+года?)?$',voice)
+    if m and not year:year=m[1];voice=voice[:m.start()].strip()
+    title=re.sub(r'(?i)\s+(?:торрент|раздач[уаи]|скачать|пожалуйста)\s*$','',title).strip(' «»"')
+    return dict(title=title or raw,kind=section,voice=voice,quality=quality,season=season,year=year)
+
+
 def rank32(q,rows):
     """Совпадение всех слов названия важнее похожих букв в описании."""
     norm=lambda s:' '.join(re.findall(r'\w+',str(s or '').casefold().replace('ё','е')))
@@ -15509,16 +15540,23 @@ async def provider_help50(q,kind):
 @app.get('/api/assistant/search')
 async def assistant_search32(q:str=Query(...,min_length=1,max_length=160),kind:str='movies',assist:bool=False):
     if kind not in (*_KINDS36,'all'):raise HTTPException(400,'Неизвестный раздел')
-    result=clean_catalog52(await search_base50(q,kind))
+    request=assistant_request53(q,kind)
+    lookup=q if context_intent38(q) else request['title']
+    target=kind if context_intent38(q) else request['kind']
+    result=clean_catalog52(await search_base50(lookup,target))
+    if request['year']:
+        for group in ('library','catalog'):
+            result[group]=[x for x in result[group] if not x.get('year') or str(x['year'])[:4]==request['year']]
     if assist and not result.get('catalog') and not result.get('library'):
         try:
-            extra=await asyncio.wait_for(provider_help50(q,kind),22)
+            extra=await asyncio.wait_for(provider_help50(q,target),22)
             if extra:
                 for k in _KINDS36:
                     group=[x for x in extra if x['kind']==k]
                     if group:await asyncio.to_thread(annotate_library_items,group,k)
                 result.update(catalog=extra,message='Выберите найденный тайтл')
         except Exception:pass
+    result['request53']=request
     return merge_titles50(result)
 
 
@@ -15863,13 +15901,14 @@ async def direct34(hint):
     if len(first)>=2 and len({name for x in first for name in x.get('sources',[x['indexer']])})>=2:return first,checked
     expanded='_report38' in hint
     off=disabled35()
-    term=' '.join(filter(None,['"'+hint['title'].replace('"','')+'"',hint['year'],
-        {'tv':'сериал','movies':'фильм','anime':'аниме AniLibria'}[hint['kind']],'торрент']))
+    titles=unique_terms([hint['title'],hint.get('originalTitle')])[:2]
+    terms=[' '.join(filter(None,['"'+title.replace('"','')+'"',hint['year'],
+        {'tv':'сериал','movies':'фильм','anime':'аниме AniLibria'}[hint['kind']],'торрент'])) for title in titles]
     with cache_db() as db:
         rows=[dict(x) for x in db.execute('select title,url from feed_items where has_torrent=1 order by checked_at desc limit 2000')]
     aliases=dict.fromkeys(filter(None,[hint['title'],hint['originalTitle']]))
     pages=[x['url'] for alias in aliases for x in rank32(alias,rows)[:3] if web_url34(x['url'])]
-    lookups=[web_hits34(term,e) for e in ('ddg','bing')]
+    lookups=[web_hits34(term,e) for e in ('ddg','bing') for term in terms]
     results=await asyncio.gather(*(asyncio.wait_for(job,5 if expanded else 2) for job in lookups),return_exceptions=True)
     for result in results:
         if isinstance(result,list):pages+=result
@@ -15954,8 +15993,10 @@ async def web_grab34(payload,category,season,season_to):
 @app.get('/api/assistant/releases')
 async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind:str='movies',provider:int|None=None,year:str='',original_title:str=''):
     """Поиск без скачивания у подключённых индексаторов."""
+    requested=assistant_request53(q,kind);q=requested['title'];kind=requested['kind']
     if kind not in ('movies','tv','anime'):raise HTTPException(400,'Неизвестный тип')
     q=' '.join(q.split())
+    if not year:year=requested['year']
     if not re.fullmatch(r'(?:19|20)\d{2}',year):year=''
     hint=dict(title=q,kind=kind,year=year,originalTitle=' '.join(original_title.split())[:200])
     if not q:raise HTTPException(400,'Укажите название')
@@ -15992,9 +16033,13 @@ async def assistant_releases32(q:str=Query(...,min_length=1,max_length=200),kind
         await detail_audio52(direct,kind)
         items=_format_release_items(direct,kind,hint,q,[q])+[x for x in items if not x.get('uncertainMatch')]
     items,sources=merge_release_cards38(items,report,kind)
+    if requested['voice'] or requested['quality']:
+        voice=words36(requested['voice']);quality=requested['quality']
+        items.sort(key=lambda x:(bool(voice and any(voice in words36(v) for v in x.get('audioOptions',[]))),
+                                 bool(quality and x.get('quality')==quality)),reverse=True)
     message=(f'Вариантов: {len(items)} · звук по описаниям и названиям' if items else
              'Нет совпадений. Попробуйте другое название или ссылку.')
-    return dict(kind=kind,items=items,message=message,sources=sources)
+    return dict(kind=kind,items=items,message=message,sources=sources,request53=requested)
 
 
 def merge_release_cards38(items,report,kind):
@@ -16022,6 +16067,7 @@ def merge_release_cards38(items,report,kind):
             row['audioOptions']=labels
             row['audioLabel']=max(labels,key=lambda label:voice33(label,kind)[0])
             if voice33(row['audioLabel'],kind)[0]>=2:row['russianAudio']=True
+        if item.get('audioSource')=='Со страницы раздачи' or row.get('audioSource')=='Не указано' and item.get('audioSource')!='Не указано':row['audioSource']=item['audioSource']
         if int(item.get('seeders') or 0)>int(row.get('seeders') or 0):row['seeders']=item['seeders']
         names=item.get('sources') or [item.get('indexer') or 'Индексатор']
         row['sources']=list(dict.fromkeys([*row.get('sources',[]),*names]))
@@ -16443,10 +16489,19 @@ def library_art37(db,items):
     """Применять проверенную замену только к прежней автоматической картинке."""
     if not items:return
     lookup={r['path']:r for r in db.execute('select * from art37')}
+    metadata={r['path']:r for r in db.execute('select * from art_meta53')}
     replacements={r['path']:r for r in db.execute('select * from poster45')}
     for x in items:
-        r=lookup.get(str(x.get('path') or '').rstrip('/'))
-        if not r or r['kind']!=x.get('kind') or words36(r['title'])!=words36(x.get('title')):continue
+        path=str(x.get('path') or '').rstrip('/')
+        meta=metadata.get(path)
+        if meta and not x.get('manualMetadata') and meta['kind']==x.get('kind') and words36(meta['source_title'])==words36(x.get('title')) and (not x.get('year') or str(x['year'])==meta['year']):
+            if meta['display_title']:x['title']=meta['display_title']
+            if meta['original_title'] and not x.get('originalTitle'):x['originalTitle']=meta['original_title']
+            if not x.get('genres') and meta['genres_json']:x['genres']=json.loads(meta['genres_json'])
+            if not x.get('rating') and meta['rating']:x['rating']=meta['rating']
+            if x.get('genres') or x.get('rating'):x['needsMetadata']=False
+        r=lookup.get(path)
+        if not r or r['kind']!=x.get('kind') or words36(r['title'])!=words36(meta['source_title'] if meta else x.get('title')):continue
         if x.get('year') and str(x['year'])!=r['year']:continue
         override=replacements.get(r['path'])
         if not x.get('poster') and r['poster']:x['poster']=r['poster']
@@ -16666,7 +16721,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
             alias=str(current.get("originalTitle") or "").strip()
             if not current.get("manualMetadata") and 0<len(alias)<=150 and words36(alias)!=words36(current.get("title")) and not re.search(r"[/:\\]",alias):
                 original=alias
-            title=current['title'];year=str(current.get('year') or '');kind=row['kind']
+            source_title=row['title'];title=current['title'];year=str(current.get('year') or '');kind=row['kind']
             poster=current.get('poster') or '';overview=current.get('overview') or ''
             if tidy is not None and current.get('manualMetadata'):
                 tidy['manual']+=1
@@ -16682,7 +16737,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 video=next((x for x in listing['items'] if x['video'] and x['size'] and not re.search(r'(?i)\b(sample|trailer|тизер|трейлер)\b',x['name']) and safe_media_path(Path(x['path']))),None)
             except (OSError,HTTPException):pass
     if not title:raise HTTPException(400,'Нужно название')
-    key='art51:'+hashlib.sha256(json.dumps([title,year,kind,original],ensure_ascii=False).encode()).hexdigest()
+    key='art53:'+hashlib.sha256(json.dumps([title,year,kind,original],ensure_ascii=False).encode()).hexdigest()
     saved,age=_api_cache_read(key)
     if quick:
         if video:images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
@@ -16708,6 +16763,12 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 if banner and thumb==banner:banner=''
                 saved=dict(poster=thumb,quality=quality,wide=banner,overview=next((x['overview'] for x in exact if x.get('overview')),''),
                            verified=bool(exact),reason='' if exact else 'Нет однозначного совпадения названия, года и раздела')
+                saved['displayTitle53']=str(exact[0].get('title') or '')[:300] if exact else ''
+                saved['originalTitle53']=str(exact[0].get('originalTitle') or '')[:300] if exact else ''
+                genres=next((x.get('genres') for x in exact if x.get('genres')),[])
+                saved['genres53']=[g[:80] for g in genres if isinstance(g,str) and g.strip()][:12]
+                rating=next((x.get('rating') for x in exact if isinstance(x.get('rating'),(int,float)) and x['rating']>0),None)
+                saved['rating53']=float(rating) if isinstance(rating,(int,float)) and 0<float(rating)<=10 else None
                 saved['publicTitle']=str(exact[0].get('title') or '') if exact else ''
                 saved['publicPosters']=public
                 _api_cache_write(key,saved)
@@ -16735,7 +16796,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 return dict(changed=False,reason='')
         with cache_db() as db:
             prev=db.execute('select * from art37 where path=?',(path,)).fetchone()
-            before=dict(prev) if prev and prev['title']==title and prev['year']==year and prev['kind']==kind else {}
+            before=dict(prev) if prev and prev['title']==source_title and prev['year']==year and prev['kind']==kind else {}
             data={k:saved.get(k) or before.get(k) or '' for k in ('poster','wide','overview')}
             if poster and not replace and before.get('poster'):data['poster']=before['poster']
             if replace:
@@ -16745,7 +16806,20 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 poster=candidate
             changed=bool(replace or (not poster and data['poster'] and not before.get('poster')) or (not overview and data['overview'] and not before.get('overview')) or (data['wide'] and not before.get('wide')))
             if any(data.values()) and (not before or changed):
-                db.execute('insert or replace into art37 values(?,?,?,?,?,?,?)',(path,kind,title,year,data['poster'],data['wide'],data['overview']))
+                db.execute('insert or replace into art37 values(?,?,?,?,?,?,?)',(path,kind,source_title,year,data['poster'],data['wide'],data['overview']))
+            if tidy is not None and saved.get('verified'):
+                display=str(saved.get('displayTitle53') or '').strip()
+                original_title=str(saved.get('originalTitle53') or '').strip()
+                genres=saved.get('genres53') or []
+                rating=saved.get('rating53')
+                # Исправление названия допустимо только при совпадении исходного оригинала.
+                if display and words36(display)!=words36(title) and words36(original_title)!=words36(title):display=''
+                if display or original_title or genres or rating:
+                    before_meta=db.execute('select * from art_meta53 where path=?',(path,)).fetchone()
+                    payload=(path,kind,source_title,year,display,original_title,json.dumps(genres,ensure_ascii=False),rating)
+                    if not before_meta or tuple(before_meta)!=payload:
+                        db.execute('insert or replace into art_meta53 values(?,?,?,?,?,?,?,?)',payload)
+                        changed=True
             if not images and data['wide']:images.append(data['wide'])
             poster=poster or data['poster'];overview=overview or data['overview']
         reason=saved.get('reason') or ''
