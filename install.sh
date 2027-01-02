@@ -14,6 +14,10 @@ printf ' MediaHub v%s Library Sets\n' "$PACKAGE_VERSION"
 printf ' Устанавливается только MediaHub. Медиа-стек ставится из Web UI.\n'
 printf '======================================================\n\n'
 
+# Не трогаем чужие пакеты, пользовательские кэши или содержимое медиатеки.
+if command -v python3 >/dev/null && systemctl is-active --quiet mediahub.service; then
+  python3 -I "$SRC/scripts/backup_cleanup.py" --apply || echo 'Очистка старых резервных копий пропущена'
+fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq python3 python3-venv python3-pip ca-certificates curl ffmpeg git util-linux iproute2 >/dev/null
@@ -49,8 +53,8 @@ if [[ ! -x "$APPDIR/venv/bin/python" ]]; then
   python3 -m venv "$APPDIR/venv"
 fi
 # pip через python -m: после автообновления venv собран в staging-папке, и у скрипта bin/pip битый shebang.
-"$APPDIR/venv/bin/python" -m pip install -q --upgrade pip
-"$APPDIR/venv/bin/python" -m pip install -q -r "$APPDIR/requirements.txt"
+"$APPDIR/venv/bin/python" -m pip install --no-cache-dir -q --upgrade pip
+"$APPDIR/venv/bin/python" -m pip install --no-cache-dir -q -r "$APPDIR/requirements.txt"
 
 if [[ ! -f /etc/mediahub.env ]]; then
 cat > /etc/mediahub.env <<'EOF'
@@ -282,6 +286,7 @@ if [[ "$ACTIVE_VERSION" != "$EXPECTED_VERSION" ]]; then
   exit 1
 fi
 
+python3 -I "$APPDIR/scripts/backup_cleanup.py" --apply || echo 'Не удалось проверить резервные копии'
 # Remove obsolete red diagnostics from old builds immediately, then refresh in
 # the background with the new resilient networking code.
 ACTIVE_DB_VALUE="$(awk -F= '$1=="MEDIAHUB_CACHE_DB"{print substr($0,index($0,"=")+1)}' /etc/mediahub.env | tail -n1)"

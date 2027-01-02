@@ -20,6 +20,10 @@ if [[ -z "$COMMIT" ]]; then
   COMMIT=$(curl -fsSL --retry 3 https://api.github.com/repos/viendhyra/MediaHUB/commits/main | python3 -c 'import json,sys;print(json.load(sys.stdin)["sha"])') || { state error 'GitHub недоступен'; exit 1; }
 fi
 [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { state error 'Некорректный коммит'; exit 1; }
+# Оставляем две копии отката ещё до скачивания; старая программа пока работает.
+if systemctl is-active --quiet mediahub.service; then
+  python3 -I "$(dirname "$0")/backup_cleanup.py" --locked --apply || echo 'Пропускаю очистку; проверю доступное место'
+fi
 # Проверяем разделы по устройству: /opt и /var часто используют один и тот же SSD.
 space_check(){
   local msg
@@ -198,6 +202,7 @@ for ((i=0;i<40;i++)); do
   pid=$(systemctl show -p MainPID --value mediahub.service || true)
   if check_version "$pid" 2>"$WORK/probe.log"; then
     resume_units
+    python3 -I "$APP/scripts/backup_cleanup.py" --locked --apply || echo 'Не удалось очистить копии; новая версия запущена'
     state complete "Установлена версия $VERSION. Резервная копия: $BACKUP"
     echo "MediaHUB $VERSION готов; резервная копия: $BACKUP"
     exit 0

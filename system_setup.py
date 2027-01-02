@@ -1157,6 +1157,16 @@ def install_storage() -> None:
     log(f"Структура медиатеки готова: {root}; база: {root / '.mediahub' / 'mediahub.db'}")
 
 
+def ensure_qbit_local_auth(text):
+    """Сохранить заданную администратором авторизацию, добавить только отсутствующий параметр."""
+    key=r"WebUI\LocalHostAuth"
+    if re.search(r"(?mi)^\s*"+re.escape(key)+r"\s*=",text):return text
+    section=re.search(r"(?mi)^\[Preferences\][ \t]*$",text)
+    line=key+"=false"
+    if section:return text[:section.end()]+"\n"+line+text[section.end():]
+    return text.rstrip()+"\n[Preferences]\n"+line+"\n"
+
+
 def install_qbittorrent() -> None:
     install_storage()
     apt_install("qbittorrent-nox")
@@ -1181,10 +1191,7 @@ def install_qbittorrent() -> None:
         config.write_text("""[Preferences]\nWebUI\\Enabled=true\nWebUI\\Address=*\nWebUI\\Port=8080\nWebUI\\LocalHostAuth=false\nWebUI\\UseUPnP=false\n""")
     else:
         text=config.read_text(encoding="utf-8",errors="replace")
-        if "WebUI\\LocalHostAuth=" in text:
-            text=re.sub(r"(?m)^WebUI\\LocalHostAuth=.*$","WebUI\\LocalHostAuth=false",text)
-        else:
-            text += "\nWebUI\\LocalHostAuth=false\n"
+        text=ensure_qbit_local_auth(text)
         config.write_text(text,encoding="utf-8")
     for pp in [data, data / "qBittorrent", config_dir, config]:
         try: shutil.chown(pp,user="media",group="media")
