@@ -89,7 +89,7 @@ class DownloadCardTests(unittest.IsolatedAsyncioTestCase):
             async def aclose(self): pass
         async def login(): return Qbit()
         async def page(*args, **kwargs): return [], {'title': 'Wrong tracker banner'}
-        self.scope.update(download_request=AsyncMock(return_value={"category":"movies","savepath":"/inbox/movies"}),cache_db=db, qbit_login=login, QBIT_URL='http://qbit.test',
+        self.scope.update(schedule_art45=lambda *args:None,download_request=AsyncMock(return_value={"category":"movies","savepath":"/inbox/movies"}),cache_db=db, qbit_login=login, QBIT_URL='http://qbit.test',
             torrent_links_from_page=page, _magnet_hash=lambda value: '',
             season_number=lambda name: 0, season_range_end=lambda start, end: end,
             family_mark_download=lambda digest: None, log_activity=lambda *args: None,

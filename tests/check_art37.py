@@ -28,7 +28,8 @@ async def main():
         async def original(url):
             from fastapi.responses import FileResponse
             sample=root/Path(url).name
-            sample.write_bytes(b'\xff\xd8\xff'+url.encode())
+            from PIL import Image
+            Image.effect_noise((100,150),60).resize((500,750) if sample.name=="p.jpg" else (800,450)).save(sample)
             return FileResponse(sample)
         a.artwork=original
         assert not a.exact_art37([match,dict(match,url='https://example.org/b')],'Пример','2024','movies')

@@ -917,7 +917,7 @@ async function visuals37(box,x){
 /** Только предварительно определённые действия, текст не исполняется как код. */
 function tasks37(d,m,q){
  const host=document.createElement("details");host.className="tasks37";
- host.innerHTML='<summary>Задачи помощника</summary><small>Проверка ищет изображения и описания по названию и году. Заполненные поля не заменяются. Спорные совпадения проверяешь ты.</small><div class="mrow"><button>Проверить карточки фильмов</button><button>Проверить все обложки</button><button>Собрать коллекции</button><button>Отключить автоколлекции</button></div><div role="status"></div><div class="review37"></div>';
+ host.innerHTML='<summary>Задачи помощника</summary><small>Проверка ищет изображения и описания по названию и году. Помощник сравнит вертикальные постеры и заменит слабые автоматические обложки. Ручной выбор сохранится.</small><div class="mrow"><button>Проверить карточки фильмов</button><button>Проверить все обложки</button><button>Собрать коллекции</button><button>Отключить автоколлекции</button></div><div role="status"></div><div class="review37"></div>';
  m.querySelector("form").after(host);
  const status=host.querySelector('[role=status]'),list=host.querySelector(".review37");let timer=0,seq=0,refreshAfter=false;
  async function run(cmd){
@@ -1238,14 +1238,16 @@ suggest36($("q"),()=>kind,y=>{if(libraryMode)$("searchForm").requestSubmit();els
 suggest36($("browseQ"),()=>browseKind,y=>assistant32(y.title,y.kind));
 
 function homeSkeleton(){return Array.from({length:6},()=>`<div class="skeletonSection"><div class="skeletonTitle"></div><div class="skeletonShelf">${Array.from({length:6},()=>'<div class="skeletonCard"></div>').join("")}</div></div>`).join("")}
-let friendsNew=[],homeDownloads=[];
+let friendsNew=[],homeDownloads=[],homeQueue47=0,downloadQueue47=0;
 /** «Скачивается» на главной: круги прогресса обновляются раз в 6 секунд, пока главная открыта. */
 async function loadHomeDownloads(){
+ const seq=++homeQueue47;
  clearTimeout(window.homeDlTimer);
  try{let r=await fetch("/api/downloads/active",{cache:"no-store"});if(!r.ok)throw Error();let j=await r.json();
+  if(seq!==homeQueue47)return;
   let gone=homeDownloads.some(x=>!j.some(y=>dlKey(y)===dlKey(x))),added=j.some(y=>!homeDownloads.some(x=>dlKey(x)===dlKey(y)));homeDownloads=j;
   // Докачалось — перечитать главную: тайтл появится в «Новом».
-  if(gone&&activePage==="home"){loadHome();return}
+  if(gone&&activePage==="home"){if(homeData.sections?.length)renderHome(homeData);loadHome();return}
   if(added&&homeData.sections?.length)renderHome(homeData);
   else j.forEach(x=>{let o=document.querySelector(`#homeSections .dlOverlay[data-dl="${CSS.escape(dlKey(x))}"]`);if(o)o.innerHTML=downloadRing(x)});
   if(j.length&&activePage==="home")window.homeDlTimer=setTimeout(loadHomeDownloads,6000);
@@ -2867,10 +2869,12 @@ async function loadPendingTracked(){
  }catch(e){box.innerHTML=""}
 }
 async function loadDownloads(){
+ const seq=++downloadQueue47;
  if(downloadTimer){clearTimeout(downloadTimer);downloadTimer=null}
  // Сетевой сбой не должен навсегда останавливать обновление страницы: повторяем позже, прежний список остаётся.
  let j;try{let r=await fetch("/api/downloads",{cache:"no-store"});j=await r.json();if(!r.ok)throw Error()}catch(e){if(activePage==="downloads"){clearTimeout(downloadTimer);downloadTimer=setTimeout(loadDownloads,10000)}return}
- $("downloads").innerHTML=!j.configured?`<div class="emptyState" role="alert">${esc(j.error||"qBittorrent недоступен")}</div>`:j.items.map(x=>`<article class="dl dlV18 ${x.meta?"hasMeta":""}">${x.meta?`<div class="dlPoster">${posterImg(x.meta.poster,x.meta.title||x.name)}</div>`:""}<div><b>${esc(x.meta?.title||x.name)}${x.meta?.year?` <small>${esc(x.meta.year)}</small>`:""}</b>${x.problem?`<div class="qbIssue">${esc(x.problem)}</div>`:""}${x.trackerWarning?`<div class="qbIssue warn">${esc(x.trackerWarning)}. Загрузка может продолжаться.</div>`:""}<small>${esc(x.category||"без категории")} · ${esc(x.state||"")}${x.owner&&x.owner!==window.mediahubAccount?.login?" · запустил "+esc(x.owner):""}</small>${x.meta?.overview?`<p class="dlOverview">${esc(x.meta.overview.slice(0,180))}</p>`:""}${x.meta?.source_url?`<small><a class="linkbtn" href="${esc(x.meta.source_url)}" target="_blank" rel="noopener">Источник</a></small>`:""}</div><div><div class="bar"><span style="width:${x.progress}%"></span></div><small>Осталось ${fmt(x.amount_left)} · ETA ${fmtTime(x.eta)}</small></div><div>${x.progress}%<br><small>↓ ${fmt(x.dlspeed)}/s · ↑ ${fmt(x.upspeed)}/s<br>Seeds ${x.seeders??0} · Peers ${x.peers??0} · Ratio ${x.ratio??0}</small></div><div class="dlActions"><button class="pause" data-hash="${x.hash}">Пауза</button><button class="resume" data-hash="${x.hash}">Старт</button><button class="recheckDl" data-hash="${x.hash}">Проверить</button><button class="deleteDl dangerBtn" data-hash="${x.hash}">Убрать</button><button class="deleteDlFiles dangerBtn" data-hash="${x.hash}">Убрать с файлами</button></div></article>`).join("")||"<div class='emptyState'>Загрузок нет.</div>";
+ if(seq!==downloadQueue47)return;
+ $("downloads").innerHTML=!j.configured?`<div class="emptyState" role="alert">${esc(j.error||"qBittorrent недоступен")}</div>`:j.items.map(x=>`<article class="dl dlV18 ${x.meta?"hasMeta":""}">${x.meta?`<div class="dlPoster">${posterImg(x.meta.poster,x.meta.title||x.name)}</div>`:""}<div><b>${esc(x.meta?.title||(["metaDL","forcedMetaDL"].includes(x.state)&&/^[a-f0-9]{40,64}$/i.test(x.name)?"Magnet · "+x.name.slice(0,8):x.name))}${x.meta?.year?` <small>${esc(x.meta.year)}</small>`:""}</b>${x.problem?`<div class="qbIssue">${esc(x.problem)}</div>`:""}${x.trackerWarning?`<div class="qbIssue warn">${esc(x.trackerWarning)}. Загрузка может продолжаться.</div>`:""}<small>${esc(x.category||"без категории")} · ${esc(x.state||"")}${x.owner&&x.owner!==window.mediahubAccount?.login?" · запустил "+esc(x.owner):""}</small>${x.meta?.overview?`<p class="dlOverview">${esc(x.meta.overview.slice(0,180))}</p>`:""}${x.meta?.source_url?`<small><a class="linkbtn" href="${esc(x.meta.source_url)}" target="_blank" rel="noopener">Источник</a></small>`:""}</div><div><div class="bar"><span style="width:${x.progress}%"></span></div><small>${["metaDL","forcedMetaDL"].includes(x.state)?"Размер пока неизвестен":"Осталось "+fmt(x.amount_left)+" · ETA "+fmtTime(x.eta)}</small></div><div>${x.progress}%<br><small>↓ ${fmt(x.dlspeed)}/s · ↑ ${fmt(x.upspeed)}/s<br>Seeds ${x.seeders??0} · Peers ${x.peers??0} · Ratio ${x.ratio??0}</small></div><div class="dlActions"><button class="pause" data-hash="${x.hash}">Пауза</button><button class="resume" data-hash="${x.hash}">Старт</button><button class="recheckDl" data-hash="${x.hash}">Проверить</button><button class="deleteDl dangerBtn" data-hash="${x.hash}">Убрать</button><button class="deleteDlFiles dangerBtn" data-hash="${x.hash}">Убрать с файлами</button></div></article>`).join("")||"<div class='emptyState'>Загрузок нет.</div>";
  if(j.reports?.length){
  const box=document.createElement("details");box.open=!!window.qbLogsOpen;box.ontoggle=()=>{if(box.isConnected)window.qbLogsOpen=box.open};
  box.innerHTML=`<summary>Журнал qBittorrent · последние предупреждения и ошибки (${j.reports.length})</summary>${j.reports.map(v=>`<p>${esc(v)}</p>`).join("")}`;$("downloads").append(box)}
@@ -2878,7 +2882,7 @@ async function loadDownloads(){
   let action=b.classList.contains("pause")?"pause":b.classList.contains("resume")?"resume":b.classList.contains("recheckDl")?"recheck":b.classList.contains("deleteDlFiles")?"delete-files":"delete";
   if(action==="delete"&&!await mhConfirm("Убрать задачу из qBittorrent? Файлы на диске не удаляются."))return;
   if(action==="delete-files"&&!await mhConfirm("Удалить задачу ВМЕСТЕ со скачанными файлами? Действие необратимо."))return;
-  let fd=new FormData();fd.append("hashes",b.dataset.hash);fd.append("action",action);try{let r=await fetch("/api/download-action",{method:"POST",body:fd}),d=await r.json();if(!r.ok||!d.ok)toast(d.error||d.detail||"Действие не выполнено",true)}catch{toast("Не удалось проверить результат действия",true)}loadDownloads()});
+  let fd=new FormData();fd.append("hashes",b.dataset.hash);fd.append("action",action);try{let r=await fetch("/api/download-action",{method:"POST",body:fd}),d=await r.json();if(!r.ok||!d.ok)toast(d.error||d.detail||"Действие не выполнено",true);else if(action==="delete"||action==="delete-files"){++homeQueue47;homeDownloads=homeDownloads.filter(x=>x.hash!==b.dataset.hash);loadHomeDownloads()}}catch{toast("Не удалось проверить результат действия",true)}loadDownloads()});
  loadPendingTracked();
  if(!torrentProjects.length)loadTorrentProjects();
  // Кнопка действия и таймер могут вызвать загрузку одновременно — оставляем одну цепочку опроса.

@@ -7,3 +7,4 @@ python-multipart==0.0.20
 beautifulsoup4==4.13.5
 PyJWT[crypto]>=2.10.1,<3
 bencode2==0.3.38
+Pillow>=11.3,<14

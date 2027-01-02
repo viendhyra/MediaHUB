@@ -2050,3 +2050,5 @@ dialog.search42 :focus-visible{outline:3px solid #ffce84;outline-offset:2px;box-
  dialog.search42 main form>.suggest36{grid-row:2;grid-column:1/-1}
  dialog.search42 main form>.mrow{grid-column:2;grid-row:1}
 }
+#downloads .dlV18>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){#downloads .dlV18 .dlActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#downloads .dlV18 .dlActions button{min-width:0;white-space:normal}#downloads .dlActions .deleteDlFiles{grid-column:1/-1}}

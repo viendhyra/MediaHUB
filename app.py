@@ -1174,9 +1174,9 @@ def download_meta_index(con=None):
     details={r[0]:_json_dict(r[1]) for r in con.execute('select hash,payload from download_card_details')} if con.execute("select 1 from sqlite_master where type='table' and name='download_card_details'").fetchone() else {}
     for r in rows:
         meta={k:r[k] or '' for k in ('title','year','poster','overview')}
-        for field in ('genres','rating','episodesTotal'):meta[field]=details.get(r['hash'],{}).get(field)
+        for field in ('genres','rating','episodesTotal','backdrop','pickedPoster'):meta[field]=details.get(r['hash'],{}).get(field)
         meta['sourceUrl']=r['source_url'] or ''
-        if not any(meta.get(k) for k in ('poster','overview','genres','episodesTotal','rating','year')):continue
+        if not any(meta.get(k) for k in ('poster','overview','genres','episodesTotal','rating','year','backdrop')):continue
         path=str(r['final_path'] or '').rstrip('/')
         if path:
             for parent in (Path(path),*Path(path).parents[:2]):
@@ -1770,6 +1770,8 @@ async def qb_diagnostics39(c,items,admin=False):
             if not actual.is_relative_to(INBOX_ROOT) or ".." in actual.parts:
                 warning="Загрузка вне входящих MediaHub. Проверьте путь в qBittorrent: автоматический перенос невозможен."
                 x["problem"]=" ".join(filter(None,[x.get("problem"),warning]))
+        if state in ('metaDL','forcedMetaDL'):
+            x.setdefault('problem','Ждём список файлов. Пока нет подключённых участников. Если ожидание затянется, попробуйте файл .torrent вместо magnet.' if not (x.get('num_seeds') or x.get('num_leechs')) else 'Получаем список файлов от участников раздачи.')
         if state=='error':x.setdefault('problem','qBittorrent сообщил об ошибке без подробностей')
         if state=='missingFiles':x['problem']='Файлы не найдены. Проверьте подключение диска и папку загрузки.'
         h=str(x.get('hash') or '')
@@ -1982,6 +1984,7 @@ def cache_db():
         path text primary key, kind text, title text, year text, poster text,
         overview text, source_url text, episodes integer not null default 0,
         updated_at text)""")
+    con.execute("create table if not exists poster45(path text primary key,previous text,chosen text)")
     con.execute("create table if not exists art37(path text primary key,kind text,title text,year text,poster text,wide text,overview text)")
     con.execute("create table if not exists download_card_details(hash text primary key, payload text not null)")
     con.execute("""create table if not exists download_meta(
@@ -5107,6 +5110,7 @@ def family_claim(kind,external_id,title):
 def family_mark_download(torrent_hash):
     """Автор прямой загрузки — тот, кто её запустил."""
     user=AUTH_USER.get()
+    family_queue_snapshot47()
     if not user or not torrent_hash:return
     with cache_db() as con:
         con.execute('insert or replace into download_owners values(?,?,?)',(str(torrent_hash).lower(),user['id'],time.time()));con.commit()
@@ -5200,13 +5204,24 @@ def family_view(kind,items,scope='mine',owner=''):
     return result
 
 
-FAMILY_TORRENTS={'at':0.0,'ttl':0,'items':[]}
+FAMILY_TORRENTS={'at':0.0,'ttl':0,'items':[],'epoch':0}
+
+
+def family_queue_snapshot47(items=None,epoch=None,ttl=4):
+    "Запоздалый ответ не должен возвращать удалённые задачи на главную."
+    current=FAMILY_TORRENTS.get('epoch',0)
+    if epoch is not None and current!=epoch:return FAMILY_TORRENTS['items']
+    FAMILY_TORRENTS.update(at=time.time(),ttl=ttl if items is not None else 0,
+                           items=items if items is not None else [],epoch=current+1)
+    return FAMILY_TORRENTS['items']
+
 
 
 async def family_torrents():
     """Раздачи qBittorrent для карточек загрузок: не чаще раза в 4 секунды; если qBittorrent
     молчит — пробуем снова через 30 секунд, чтобы библиотека не ждала его."""
     if time.time()-FAMILY_TORRENTS['at']<FAMILY_TORRENTS['ttl']:return FAMILY_TORRENTS['items']
+    epoch=FAMILY_TORRENTS['epoch']
     items=[];ttl=30
     try:
         c=await asyncio.wait_for(qbit_login(),4)
@@ -5214,12 +5229,13 @@ async def family_torrents():
             try:
                 r=await c.get(QBIT_URL+'/api/v2/torrents/info',timeout=4)
                 if r.status_code<300:
-                    items=r.json();ttl=4
+                    listing=r.json()
+                    if not isinstance(listing,list) or not all(isinstance(t,dict) for t in listing):raise ValueError()
+                    items=listing;ttl=4
                     if any(t.get('state')=='error' for t in items):await qb_diagnostics39(c,[t for t in items if t.get('state')=='error'])
             finally:await c.aclose()
     except Exception:pass
-    FAMILY_TORRENTS.update(at=time.time(),ttl=ttl,items=items)
-    return items
+    return family_queue_snapshot47(items,epoch,ttl)
 
 
 def family_download_state(t):
@@ -5245,6 +5261,8 @@ def family_download_cards(kind,torrents,scope='mine',owner=''):
         jobs={str(r['hash']).lower():dict(r) for r in con.execute("select * from download_jobs where status in ('downloading','detaching','moving','transfer_error') and kind=?",(kind,))}
         if not jobs and not con.execute("select 1 from friend_downloads where kind=? and status in ('queued','downloading') limit 1",(kind,)).fetchone():return []
         meta={str(r['hash']).lower():dict(r) for r in con.execute('select * from download_meta')}
+        for r in con.execute("select hash,payload from download_card_details"):
+            if r[0].lower() in meta:meta[r[0].lower()]['backdrop']=_json_dict(r[1]).get('backdrop','')
         owners={r['hash']:(r['user_id'],r['login']) for r in con.execute('select o.hash,o.user_id,a.login from download_owners o join accounts a on a.id=o.user_id')}
         friends=con.execute("""select d.*,a.login,f.name friend from friend_downloads d left join accounts a on a.id=d.user_id left join friend_hubs f on f.hub_id=d.hub_id
             where d.kind=? and d.status in ('queued','downloading') order by d.id""",(kind,)).fetchall()
@@ -5269,7 +5287,7 @@ def family_download_cards(kind,torrents,scope='mine',owner=''):
         if not visible(uid):continue
         m=meta.get(h) or {}
         cards.append({'key':'dl:'+h,'title':m.get('title') or job['media_title'] or t.get('name') or 'Загрузка','year':str(m.get('year') or ''),
-                      'poster':m.get('poster') or '','overview':m.get('overview') or '','kind':kind,'season':job['season'],'owner':login,
+                      'poster':m.get('poster') or '','backdrop':m.get('backdrop') or '','overview':m.get('overview') or '','kind':kind,'season':job['season'],'owner':login,
                       'path':'','hasFile':False,'inLibrary':False,'downloading':True,'downloadProgress':round(float(t.get('progress') or 0)*100,1),
                       'downloadLabel':phases.get(job['status']) or family_download_state(t),'downloadSource':'torrent','hash':h})
     for d in friends:
@@ -6947,7 +6965,10 @@ def save_download_details(con,h,meta):
 async def keep_download_card(meta):
     """Сбой сайта с обложкой не отменяет загрузку видео."""
     if meta.get('poster'):
-        try:meta['poster']=await asyncio.wait_for(pin_card_poster(meta['poster']),12)
+        try:
+            score,url=await cover_candidate45(meta['poster'])
+            if score:meta['poster']=await asyncio.wait_for(pin_card_poster(url),12)
+            else:meta['poster']='';meta['posterPending']=True
         except (HTTPException,asyncio.TimeoutError):
             meta['posterPending']=True
     return meta
@@ -6981,10 +7002,10 @@ async def card_sources31(q,kind,year):
                 if loc.hostname not in ('www.kinoafisha.info','www.kinoafisha.ru','kinoafisha.info'):continue
                 if not loc.path.startswith(('/movies/',) if kind=='movies' else ('/movies/','/series/')):continue
                 info=[i.get_text(' ',strip=True) for i in node.select('.shortList_info')]
-                image=node.select_one('img[src]')
+                image=node.select_one('img[data-src],img[src]')
                 date=re.search(r'\b(?:19|20)\d{2}\b',info[0] if info else '')
                 rows.append(dict(title=label.get_text(' ',strip=True),url=url,year=date[0] if date else '',
-                                 overview=info[1] if len(info)>1 else '',poster=image['src'] if image else ''))
+                                 overview=info[1] if len(info)>1 else '',poster=urljoin(url,image.get('data-src') or image.get('src') or '') if image else ''))
                 if len(rows)>=6:break
             return rows
         if name=='Кинопоиск':
@@ -6994,7 +7015,9 @@ async def card_sources31(q,kind,year):
                 response=await c.get(base+"/api/v2.1/films/search-by-keyword",params={"keyword":q,"page":1},
                                      headers={"X-API-KEY":kp},follow_redirects=False)
                 response.raise_for_status()
-                return [dict(title=x.get('nameRu') or x.get('nameEn'),year=x.get('year'),overview=x.get('description'),
+                return [dict(title=x.get('nameRu') or x.get('nameEn'),originalTitle=x.get('nameEn'),
+                        mediaKind={'FILM':'movies','TV_SERIES':'tv','MINI_SERIES':'tv'}.get(x.get('type')),
+                        year=x.get('year'),overview=x.get('description'),
                         genres=[g.get("genre") for g in x.get("genres") or []],poster=x.get('posterUrl'),
                         url='https://www.kinopoisk.ru/film/'+str(int(x['filmId']))+'/') for x in response.json().get("films",[])[:6]]
         if name=='TMDB':
@@ -7022,7 +7045,7 @@ async def card_sources31(q,kind,year):
                         first['originalTitle']=first['name']
                         first['name']=q
                 except Exception:pass
-            return [dict(title=x['name'],originalTitle=x.get('originalTitle',''),year=(x.get('premiered') or '')[:4],genres=x.get('genres'),
+            return [dict(externalId=x.get('id'),title=x['name'],originalTitle=x.get('originalTitle',''),year=(x.get('premiered') or '')[:4],genres=x.get('genres'),
                          overview=strip_html(x.get('summary') or ''),poster=(x.get('image') or {}).get('original'),url=x['url'])
                     for x in (r['show'] for r in data[:6])]
         data=await get('https://ru.wikipedia.org/w/api.php',dict(action='query',format='json',formatversion=2,
@@ -7040,7 +7063,7 @@ async def card_sources31(q,kind,year):
         states[name]=str(len(rows))
         for x in rows[:60 if name=='TMDB' else 6]:
             if not x.get('title') or not str(x.get('url','')).startswith('https://'):continue
-            cards.append(dict(source=name,url=x['url'],release37=x.get('release37'),backdrop=x.get('backdrop') or x.get('banner') or '',originalTitle=x.get('originalTitle') or '',
+            cards.append(dict(source=name,url=x['url'],mediaKind=x.get('mediaKind'),release37=x.get('release37'),backdrop=x.get('backdrop') or x.get('banner') or '',originalTitle=x.get('originalTitle') or '',
                externalId=x.get('externalId'),catalog=x.get('catalog') or name,genreIds=x.get('genreIds') or [],
                title=str(x['title'])[:200],year=str(x.get('year') or '')[:4],
                overview=str(x.get('overview') or '')[:2000],genres=[g for g in (x.get('genres') or []) if isinstance(g,str)][:6],
@@ -7368,7 +7391,9 @@ def player_restore_cards(con,items):
             old=str(item.get(field) or '').strip()
             if field=='overview' and (old.startswith('Локальная медиатека') or old in {'.','·','…'}):old=''
             if not old and meta.get(field):item[field]=meta[field]
-        for field in ('genres','rating','episodesTotal'):
+        if meta.get('pickedPoster') and meta.get('pickedPoster')==meta.get('poster') and str(meta['poster']).startswith(PIN_PREFIX):
+            item['poster']=meta['poster']
+        for field in ('genres','rating','episodesTotal','backdrop'):
             if not item.get(field) and meta.get(field):item[field]=meta[field]
         if item.get('poster') and item.get('overview') and not str(item['overview']).startswith('Локальная медиатека'):
             item['needsMetadata']=False
@@ -10425,6 +10450,7 @@ async def provider_grab(
                      datetime.now(timezone.utc).isoformat(),"",season_range_end(sn,season_to)))
                 con.commit()
             family_mark_download(detected.get("hash"))
+            schedule_art45(detected.get("hash"),category,media_title,row["payload"].get("cardYear"),row["payload"].get("originalTitle"))
         log_activity("download",media_title or detected.get("name") or "Загрузка",row.get("title") or "",True)
         return {
             "ok":True,
@@ -11211,6 +11237,7 @@ def changes():
 
 @app.get("/api/downloads")
 async def downloads():
+    epoch=FAMILY_TORRENTS['epoch']
     c=await qbit_login()
     if not c:return {"configured":False,"items":[],"error":Q_FAILURE.get()}
     meta={}
@@ -11227,7 +11254,8 @@ async def downloads():
         if r.status_code!=200:return {"configured":False,"items":[],"error":f"Список загрузок qBittorrent: HTTP {r.status_code}"}
         rows=r.json()
         if not isinstance(rows,list):raise ValueError()
-        visible=[x for x in rows if isinstance(x,dict) and mine(x)]
+        rows=family_queue_snapshot47([dict(x) for x in rows if isinstance(x,dict)],epoch)
+        visible=[dict(x) for x in rows if mine(x)]
         reports=await qb_diagnostics39(c,visible,bool(user and user["is_admin"]))
         return {"configured":True,"reports":reports,"items":[{
             "problem":x.get("problem",""),"trackerWarning":x.get("trackerWarning",""),
@@ -11429,12 +11457,14 @@ def page_media_metadata(soup,html,url):
         paragraphs=[x for x in paragraphs if 100<=len(x)<=5000 and not re.search(r"(?:cookie|авторизац|зарегистр|права защищены)",x,re.I) and not seo_description(x)]
         if paragraphs:meta["overview"]=max(paragraphs,key=len)
     meta["overview"]=text(meta["overview"])[:2000]
+    if re.search(r"(?i)(?:rating|stars?[-_.]|logo|banner|favicon|sprite|avatar|screenshot|placeholder)",meta["poster"] or ""):
+        meta["poster"]=""
     if not meta["poster"]:
         images=[]
         for img in content.find_all("img"):
             src=img.get("data-src") or img.get("data-original") or img.get("src") or ""
             desc=" ".join([src,img.get("alt", "")," ".join(img.get("class") or [])]).lower()
-            if not src or re.search(r"logo|banner|avatar|smil|icon|thumbs|screenshot|реклам",desc):continue
+            if not src or re.search(r"logo|banner|avatar|smil|icon|thumbs|screenshot|реклам|rating|stars?[-_.]|рейтинг|sprite|badge|backdrop",desc):continue
             score=10 if re.search(r"poster|cover|постер|обложк|itemprop",desc) or img.get("itemprop")=="image" else 0
             images.append((score,-len(images),src))
         if images:meta["poster"]=max(images)[2]
@@ -12777,6 +12807,7 @@ async def torrent_upload(
     selected_url:str=Form(""),
     page_token:str=Form(""),
     media_year:str=Form(""),
+    media_original:str=Form(""),
 ):
     """Добавить торрент со страницы или файла с данными проекта для автоимпорта."""
     magnet=(magnet or "").strip()
@@ -12899,6 +12930,11 @@ async def torrent_upload(
 
         detected=None
         want_hash=_magnet_hash(magnet)
+        if content:
+            try:
+                from bencode2 import bdecode,bencode
+                want_hash=hashlib.sha1(bencode(bdecode(content)[b"info"])).hexdigest()
+            except Exception:pass
         for _ in range(8):
             await asyncio.sleep(1)
             try:
@@ -12941,6 +12977,8 @@ async def torrent_upload(
                  "downloading",datetime.now(timezone.utc).isoformat(),"",season_range_end(sn,season_to)))
             con.commit()
         family_mark_download(detected.get("hash"))
+        schedule_art45(detected.get("hash"),category,media_title or page_meta.get("title"),media_year or page_meta.get("year"),
+                       page_meta.get("originalTitle") or (media_original if isinstance(media_original,str) else ""))
     log_activity("torrent-upload",title,f"Категория: {category}"+("" if detected else " · задача пока не видна в очереди"),True)
     return {
         "ok":True,
@@ -13428,7 +13466,31 @@ async def download_action(hashes:str=Form(...),action:str=Form(...)):
         elif action=="recheck":
             r=await c.post(QBIT_URL+"/api/v2/torrents/recheck",data={"hashes":hashes})
         else: raise HTTPException(400,"Недоступное действие")
-        ok=r.status_code<300; log_activity("download-action",action,hashes[:120],ok)
+        ok=r.status_code<300
+        if ok:family_queue_snapshot47()
+        if ok and action in {"delete","delete-files"}:
+            targets={h.strip().lower() for h in hashes.split("|") if h.strip()}
+            for delay in (0,.15,.4,.8):
+                if delay:await asyncio.sleep(delay)
+                epoch=FAMILY_TORRENTS['epoch']
+                check=await c.get(QBIT_URL+"/api/v2/torrents/info",timeout=4)
+                check.raise_for_status()
+                try:rows=check.json()
+                except ValueError:return {"ok":False,"error":"Неполный ответ qBittorrent после удаления"}
+                if not isinstance(rows,list) or any(not isinstance(x,dict) or not x.get('hash') for x in rows):
+                    return {"ok":False,"error":"Не удалось проверить очередь после удаления"}
+                if not targets.intersection(str(x["hash"]).lower() for x in rows):
+                    if epoch!=FAMILY_TORRENTS["epoch"]:
+                        family_queue_snapshot47()
+                    else:family_queue_snapshot47(rows,epoch)
+                    with cache_db() as db:
+                        db.executemany("update download_jobs set status='removed' where lower(hash)=? and status='downloading'",[(h,) for h in targets])
+                        db.commit()
+                    break
+            else:
+                family_queue_snapshot47()
+                return {"ok":False,"error":"qBittorrent ещё не подтвердил удаление. Обновите очередь."}
+        log_activity("download-action",action,hashes[:120],ok)
         return {"ok":ok,"error":"" if ok else f"qBittorrent отклонил действие: HTTP {r.status_code}"}
     except httpx.HTTPError:
         return {"ok":False,"error":"Нет ответа от qBittorrent. Проверьте состояние задачи."}
@@ -15453,7 +15515,11 @@ async def site35(host,hint):
             mag=mag or next((m for m in links if web_url34(m) and urlsplit(m).path.lower().endswith('.torrent')),'')
             page=next((m for m in [field('guid'),field('link')] if web_url34(m) and urlsplit(m).hostname==host),base+path)
             if host=='nyaa.si' and not field('categoryId').startswith('1_'):continue
+            previous=len(rows)
             add(field('title'),page,mag,field('seeders'))
+            if len(rows)>previous and magnet34(mag):
+                asset=next((v for v in links if web_url34(v) and urlsplit(v).hostname==host and urlsplit(v).path.lower().endswith('.torrent')),None)
+                if asset:rows[-1]['metadataUrl46']=asset
         return rows
     query=quote_plus(name)
     path={'rutor.info':'/search/0/0/000/0/'+quote(name,safe=''),
@@ -15506,6 +15572,7 @@ def merge_direct38(rows):
     for x in rows:
         key=x['guid']
         target=found.setdefault(key,x)
+        if x.get('metadataUrl46'):target.setdefault('metadataUrl46',x['metadataUrl46'])
         target['sources']=list(dict.fromkeys([*(target.get('sources') or []),*(x.get('sources') or [x['indexer']])]))
     return list(found.values())
 
@@ -15580,27 +15647,51 @@ async def direct34(hint):
 
 
 async def web_grab34(payload,category,season,season_to):
-    """После выбора проверить публичный торрент и передать его хеш штатному клиенту."""
+    """Передать проверенное содержимое info, без внешних адресов из файла."""
+    import io
     from bencode2 import bdecode,bencode
     if time.time()-payload['checkedAt']>1800:raise HTTPException(409,'Откройте свежий список раздач')
     link=payload['guid'];magnet=magnet34(link)
-    if not magnet:
+    upload=None
+    metadata=payload.get('metadataUrl46')
+    if magnet and urlparse_host(payload.get('sourcePage') or '')=='anilibria.top':
+        metadata='https://anilibria.top/api/v1/anime/torrents/'+_magnet_hash(magnet)+'/file'
+    if not magnet or metadata:
+        link=metadata or link
         try:
             resp=await asyncio.wait_for(web_get34(link,4000000),12)
             if urlparse_host(str(resp.url))!=urlparse_host(link):raise ValueError()
             info=bdecode(resp.content)[b'info']
-            if info.get(b'private') or not info.get(b'pieces'):raise ValueError()
+            if info.get(b'private') or not info.get(b'pieces') or b'meta version' in info:raise ValueError()
+            if bencode(bdecode(resp.content))!=resp.content:raise ValueError()
+            if magnet and hashlib.sha1(bencode(info)).hexdigest()!=_magnet_hash(magnet):raise ValueError()
+            def component(raw):
+                label=raw.decode('utf-8')
+                if label in ('','.','..') or re.search(r'[\x00-\x1f/\\:]',label):raise ValueError()
+                return label
+            for key in (b'name',b'name.utf-8'):
+                if key in info:component(info[key])
+            for entry in [info,*info.get(b'files',[])]:
+                if b'l' in entry.get(b'attr',b'') or b'symlink path' in entry:raise ValueError()
+                for key in (b'path',b'path.utf-8'):
+                    if key in entry:
+                        if not entry[key]:raise ValueError()
+                        for part in entry[key]:component(part)
+                        if Path(component(entry[key][-1])).suffix.lower() in {'.exe','.scr','.bat','.cmd','.msi','.apk','.js','.ps1','.sh','.lnk','.com','.dmg','.vbs'}:raise ValueError()
             name=info.get(b'name.utf-8',info.get(b'name',b'')).decode('utf-8')
             files=[f[b'path'][-1].decode('utf-8') for f in info.get(b'files',[])] or [name]
             if not any(Path(f).suffix.lower() in {'.mp4','.mkv','.avi','.mov','.webm','.m4v','.ts','.mpeg','.ogv'} for f in files):raise ValueError()
             if any(Path(f).suffix.lower() in {'.exe','.scr','.bat','.cmd','.msi','.apk','.js','.ps1','.sh','.lnk','.com','.dmg','.vbs'} for f in files):raise ValueError()
             card=dict(title=payload['cardTitle'],originalTitle=payload['originalTitle'])
             if not release_relevance(name,_expected_title_sets(card),payload['cardYear'],category)['ok']:raise ValueError()
-            magnet='magnet:?xt=urn:btih:'+hashlib.sha1(bencode(info)).hexdigest()
+            upload=UploadFile(file=io.BytesIO(bencode({b'info':info})),filename="release.torrent")
+            magnet=''
+        except (httpx.HTTPError,asyncio.TimeoutError):
+            if not magnet:raise HTTPException(502,'Источник не отдал файл раздачи.')
         except Exception:raise HTTPException(422,'Публичный торрент не прошёл проверку. Выберите другой вариант.')
-    return await torrent_upload(file=None,magnet=magnet,page_url='',category=category,
+    return await torrent_upload(file=upload,magnet=magnet,page_url='',category=category,
         media_title=payload['cardTitle'],season=season,season_to=season_to,paused='0',
-        selected_url='',page_token='',media_year=payload['cardYear'])
+        selected_url='',page_token='',media_year=payload['cardYear'],media_original=payload.get('originalTitle',''))
 
 
 @app.get('/api/assistant/releases')
@@ -15958,27 +16049,94 @@ _TASKS37={}
 FAMILY_USER_POSTS.add('/api/assistant/task')
 
 
+_BAD_COVER45=re.compile(r"(?i)(?:^|[./_?&=-])(?:rating[s]?|votes?|stars?|avatar|logo|badges?|sprite|favicon|placeholder|banner|screen(?:shot)?s?|fanart|backdrop|no[-_]?poster|кадр|рейтинг)(?:[./_?&=-]|$)")
+_COVER_SLOTS45=asyncio.Semaphore(3)
+
+
+def poster_score45(file,wide=False):
+    """Декодировать только ограниченные растровые форматы. Оценивать реальный размер, не URL."""
+    from PIL import Image,ImageStat,ImageFilter
+    try:
+        if isinstance(file,bytes):
+            if not 0<len(file)<=8388608:return 0
+            from io import BytesIO
+            file=BytesIO(file)
+        elif file.is_symlink() or not 0<file.stat().st_size<=8388608:return 0
+        with Image.open(file,formats=("JPEG","PNG","WEBP")) as im:
+            w,h=im.size
+            if w*h>16000000 or getattr(im,"is_animated",False):return 0
+            if wide:
+                if w<800 or h<400 or not 1.4<=w/h<=3.5:return 0
+            elif w<300 or h<425 or not .55<=w/h<=.81:return 0
+            im.thumbnail((120,180))
+            if "A" in im.getbands() and ImageStat.Stat(im.getchannel("A")).mean[0]<215:return 0
+            gray=im.convert("L")
+            spread=ImageStat.Stat(gray).stddev[0]
+            edges=gray.filter(ImageFilter.FIND_EDGES)
+            detail=ImageStat.Stat(edges.crop((2,2,gray.width-2,gray.height-2))).mean[0]
+            if spread<10 or detail<2:return 0
+            if wide:return 40+min(w,1920)/40+min(detail,30)/3-abs(w/h-16/9)*10
+            return round(40+min(w,1200)/30+min(detail,35)/3+min(spread,60)/6-abs(w/h-2/3)*85,2)
+    except Exception:return 0
+
+
+async def cover_candidate45(url,wide=False):
+    """Отклонить значки и кадры до постоянного сохранения."""
+    url=str(url or "")
+    if not wide and _BAD_COVER45.search(url):return 0,""
+    async with _COVER_SLOTS45:
+        try:
+            if re.fullmatch(r"/api/jellyfin-image/[a-zA-Z0-9-]{1,64}",url):
+                image=await asyncio.wait_for(jellyfin_image(url.split("/")[-1],alt=""),6)
+                score=await asyncio.to_thread(poster_score45,image.body)
+                return (score,url) if score else (0,"")
+            if url.startswith(PIN_PREFIX):response=pinned_poster(url[len(PIN_PREFIX):])
+            elif web_url34(url):response=await asyncio.wait_for(artwork(url),8)
+            else:return 0,""
+            score=await asyncio.to_thread(poster_score45,Path(response.path),wide)
+            return (score,url) if score else (0,"")
+        except (HTTPException,OSError,asyncio.TimeoutError,httpx.HTTPError,ValueError):return 0,""
+
+
+async def best_cover45(cards,wide=False):
+    """Сравнить до четырёх независимых вариантов; сохранить только победителя."""
+    field="backdrop" if wide else "poster"
+    urls=list(dict.fromkeys(x[field] for x in cards if x.get(field) and x.get("poster")!=x.get("backdrop")))[:4]
+    ranked=await asyncio.gather(*(cover_candidate45(u,wide) for u in urls))
+    for score,url in sorted(ranked,key=lambda pair:-pair[0]):
+        if not score:continue
+        pinned=await pin37(url)
+        if pinned:return pinned,score
+    return "",0
+
+
 def library_art37(db,items):
-    """Дополнить только пустые поля без перезаписи ручных данных."""
+    """Применять проверенную замену только к прежней автоматической картинке."""
     if not items:return
     lookup={r['path']:r for r in db.execute('select * from art37')}
+    replacements={r['path']:r for r in db.execute('select * from poster45')}
     for x in items:
         r=lookup.get(str(x.get('path') or '').rstrip('/'))
         if not r or r['kind']!=x.get('kind') or words36(r['title'])!=words36(x.get('title')):continue
         if x.get('year') and str(x['year'])!=r['year']:continue
+        override=replacements.get(r['path'])
         if not x.get('poster') and r['poster']:x['poster']=r['poster']
+        elif (override and not x.get('manualMetadata') and x.get('poster')==override['previous']
+              and r['poster']==override['chosen'] and (CACHE_DB.parent/'library-posters'/Path(r['poster']).name).is_file()):
+            x['poster']=r['poster']
         if (not x.get('overview') or str(x['overview']).startswith('Локальная медиатека')) and r['overview']:x['overview']=r['overview']
         if r['wide']:x['backdrop']=r['wide']
 
 
 def exact_art37(cards,title,year,kind):
     """Ни похожие названия, ни один год без названия не служат идентификатором."""
-    allowed={'movies':('TMDB','Киноафиша'),'anime':('AniLiberty','AniList','TMDB'),'tv':('TVmaze','TMDB','Киноафиша')}
+    allowed={'movies':('TMDB','Киноафиша','Кинопоиск'),'anime':('AniLiberty','AniList','TMDB'),'tv':('TVmaze','TMDB','Киноафиша','Кинопоиск')}
     if not year or not words36(title):return []
     matched=[]
     for c in cards:
         src=c.get('source')
         if src not in allowed[kind] or str(c.get('year') or '')!=year:continue
+        if src=='Кинопоиск' and c.get('mediaKind')!=kind:continue
         if src=='Киноафиша' and (kind=='tv')!=('/series/' in c.get('url','')):continue
         if words36(title) not in (words36(c.get('title')),words36(c.get('originalTitle'))):continue
         matched.append(c)
@@ -16050,14 +16208,34 @@ async def anime_frame37(card):
     return ''
 
 
-async def art_data37(title,year,kind,path='',audit=False,quick=False):
+async def extra_images45(exact):
+    """Только обложки и фоны конкретного подтверждённого сериала TVmaze."""
+    show=next((str(x.get('externalId')) for x in exact if x.get('source')=='TVmaze'),"")
+    if not show.isdigit():return []
+    try:
+        async with external_async_client(5) as client:
+            response=await client.get(f'https://api.tvmaze.com/shows/{show}/images')
+            rows=response.raise_for_status().json()
+        out=[]
+        for kind,field in (("poster","poster"),("background","backdrop")):
+            matches=[x for x in rows if x.get("type")==kind and (x.get("resolutions") or {}).get("original")]
+            matches.sort(key=lambda x:(bool(x.get("main")),int(x["resolutions"]["original"].get("width") or 0)),reverse=True)
+            out.extend({field:x["resolutions"]["original"]["url"]} for x in matches[:2])
+        return out
+    except (ValueError,TypeError,AttributeError,KeyError,httpx.HTTPError,asyncio.TimeoutError):return []
+
+
+async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''):
     """Подобрать обложку вместе с фоном и не повторять внешний запрос чаще раза в сутки."""
     images=[];poster='';overview='';reason='';row=None;video=None
     if path:
         with cache_db() as db:
-            row=db.execute('select kind,path,title,year,poster,overview from library_cache where path=? and has_file=1',(path,)).fetchone()
+            row=db.execute('select kind,path,title,year,poster,overview,extra_json from library_cache where path=? and has_file=1',(path,)).fetchone()
             if not row:raise HTTPException(404,'Тайтл не найден')
-            current=dict(row);apply_manual_meta(current);player_restore_cards(db,[current]);library_art37(db,[current])
+            current=row_media(row);apply_manual_meta(current);player_restore_cards(db,[current]);library_art37(db,[current])
+            alias=str(current.get("originalTitle") or "").strip()
+            if not current.get("manualMetadata") and 0<len(alias)<=150 and words36(alias)!=words36(current.get("title")) and not re.search(r"[/:\\]",alias):
+                original=alias
             title=current['title'];year=str(current.get('year') or '');kind=row['kind']
             poster=current.get('poster') or '';overview=current.get('overview') or ''
         if overview.startswith('Локальная медиатека'):overview=''
@@ -16071,7 +16249,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False):
                 video=next((x for x in listing['items'] if x['video'] and x['size'] and not re.search(r'(?i)\b(sample|trailer|тизер|трейлер)\b',x['name']) and safe_media_path(Path(x['path']))),None)
             except (OSError,HTTPException):pass
     if not title:raise HTTPException(400,'Нужно название')
-    key='art37:'+hashlib.sha256(json.dumps([title,year,kind],ensure_ascii=False).encode()).hexdigest()
+    key='art45:'+hashlib.sha256(json.dumps([title,year,kind,original],ensure_ascii=False).encode()).hexdigest()
     saved,age=_api_cache_read(key)
     if quick:
         if video:images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
@@ -16081,13 +16259,20 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False):
             saved,age=_api_cache_read(key)
             if not saved or age is None or age>=timedelta(days=1):
                 candidates=await card_sources31(title,kind,year) if year else {'items':[]}
-                exact=exact_art37(candidates['items'],title,year,kind)
+                cards=list(candidates['items'])
+                if original and year:
+                    alt=await card_sources31(original,kind,year)
+                    for card in alt['items']:
+                        if words36(original) in (words36(card.get('title')),words36(card.get('originalTitle'))):
+                            cards.append(dict(card,originalTitle=title))
+                exact=exact_art37(cards,title,year,kind)
                 best=next((x for x in exact if x.get('poster')),{})
-                wide=next((x['backdrop'] for x in exact if x.get('backdrop') and x['backdrop']!=x.get('poster')),None)
-                async def wide37():
-                    return await pin37(wide or await anime_frame37(best))
-                thumb,banner=await asyncio.gather(pin37(best.get('poster')),wide37())
-                saved=dict(poster=thumb,wide=banner,overview=next((x['overview'] for x in exact if x.get('overview')),''),
+                options=exact+await extra_images45(exact)
+                if not any(c.get('backdrop') for c in options) and kind=='anime':
+                    options.append({'backdrop':await anime_frame37(best)})
+                (thumb,quality),(banner,_)=await asyncio.gather(best_cover45(options),best_cover45(options,True))
+                if banner and thumb==banner:banner=''
+                saved=dict(poster=thumb,quality=quality,wide=banner,overview=next((x['overview'] for x in exact if x.get('overview')),''),
                            verified=bool(exact),reason='' if exact else 'Нет однозначного совпадения названия, года и раздела')
                 _api_cache_write(key,saved)
     if saved.get('wide') and saved['wide'] not in images:images.append(saved['wide'])
@@ -16095,17 +16280,32 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False):
         images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
     changed=False
     if row:
+        candidate=saved.get('poster') or ''
+        # Не отправлять локальные пути в сеть, не затирать выбор пользователя.
+        replace=False
+        if candidate and poster and poster!=candidate and not current.get('manualMetadata') and (
+                poster.startswith((PIN_PREFIX,"/api/jellyfin-image/")) or web_url34(poster)):
+            old_score,_=await cover_candidate45(poster)
+            replace=not old_score or saved.get('quality',0)>old_score+12
         with cache_db() as db:
             prev=db.execute('select * from art37 where path=?',(path,)).fetchone()
             before=dict(prev) if prev and prev['title']==title and prev['year']==year and prev['kind']==kind else {}
             data={k:saved.get(k) or before.get(k) or '' for k in ('poster','wide','overview')}
-            changed=bool((not poster and data['poster'] and not before.get('poster')) or (not overview and data['overview'] and not before.get('overview')) or (data['wide'] and not before.get('wide')))
+            if poster and not replace and before.get('poster'):data['poster']=before['poster']
+            if replace:
+                prior=db.execute('select previous,chosen from poster45 where path=?',(path,)).fetchone()
+                original=prior['previous'] if prior and prior['chosen']==poster else poster
+                db.execute('insert or replace into poster45 values(?,?,?)',(path,original,candidate))
+                poster=candidate
+            changed=bool(replace or (not poster and data['poster'] and not before.get('poster')) or (not overview and data['overview'] and not before.get('overview')) or (data['wide'] and not before.get('wide')))
             if any(data.values()) and (not before or changed):
                 db.execute('insert or replace into art37 values(?,?,?,?,?,?,?)',(path,kind,title,year,data['poster'],data['wide'],data['overview']))
             if not images and data['wide']:images.append(data['wide'])
             poster=poster or data['poster'];overview=overview or data['overview']
         reason=saved.get('reason') or ''
-        if not poster:reason=reason or 'Не найдена обложка'
+        if not poster:reason=reason or 'Не найдена вертикальная обложка подходящего качества'
+        elif not candidate and not current.get('manualMetadata') and audit:
+            reason=reason or 'Нет проверенного постера для замены'
         if not overview:reason=reason or 'Не хватает описания'
         folder_year=_fs_library_year(Path(path).name)
         if folder_year and year and str(folder_year)!=year:reason='Год папки отличается от года карточки'
@@ -16125,6 +16325,66 @@ async def art37(path:str=Query('',max_length=4096),title:str=Query('',max_length
     """Сервер никогда не принимает произвольный URL картинки от этого маршрута."""
     if kind not in _KINDS36:raise HTTPException(400,'Неизвестный раздел')
     return await art_data37(title,year,kind,path.rstrip('/'),quick=quick)
+
+
+_DOWNLOAD_ART45={}
+
+
+def schedule_art45(h,kind,title,year='',original=''):
+    """Запустить после фиксации задачи, не передавая провайдерам хеш и ссылку раздачи."""
+    title=str(title or '').strip()
+    if not h or kind not in _KINDS36 or len(title)>180 or re.search(r'[/\\?=]|magnet|https?\b',title,re.I):return
+    if h in _DOWNLOAD_ART45:return
+    async def work():
+        try:
+            await asyncio.wait_for(download_art45(h,kind,title,year,original),75)
+        except Exception as exc:
+            print("Подбор постеров: "+type(exc).__name__,file=sys.stderr)
+        finally:_DOWNLOAD_ART45.pop(h,None)
+    _DOWNLOAD_ART45[h]=asyncio.create_task(work())
+
+
+async def download_art45(h,kind,title,year,original):
+    """Не перезаписывать ручные карточки, описание и источник раздачи."""
+    with cache_db() as db:
+        job=db.execute("select * from download_jobs where hash=? and kind=?",(h,kind)).fetchone()
+        if not job:return
+        before=dict(db.execute("select * from download_meta where hash=?",(h,)).fetchone() or {})
+    release=str(job["release_title"] or "")
+    year=_fs_library_year(str(before.get("year") or year or release))
+    if not year:return
+    if not title:
+        # Из имени файла берём только название до года, сезона или технических тегов.
+        title=re.split(r"(?i)\b(?:19\d{2}|20\d{2}|s\d{1,2}(?:e\d+)?|сезон|\d{3,4}p|web[- ]?dl|bluray)\b",release.replace("."," ").replace("_"," "))[0]
+        title=re.sub(r"\[[^]]*\]"," ",title).strip(" .-()")
+        if not title or len(title)>150 or re.search(r"[/\\?=@&]|magnet|https?\b|[a-f0-9]{28}",title,re.I):return
+    original=str(original or '').strip()
+    if len(original)>150 or re.search(r'[/\\:?=&]',original) or words36(original)==words36(title):original=''
+    result=await art_data37(title,year,kind,original=original)
+    cover=result.get('poster') or ''
+    banner=result.get('backdrop') or ''
+    if not cover and not banner:return
+    previous=before.get("poster") or ""
+    if previous and cover:
+        score,_=await cover_candidate45(previous)
+        other,_=await cover_candidate45(cover)
+        if score and other<=score+12:cover=previous
+    with cache_db() as db:
+        db.execute('begin immediate')
+        now=db.execute("select * from download_jobs where hash=? and kind=?",(h,kind)).fetchone()
+        if not now or now["status"]=="removed" or job["media_title"]!=now["media_title"]:return
+        if dict(db.execute("select * from download_meta where hash=?",(h,)).fetchone() or {})!=before:return
+        db.execute("insert or ignore into download_meta(hash,title,year,created_at) values(?,?,?,?)",
+                   (h,title,year,datetime.now(timezone.utc).isoformat()))
+        db.execute("""update download_meta set poster=coalesce(nullif(?,''),poster),
+            year=coalesce(nullif(year,''),?),overview=coalesce(nullif(overview,''),?) where hash=?""",
+            (cover,year,result.get('overview') or '',h))
+        row=db.execute("select payload from download_card_details where hash=?",(h,)).fetchone()
+        details=_json_dict(row[0]) if row else {}
+        if banner:details["backdrop"]=banner
+        if cover:details["pickedPoster"]=cover
+        db.execute("insert or replace into download_card_details values(?,?)",(h,json.dumps(details,ensure_ascii=False)))
+        db.commit()
 
 
 async def audit37(uid,kinds,report):
