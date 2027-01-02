@@ -2052,3 +2052,49 @@ dialog.search42 :focus-visible{outline:3px solid #ffce84;outline-offset:2px;box-
 }
 #downloads .dlV18>*{min-width:0;overflow-wrap:anywhere}
 @media(max-width:600px){#downloads .dlV18 .dlActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#downloads .dlV18 .dlActions button{min-width:0;white-space:normal}#downloads .dlActions .deleteDlFiles{grid-column:1/-1}}
+
+/* Search and command share the field, not the action. */
+dialog.search42 .mode46{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#100f0ecc;border-radius:18px;justify-self:center;width:min(100%,410px)}
+dialog.search42 .mode46 button{border:0;border-radius:14px;background:transparent;color:#cec7bd;padding:6px;max-width:none}
+dialog.search42 .mode46 [aria-pressed=true]{color:#ffdcaa;background:#453729;font-weight:700}
+dialog.search42 main form{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center}
+dialog.search42 main form .suggest36{grid-row:2;grid-column:1/-1}
+dialog.search42 main form button.primary{grid-row:1;grid-column:2;padding-inline:14px;height:52px;border-radius:16px}
+dialog.search42 .extras46{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+dialog.search42 .extras46>*{background:transparent;color:#e3dbcf;border:1px solid #ffffff24;border-radius:14px;padding:8px 12px}
+dialog.search42 .extras46 option{background:#24211f;color:white}
+dialog.search42 [hidden]{display:none!important}
+dialog.search42 .tasks37{display:grid;gap:12px;border:0}
+dialog.search42 .tasks37 small,.vision46 small{color:#c8beb0;line-height:1.55}
+.vision46{display:grid;gap:8px;padding:14px;margin:12px 0;background:#292622;border-radius:16px}
+.vision46 label{display:flex;align-items:center;gap:10px}
+@media(max-width:440px){
+ dialog.search42 main form button.primary{padding-inline:10px;font-size:14px}
+ dialog.search42 main form input[type=search]{padding-inline:10px;font-size:16px}
+}
+
+/* Search previews: readable title, art and one action. */
+dialog.search42 .hits32 article.result51{position:relative;isolation:isolate;overflow:hidden;min-height:180px;background:linear-gradient(145deg,#2c2823,#201e1c);grid-template-columns:clamp(82px,10vw,112px) minmax(0,1fr);transition:border-color .16s ease,background-color .16s ease,box-shadow .16s ease}
+dialog.search42 .resultArt51{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:#27231f}
+dialog.search42 .resultArt51 img{width:100%;height:100%;object-fit:cover;opacity:.34;mask-image:linear-gradient(90deg,transparent 12%,#000 85%)}
+dialog.search42 .resultArt51 .posterStub{display:none}
+dialog.search42 .resultCover51{overflow:hidden;box-shadow:0 10px 24px #0005;border:1px solid #fff2}
+dialog.search42 .resultCover51 img{width:100%;aspect-ratio:2/3;object-fit:cover}
+dialog.search42 .resultInfo51 b{display:block;color:#fffbf5}
+dialog.search42 .resultInfo51 .resultMeta51{color:#e2c29b;font-size:13px;font-weight:600}
+dialog.search42 .resultDescription51{color:#e3ddd5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+dialog.search42 .resultBadge51{display:inline-block;width:fit-content;padding:3px 8px;margin:0 0 5px;border-radius:20px;background:#1a493b;color:#b1f2c8;font-size:12px}
+dialog.search42 .result51 button{display:inline-flex;align-items:center;gap:12px}
+dialog.search42 .result51 button span{font-size:20px;line-height:1}
+dialog.search42 .result51:focus-within{box-shadow:inset 0 0 0 1px #efc88d}
+#grabFailure51:not([hidden]){padding:10px 14px;border:1px solid #d8646477;border-radius:12px;color:#ffd2d2;background:#6c18163d;overflow-wrap:anywhere;line-height:1.55}
+@media(min-width:1500px){dialog.search42 .hits32 article.result51{grid-template-columns:clamp(112px,8vw,148px) minmax(0,1fr)}dialog.search42 .resultInfo51 .resultMeta51{font-size:17px}}
+@media(max-width:440px){dialog.search42 .resultDescription51{-webkit-line-clamp:2}dialog.search42 .hits32 article.result51{min-height:150px}}
+@media(prefers-reduced-motion:reduce){dialog.search42 *,dialog.search42 *::before,dialog.search42 *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.sites38{max-height:none;overflow:visible;border:1px solid #ffffff19;border-radius:12px;padding:8px 12px;margin:6px 0}
+.sites38 summary{font-size:13px;font-weight:600;line-height:1.55}
+.sites38 p{font-size:12px;line-height:1.35;margin:5px 0;overflow-wrap:anywhere}
+.complete51{color:#b4edc7;font-weight:650;font-size:13px;line-height:1.45}
+.seasonMap .seasonActions button{width:auto;min-height:44px;font-size:13px;padding:8px 12px}
+.seasonMap .seasonActions button:disabled{opacity:.42;cursor:not-allowed}
+@media(max-width:600px){.seasonMap .detailSubHead{display:grid;align-items:start;gap:8px}.seasonMap .seasonActions{gap:6px}.seasonMap .seasonActions button{flex:1 1 130px;max-width:none}.seasonGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}}

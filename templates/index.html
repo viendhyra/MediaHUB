@@ -658,7 +658,7 @@ document.getElementById('accountLoginForm').onsubmit=async e=>{e.preventDefault(
 </nav>
 
 <div id="mediaModal" class="modal hidden"><div class="detailbox"><button id="closeMedia" class="closeBtn" aria-label="Закрыть"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><div id="mediaDetail"></div></div></div>
-<div id="releaseModal" class="modal hidden"><div class="modalbox"><button id="closeRelease" class="closeBtn" aria-label="Закрыть"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><h2>Скачать релиз</h2><div id="grabScope" class="grabScope"></div><div id="grabSeasons" class="seasonRange" hidden><label>Сезоны с<input id="grabSeasonFrom" type="number" min="0" max="200" inputmode="numeric"></label><label>по<input id="grabSeasonTo" type="number" min="0" max="200" inputmode="numeric"></label><small>Несколько сезонов в раздаче MediaHub разложит сам — по папкам и номерам в именах файлов. Диапазон нужен, если номеров нет: тогда папки раздачи по порядку станут сезонами «с» — «по».</small></div><div id="releaseDetail"></div><label>Куда скачать</label><select id="grabCategory"><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option><option value="manual">Вручную</option></select><div class="grabHint">После завершения MediaHub сам переместит файлы в библиотеку и удалит задачу из qBittorrent.</div><button id="grabBtn" class="primary wide">Начать загрузку</button></div></div>
+<div id="releaseModal" class="modal hidden"><div class="modalbox"><button id="closeRelease" class="closeBtn" aria-label="Закрыть"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><h2>Скачать релиз</h2><div id="grabScope" class="grabScope"></div><div id="grabSeasons" class="seasonRange" hidden><label>Сезоны с<input id="grabSeasonFrom" type="number" min="0" max="200" inputmode="numeric"></label><label>по<input id="grabSeasonTo" type="number" min="0" max="200" inputmode="numeric"></label><small>Несколько сезонов в раздаче MediaHub разложит сам — по папкам и номерам в именах файлов. Диапазон нужен, если номеров нет: тогда папки раздачи по порядку станут сезонами «с» — «по».</small></div><div id="releaseDetail"></div><label>Куда скачать</label><select id="grabCategory"><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option><option value="manual">Вручную</option></select><div class="grabHint">После завершения MediaHub сам переместит файлы в библиотеку и удалит задачу из qBittorrent.</div><p id="grabFailure51" role="alert" hidden></p><button id="grabBtn" class="primary wide">Начать загрузку</button></div></div>
 <div id="importModal" class="modal hidden"><div class="modalbox"><button id="closeImport" class="closeBtn" aria-label="Закрыть"><svg class="mhIcon" aria-hidden="true"><use href="#ic-close"/></svg></button><h2 id="modalTitle"></h2><input type="hidden" id="importPath"><input type="hidden" id="importType"><label>Раздел</label><select id="importKind"><option value="movies">Фильм</option><option value="tv">Сериал</option><option value="anime">Аниме</option></select><label>Название</label><input id="importTitle"><label>Сезон</label><input id="importSeason" type="number" min="1" value="1"><label>По сезон <small>(если в папке несколько сезонов)</small></label><input id="importSeasonTo" type="number" min="0" value="0"><div class="moveHint" id="importHint">Будет выполнено перемещение без копирования. Исходная папка/файл исчезнет из загрузок.</div><button id="doImport" class="primary wide">Переместить в библиотеку</button></div></div>
 <div id="toast" class="toast"></div>
 
@@ -849,7 +849,7 @@ function suggest36(input,scope,onPick,inside=false){
  function choose(i){let item=items[i];if(!item)return;close();input.value=item.title;onPick(item)}
  input.addEventListener("input",()=>{
   close();let q=input.value.trim(),rev=revision;
-  if(q.length<2||q.length>160)return;
+  if(q.length<2||q.length>160||!scope())return;
   timer=setTimeout(async()=>{
    if(!input.isConnected||rev!==revision)return;
    controller=new AbortController();
@@ -916,17 +916,17 @@ async function visuals37(box,x){
 }
 /** Только предварительно определённые действия, текст не исполняется как код. */
 function tasks37(d,m,q){
- const host=document.createElement("details");host.className="tasks37";
- host.innerHTML='<summary>Задачи помощника</summary><small>Проверка ищет изображения и описания по названию и году. Помощник сравнит вертикальные постеры и заменит слабые автоматические обложки. Ручной выбор сохранится.</small><div class="mrow"><button>Проверить карточки фильмов</button><button>Проверить все обложки</button><button>Собрать коллекции</button><button>Отключить автоколлекции</button></div><div role="status"></div><div class="review37"></div>';
+ const host=document.createElement("section");host.className="tasks37";host.hidden=true;
+ host.innerHTML='<div role="status"></div><div class="review37"></div><div class="samples38"><button>Наведи порядок</button><button>Проверь обложки сериалов</button><button>Собери коллекции</button></div><details><summary>Другие команды</summary><div class="mrow"><button>Проверить карточки фильмов</button><button>Проверить все обложки</button><button>Отключить автоколлекции</button></div></details><small>Выберите пример или напишите команду и нажмите «Выполнить». Ручные обложки сохранятся.</small>';
  m.querySelector("form").after(host);
  const status=host.querySelector('[role=status]'),list=host.querySelector(".review37");let timer=0,seq=0,refreshAfter=false;
  async function run(cmd){
   if(cmd)refreshAfter=true;
-  clearTimeout(timer);const ticket=++seq;host.open=true;status.textContent="Проверяю…";
+  clearTimeout(timer);const ticket=++seq;status.textContent="Проверяю…";list.replaceChildren();
   try{
    const data=await read32("/api/assistant/task",cmd?{q:cmd}:null);
    if(!d.open||seq!==ticket)return;
-   status.textContent=data.message;list.replaceChildren();
+   status.textContent=data.message+(data.running&&data.total?" · "+data.checked+" из "+data.total:"");list.replaceChildren();
    if(data.titles?.length){let p=document.createElement("p");p.textContent=data.titles.join(" · ");list.append(p)}
    for(let x of data.review||[]){
     let b=document.createElement("button");b.type="button";b.textContent=x.title+" · "+x.reason;
@@ -937,15 +937,15 @@ function tasks37(d,m,q){
      d.close();cardPicker31(card)
     }catch(e){b.disabled=false;status.textContent=e.message}};list.append(b)
    }
-   if(data.running)timer=setTimeout(()=>{if(host.open&&d.open)run()},2400);
+   if(data.running)timer=setTimeout(()=>{if(!host.hidden&&d.open)run()},2400);
    else if(refreshAfter&&libraryMode){refreshAfter=false;loadLibraryCached()}
   }catch(e){if(seq===ticket)status.textContent=e.message}
  }
- host.querySelectorAll("button").forEach(b=>b.onclick=()=>run(b.textContent));
- host.ontoggle=()=>{if(host.open&&(!status.textContent||status.textContent.includes("Проверено:")))run()};
- d.addEventListener("close",()=>clearTimeout(timer),{once:true});
- return text=>{if(!/^(проверь|проверить|найди|найти|собери|собрать|отключить|обновить|обнови)\s/i.test(text)||!/(карточ|облож|постер|коллекци[июяй]|картинк|тайл)/i.test(text))return false;
- run(text);return true}
+ host.querySelectorAll("button").forEach(b=>b.onclick=()=>{q.value=b.textContent;q.focus()});
+ function cancel(){clearTimeout(timer);seq++}
+ d.addEventListener("close",cancel,{once:true});
+ return {run,cancel}
+
 }
 document.addEventListener("keydown",e=>{
  if(e.key.toLowerCase()==="k"&&(e.ctrlKey||e.metaKey)&&!e.altKey&&window.mediahubAccount){
@@ -985,48 +985,116 @@ function remote42(d){
 function assistant32(value="",section="all",provider=""){
  const [d,m]=panel32("Поиск и команды");
  d.classList.add("search42");d.setAttribute("aria-label","Поиск и команды");remote42(d);
- m.innerHTML='<form><input type="search" maxlength="160" placeholder="Название, сюжет или команда" enterkeyhint="search" aria-label="Название" required><div class="mrow"><select aria-label="Раздел"><option value="all">Все разделы</option><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button class="primary">Найти</button><button type="button" id="track32">Мои серии</button></div></form><details><summary>Поиск в интернете с GPT</summary><p>Только ваш запрос отправляется в OpenAI. Используется лимит привязанной подписки ChatGPT.</p><button id="web32">Спросить GPT</button></details><div role="status"></div><div class="hits32"></div><div class="releases32"></div>';
- const f=m.querySelector("form"),q=f.querySelector("input"),k=f.querySelector("select"),h=m.querySelector(".hits32"),r=m.querySelector(".releases32"),p=m.querySelector('[role=status]');
- q.value=value;k.value=["movies","tv","anime"].includes(section)?section:"all";q.focus();let seq=0;
- const doTask=tasks37(d,m,q);
- const tools=document.createElement("div");tools.className="tools42";f.after(tools);
- const taskBox=m.querySelector(".tasks37"),gptBox=m.querySelector("#web32").closest("details");
- taskBox.querySelector("summary").textContent="Команды";
- gptBox.querySelector("summary").textContent="ChatGPT";
- tools.append(m.querySelector("#track32"),taskBox,gptBox);
- for(const box of [taskBox,gptBox])box.addEventListener("toggle",()=>{if(box.open){(box===taskBox?gptBox:taskBox).open=false;box.scrollIntoView({block:"nearest"})}});
-
- const samples=document.createElement("div");samples.className="samples38";
- for(const text of ["Новые корейские сериалы","Старый фильм про путешествия во времени"]){
-  const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=()=>{q.value=text;k.value="all";f.requestSubmit()};samples.append(b)
+ m.innerHTML=`<nav class="mode46" aria-label="Режим ввода"><button aria-pressed="true">Поиск</button><button aria-pressed="false">Команда</button></nav>
+ <form><input type="search" maxlength="160" placeholder="Название или сюжет" enterkeyhint="search" aria-label="Название или сюжет" required><button class="primary">Найти</button></form>
+ <div role="status"></div><div class="hits32"></div><div class="releases32"></div>
+ <div class="extras46"><select aria-label="Раздел"><option value="all">Все разделы</option><option value="movies">Фильмы</option><option value="tv">Сериалы</option><option value="anime">Аниме</option></select><button type="button" id="track32">Мои серии</button></div>`;
+ const f=m.querySelector("form"),q=f.querySelector("input"),k=m.querySelector("select"),h=m.querySelector(".hits32"),r=m.querySelector(".releases32"),p=m.querySelector('[role=status]');
+ const extra=m.querySelector(".extras46"),[find,act]=m.querySelectorAll(".mode46 button"),submit=f.querySelector("button");
+ q.value=value;k.value=["movies","tv","anime"].includes(section)?section:"all";q.focus();
+ const tasks=tasks37(d,m,q),box=m.querySelector(".tasks37");
+ let seq=0,command=false,timer,request,lastSearch=value,lastCommand="",hintChosen=false;
+ const looksLikeCommand=()=>/^(?:пожалуйста\s+)?(?:(?:наведи|навести|наведем|сделай|сделать)\s+поряд|(?:проверь|проверить|собери|собрать|обновить|обнови|отключить)\s+.*(?:карточ|облож|постер|коллекци|картинк|тайтл))/i.test(q.value.trim());
+ const stopHints=suggest36(q,()=>command||looksLikeCommand()?null:k.value,y=>{k.value=y.kind;hintChosen=true;f.requestSubmit()},true);
+ function reset(){
+  clearTimeout(timer);request?.abort();stopHints();seq++;h.replaceChildren();r.replaceChildren();p.textContent="";
+  extra.hidden=command||!!q.value.trim()
  }
- tools.after(samples);
- const stopHints=suggest36(q,()=>k.value,y=>{k.value=y.kind;f.requestSubmit()},true);
- d.addEventListener("close",()=>{seq++;stopHints()},{once:true});
- function start(){taskBox.open=false;gptBox.open=false;samples.hidden=true;h.replaceChildren();r.replaceChildren();p.textContent="Ищу…";return ++seq}
- function card(x,label,click){
-  let row=document.createElement("article");row.innerHTML='<div>'+posterImg(x.poster,x.title)+'</div><div><b>'+esc(x.title)+'</b><p>'+esc(label)+'</p></div><button>Открыть</button>';
+ d.addEventListener("close",reset,{once:true});
+ function start(){reset();p.textContent="Ищу…";extra.hidden=true;return seq}
+ function mode(next){
+  if(command===next){q.focus();return}
+  if(command)lastCommand=q.value;else if(looksLikeCommand()){lastCommand=q.value;lastSearch=""}else lastSearch=q.value;
+  command=next;find.setAttribute("aria-pressed",String(!next));act.setAttribute("aria-pressed",String(next));
+  q.maxLength=next?240:160;q.value=next?lastCommand:lastSearch;q.placeholder=next?"Что сделать?":"Название или сюжет";
+  q.setAttribute("aria-label",q.placeholder);q.enterKeyHint=next?"go":"search";submit.textContent=next?"Выполнить":"Найти";
+  box.hidden=!next;reset();q.focus();
+  if(next)tasks.run();else{tasks.cancel();if(q.value.trim())timer=setTimeout(()=>search(false),620)}
+ }
+ find.onclick=()=>mode(false);act.onclick=()=>mode(true);
+ function card(x,label,click,inLibrary=false){
+  const row=document.createElement("article");
+  row.className="result51";
+  const art=x.backdrop&&x.backdrop!==x.poster?'<div class="resultArt51" aria-hidden="true">'+posterImg(x.backdrop,"")+'</div>':"";
+  row.innerHTML='<div class="resultCover51">'+posterImg(x.poster,x.title)+'</div><div class="resultInfo51">'+(inLibrary?'<small class="resultBadge51">В библиотеке</small>':'')+'<b>'+esc(x.title)+'</b><p class="resultMeta51">'+esc(label)+'</p>'+(x.overview?'<p class="resultDescription51">'+esc(String(x.overview).slice(0,250))+'</p>':'')+'</div><button>Открыть <span aria-hidden="true">›</span></button>'+art;
   const open=row.querySelector("button");open.onclick=click;open.setAttribute("aria-label","Открыть: "+x.title);
   row.onclick=e=>{if(!e.target.closest("button")&&!window.getSelection()?.toString())open.click()};
   h.append(row)
  }
  m.querySelector("#track32").onclick=async()=>{
-  let n=start();try{let x=await read32("/api/episodes");if(n!==seq)return;p.textContent=x.items.length?"Отслеживаются":"Откройте сериал в библиотеке → «Следить за сериями»";
+  let n=start();extra.hidden=false;try{let x=await read32("/api/episodes");if(n!==seq)return;p.textContent=x.items.length?"Отслеживаются":"Откройте сериал в библиотеке → «Следить за сериями»";
    x.items.forEach(y=>card(y,note32(y),()=>{d.close();season32(y,y.season)}))
   }catch(e){if(n===seq)p.textContent=e.message}
  };
- const web=m.querySelector("#web32"),det=web.closest("details");
+ function search(explicit){
+  const text=q.value.trim();
+  if(!text||command)return;
+  if(looksLikeCommand()){reset();p.textContent="Чтобы выполнить задачу, выберите «Команда».";return}
+  const n=start(),args=new URLSearchParams({q:text,kind:k.value});
+  if(explicit)args.set("assist","1");
+  request=new AbortController();
+  fetch("/api/assistant/search?"+args,{cache:"no-store",signal:request.signal}).then(async res=>{
+   const data=await res.json();if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:"Не удалось выполнить поиск");return data
+  }).then(x=>{
+   if(n!==seq||!d.open)return;
+   p.textContent=x.library.length+x.catalog.length?"":x.message||"Ничего не найдено. Попробуйте другое название.";
+   x.library.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year].filter(Boolean).join(" · "),()=>{d.close();openWatchProject({...y,kind:y.kind||x.kind})},true));
+   x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider})},!!y.inLibrary));
+   if(explicit&&d.open&&f.contains(document.activeElement)&&h.firstElementChild){const btn=h.querySelector("button");btn.focus({preventScroll:true});btn.scrollIntoView({block:"nearest"})}
+  }).catch(e=>{if(n===seq)p.textContent=e.message});
+ };
+ f.onsubmit=e=>{
+  e.preventDefault();if(!q.value.trim())return;
+  if(command)tasks.run(q.value.trim());else {const explicit=!hintChosen;hintChosen=false;search(explicit)}
+ };
+ q.addEventListener("input",e=>{
+  clearTimeout(timer);request?.abort();seq++;h.replaceChildren();r.replaceChildren();p.textContent="";
+  extra.hidden=command||!!q.value.trim();
+  if(!command&&!e.isComposing&&q.value.trim().length>=2)timer=setTimeout(()=>{if(!q.hasAttribute("aria-activedescendant"))search(false)},620)
+ });
+ k.onchange=()=>{reset();if(q.value.trim())search(false)};
+ if(value)search(false);return d
+}
+function account46(){
+ if(!window.mediahubAccount?.isAdmin)return;
+ const [d,m]=panel32("ChatGPT");
+ m.innerHTML='<details open><summary>Подключение и проверка обложек</summary><section class="vision46"><label><input type="checkbox" disabled> Сравнивать обложки через ChatGPT</label><small>Для сравнения отправляем название, год и до 4 миниатюр публичных постеров (до 160 × 240), а не файлы из медиатеки. До 12 запросов за ручную уборку, расходуется лимит подписки.</small><span role="status"></span></section><section class="vision46 searchHelp51"><label><input type="checkbox" disabled> Помощь при поиске</label><small>Если нажать «Найти» и обычный поиск ничего не найдёт, запрос может быть отправлен в подключённый ChatGPT. При наборе текста лимит подписки не расходуется.</small><span role="status"></span></section><details><summary>Поиск в интернете</summary><p>Запрос передаётся в OpenAI и расходует лимит подписки.</p><form><input required maxlength="160" aria-label="Запрос в интернете"><button id="web32" disabled>Найти</button></form><div role="status"></div><div class="links46"></div></details></details>';
+ const f=m.querySelector("form"),q=f.querySelector("input"),p=f.nextElementSibling,h=p.nextElementSibling;
+ const toggle=m.querySelector(".vision46 input"),info=m.querySelector(".vision46 span");
+ const helper=m.querySelector(".searchHelp51 input"),helpInfo=m.querySelector(".searchHelp51 span");
+ let seq=0,revision=0,helpRevision=0;
+ helper.onchange=async()=>{
+  const id=++helpRevision;helper.disabled=true;
+  try{
+   const data=await read32("/api/assistant/search-help",{enabled:helper.checked?"1":"0"});
+   if(id!==helpRevision)return;
+   helper.checked=!!data.searchEnabled;helper.disabled=!data.linked;helpInfo.textContent="Сохранено"
+  }catch(e){if(id===helpRevision){helper.checked=!helper.checked;helper.disabled=false;helpInfo.textContent=e.message}}
+ };
+ function start(){h.replaceChildren();p.textContent="Ищу…";return ++seq}
+ async function vision(save=false){
+  const id=++revision,helpId=helpRevision;toggle.disabled=true;
+  try{
+   const data=await read32("/api/assistant/vision",save?{enabled:toggle.checked?"1":"0"}:null);
+   if(id!==revision)return;
+   toggle.checked=!!data.enabled;toggle.disabled=!data.linked;
+   if(helpRevision===helpId&&!save){helper.checked=!!data.searchEnabled;helper.disabled=!data.linked;helpInfo.textContent=data.linked?"":"Сначала подключите аккаунт."}
+   info.textContent=!data.linked?"Сначала подключите аккаунт.":save?"Сохранено":""
+  }catch(e){if(id===revision){if(save)toggle.checked=!toggle.checked;info.textContent=e.message}}
+ }
+ toggle.onchange=()=>vision(true);
+ const web=m.querySelector("#web32"),det=m.querySelector("details");
  if(!window.mediahubAccount?.isAdmin)det.hidden=true;
  else{
   web.disabled=true;
-  const state=document.createElement("section");state.className="link35";det.insertBefore(state,web);
+  const state=document.createElement("section");state.className="link35";det.querySelector(".vision46").before(state);
   let timer=0,waiting=0,checking=false;
   async function check35(){
    clearTimeout(timer);
    if(!d.open||!det.open||checking)return;
    checking=true;
    try{
-    const status=await read32("/api/assistant/plan");web.disabled=!status.linked;
+    const status=await read32("/api/assistant/plan");web.disabled=!status.linked;vision();
     if(status.linked){waiting=0;state.textContent="✓ ChatGPT подключён к вашему профилю";return}
     if(!state.querySelector("a")){
      state.innerHTML='<a class="connect35" href="mediahub://chatgpt/connect" rel="noreferrer">Подключить ChatGPT</a><small>На Android откройте MediaHUB 0.32.3 или новее с тем же профилем администратора. Подтвердите адрес хаба и войдите на странице OpenAI. Нужен HTTPS или защищённое подключение по VPN.</small><span role="status"></span><button type="button">Проверить подключение</button><details><summary>Запасной способ · вход через терминал</summary><p>Замените USER@HOST на SSH-адрес хаба. Откройте ссылку из терминала на том же компьютере.</p><code></code></details>';
@@ -1062,29 +1130,19 @@ function assistant32(value="",section="all",provider=""){
    }catch(e){state.textContent=e.message;web.disabled=true}
    finally{checking=false;if(d.open&&det.open&&waiting>Date.now()&&!document.hidden)timer=setTimeout(check35,4000)}
   }
-  det.ontoggle=check35;
+  det.ontoggle=check35;check35();
   const resume=()=>{if(!document.hidden&&det.open&&d.open)check35()};
   document.addEventListener("visibilitychange",resume);
   d.addEventListener("close",()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",resume)},{once:true})
  }
- web.onclick=async()=>{
+ f.onsubmit=async e=>{
+  e.preventDefault();if(web.disabled)return;
   if(!f.reportValidity())return;let n=start();
   try{let x=await read32("/api/assistant/web",{q:q.value});if(n!==seq)return;p.textContent=x.text;
    for(let link of x.links){let a=document.createElement("a");a.href=link.url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=link.title;h.append(a)}
   }catch(e){if(n===seq)p.textContent=e.message}
  };
- f.onsubmit=e=>{
-  e.preventDefault();if(doTask(q.value.trim())){h.replaceChildren();r.replaceChildren();p.textContent="";return}let n=start(),args=new URLSearchParams({q:q.value,kind:k.value});
-  r.textContent="";
-  read32("/api/assistant/search?"+args).then(x=>{
-   if(n!==seq)return;k.value=x.kind;p.textContent=[x.message?.startsWith("Выберите карточку, затем")?"":x.message,x.library.length?"В библиотеке: "+x.library.length:"",x.catalog.length?"В каталоге: "+x.catalog.length:""].filter(Boolean).join(" · ");
-   x.library.forEach(y=>card(y,"Уже есть · "+(y.year||""),()=>{d.close();openWatchProject({...y,kind:y.kind||x.kind})}));
-   x.catalog.forEach(y=>card(y,[browseKindLabel(y.kind||x.kind),y.year,y.source||y.catalog,y.inLibrary?"Уже есть":"",String(y.overview||"").slice(0,120)].filter(Boolean).join(" · "),()=>{d.close();setKind(y.kind||x.kind);openMediaCard({...y,explicitProvider38:provider})}));
-   if(d.open&&f.contains(document.activeElement)&&h.firstElementChild){const btn=h.querySelector("button");btn.focus({preventScroll:true});btn.scrollIntoView({block:"nearest"})}
-  }).catch(e=>{if(n===seq)p.textContent=e.message});
- };
- k.addEventListener("change",stopHints);q.oninput=k.onchange=()=>{samples.hidden=!!q.value;seq++;h.replaceChildren();r.replaceChildren();p.textContent=""};
- if(value)f.requestSubmit();return d
+ d.addEventListener("close",()=>report36(),{once:true})
 }
 $("agentHome32").onclick=()=>assistant32();
 $("agentBrowse32").onclick=()=>assistant32($("browseQ").value,browseKind);
@@ -1972,13 +2030,20 @@ function libraryDetailHtml(x){
  return "";
 }
 function plural(n,one,few,many){n=Math.abs(Number(n)||0);let d10=n%10,d100=n%100;if(d10===1&&d100!==11)return one;if(d10>=2&&d10<=4&&(d100<12||d100>14))return few;return many}
-function seasonMapHtml(x){let sm=x.seasonMap||{},items=sm.items||[];if(!items.length)return "";let known=items.reduce((s,z)=>s+(Number(z.episodes)||0),0),have=items.reduce((s,z)=>s+(Number(z.downloaded)||0),0);return `<section class="seasonMap"><div class="detailSubHead"><div><h2>Сезоны</h2><p>${sm.inSonarr?"Связано с Sonarr · ":""}${items.length} ${plural(items.length,"сезон","сезона","сезонов")}${known?` · ${have} из ${known} ${plural(known,"серии","серий","серий")}`:have?` · ${have} ${plural(have,"серия","серии","серий")} скачано`:""}</p></div><div class="seasonActions"><button id="downloadSelectedSeasons" class="secondary">Скачать выбранные</button><button id="downloadMissingSeasons" class="primary">Скачать всё отсутствующее</button></div></div><div class="seasonGrid">${items.map(z=>{let state=z.complete?"complete":z.inLibrary?"partial":"missing";let label=z.complete?"✓ Полностью":z.inLibrary?(z.episodes?`◐ ${z.downloaded}/${z.episodes} эп.`:`◐ ${z.downloaded} эп. скачано`):"○ Нет";return `<label class="seasonCard ${state}"><input class="seasonPick" type="checkbox" value="${z.season}" ${z.complete?"disabled":"checked"}><div><b>S${String(z.season).padStart(2,"0")} · ${esc(z.name||"")}</b><small>${esc(label)}${z.airDate?` · ${esc(z.airDate)}`:""}</small></div><span>${z.episodes?`${z.episodes} эп.`:`${z.downloaded||0} эп.`}</span></label>`}).join("")}</div></section>`}
+function seasonMapHtml(x){let sm=x.seasonMap||{},items=sm.items||[];if(!items.length)return "";const complete=z=>z.complete||Number(z.episodes)>0&&Number(z.downloaded)>=Number(z.episodes),pending=items.filter(z=>!complete(z)&&Number(z.season)>0);let known=items.reduce((s,z)=>s+(Number(z.episodes)||0),0),have=items.reduce((s,z)=>s+(Number(z.downloaded)||0),0);return `<section class="seasonMap"><div class="detailSubHead"><div><h2>Сезоны</h2><p>${sm.inSonarr?"Связано с Sonarr · ":""}${items.length} ${plural(items.length,"сезон","сезона","сезонов")}${known?` · ${have} из ${known} ${plural(known,"серии","серий","серий")}`:have?` · ${have} ${plural(have,"серия","серии","серий")} скачано`:""}</p></div><div class="seasonActions">${pending.length?`<button id="downloadSelectedSeasons" class="secondary">Скачать выбранные</button><button id="downloadMissingSeasons" class="primary">Скачать отсутствующие</button>`:`<span class="complete51">✓ Все известные серии в библиотеке</span>`}</div></div><div class="seasonGrid">${items.map(z=>{let state=complete(z)?"complete":z.inLibrary?"partial":"missing";let label=complete(z)?"✓ Полностью":z.inLibrary?(z.episodes?`◐ ${z.downloaded}/${z.episodes} эп.`:`◐ ${z.downloaded} эп. скачано`):"○ Нет";return `<label class="seasonCard ${state}"><input class="seasonPick" type="checkbox" value="${z.season}" ${complete(z)||Number(z.season)<=0?"disabled":"checked"}><div><b>S${String(z.season).padStart(2,"0")} · ${esc(z.name||"")}</b><small>${esc(label)}${z.airDate?` · ${esc(z.airDate)}`:""}</small></div><span>${z.episodes?`${z.episodes} эп.`:`${z.downloaded||0} эп.`}</span></label>`}).join("")}</div></section>`}
 function collectionHtml(x){let c=x.collection;if(!c?.parts?.length)return "";return `<section class="movieCollection"><div class="detailSubHead"><div><h2>${esc(c.name||"Коллекция")}</h2><p>В библиотеке ${c.owned||0} из ${c.total||c.parts.length}</p></div><button id="downloadCollection" class="primary" data-id="${c.id}">Добрать всю коллекцию</button></div><div class="collectionRail">${c.parts.map((p,i)=>`<article class="collectionPart ${p.inLibrary?"owned":""}">${posterImg(p.poster,p.title)}<div><b>${esc(p.title)}</b><small>${esc(p.year||"")}${p.inLibrary?" · ✓ Есть":""}</small><div class="collectionActions"><button class="collectionOpen" data-ci="${i}">Подробнее</button>${p.inLibrary?"":`<button class="collectionAdd" data-ci="${i}">+ Скачать</button>`}</div></div></article>`).join("")}</div></section>`}
 async function postSeriesDownload(x,allMissing=false,seasons=[]){let fd=new FormData();fd.append("kind",kind);fd.append("external_id",x.externalId||x.external_id||"");fd.append("catalog",x.catalog||x.catalog_source||"");fd.append("title",x.title||"");fd.append("year",String(x.year||""));fd.append("all_missing",allMissing?"true":"false");fd.append("seasons",seasons.join(","));let r=await fetch("/api/series/download",{method:"POST",body:fd}),j=await r.json();toast(j.message||j.error||"Команда отправлена",!r.ok);return r.ok}
 function bindMediaExtras(x){
  let sm=x.seasonMap||{};
- if($("downloadMissingSeasons"))$("downloadMissingSeasons").onclick=async()=>{let b=$("downloadMissingSeasons");b.disabled=true;b.textContent="Запускаю…";await postSeriesDownload(x,true,[]);b.disabled=false;b.textContent="Скачать всё отсутствующее"};
- if($("downloadSelectedSeasons"))$("downloadSelectedSeasons").onclick=async()=>{let nums=[...document.querySelectorAll(".seasonPick:checked")].map(z=>+z.value).filter(Boolean);if(!nums.length)return toast("Выбери хотя бы один сезон",true);let b=$("downloadSelectedSeasons");b.disabled=true;b.textContent="Запускаю…";await postSeriesDownload(x,false,nums);b.disabled=false;b.textContent="Скачать выбранные"};
+ const missingBtn=$("downloadMissingSeasons"),selectedBtn=$("downloadSelectedSeasons");
+ function selectedState51(){if(selectedBtn)selectedBtn.disabled=!document.querySelector(".seasonPick:checked:not(:disabled)")}
+ async function bulk51(b,all,nums){
+  if(b.disabled)return;const caption=b.textContent;b.disabled=true;b.textContent="Запускаю…";
+  try{await postSeriesDownload(x,all,nums)}catch(e){toast("Не удалось подтвердить добавление. Проверьте очередь.",true)}
+  finally{b.textContent=caption;b.disabled=false;selectedState51()}
+ }
+ if(missingBtn)missingBtn.onclick=()=>bulk51(missingBtn,true,[]);
+ if(selectedBtn){selectedBtn.onclick=()=>{let nums=[...document.querySelectorAll(".seasonPick:checked:not(:disabled)")].map(z=>+z.value).filter(Boolean);if(nums.length)bulk51(selectedBtn,false,nums)};document.querySelectorAll(".seasonPick").forEach(i=>i.onchange=selectedState51);selectedState51()}
  document.querySelectorAll(".collectionOpen").forEach(b=>b.onclick=()=>{let p=x.collection.parts[+b.dataset.ci];setKind("movies");openMediaCard(p)});
  document.querySelectorAll(".collectionAdd").forEach(b=>b.onclick=async()=>{let p=x.collection.parts[+b.dataset.ci],old=activeMedia;activeMedia=p;setKind("movies");await addMedia(p);activeMedia=old;b.textContent="✓ Отправлено";b.disabled=true});
  if($("downloadCollection"))$("downloadCollection").onclick=async()=>{let b=$("downloadCollection");b.disabled=true;b.textContent="Добавляю части…";let fd=new FormData();fd.append("collection_id",b.dataset.id);let r=await fetch("/api/movie/collection-download",{method:"POST",body:fd}),j=await r.json();toast(j.message||j.error,!r.ok);b.disabled=false;b.textContent="Добрать всю коллекцию"};
@@ -2006,7 +2071,8 @@ function filters33(container,rows,render){
 function sources38(box,sources){
  if(!sources?.length)return;
  const list=document.createElement("details");list.className="sites38";
- let head=document.createElement("summary");head.textContent="Источники с результатами: "+sources.filter(x=>x.count>0).length+" из "+sources.length;list.append(head);
+ let head=document.createElement("summary");const found=sources.filter(x=>Number(x.count)>0).length;
+ head.textContent=found?"Найдены релизы · "+found+" из "+sources.length+" источников":"Совпадений нет · проверено источников: "+sources.length;list.append(head);
  for(let x of sources){
   let row=document.createElement("p");row.textContent=x.name+" · "+(x.count>0?x.count:({empty:"Нет совпадений",error:"Недоступен",timeout:"Не ответил вовремя",ok:"0"})[x.status]||"Нет данных");list.append(row)
  }
@@ -2652,6 +2718,7 @@ async function addMedia(x){
  return j;
 }
 function openRelease(x){
+ $("grabFailure51").hidden=true;$("grabFailure51").textContent="";
  activeReleaseToken=x.token;activeRelease=x;
  let relInfo=releasePackInfo(x);
  activeReleaseSeason=relInfo.nums.length===1?relInfo.nums[0]:0;
@@ -2676,16 +2743,17 @@ async function sendGrab(force){
  let r=await fetch("/api/provider-grab",{method:"POST",body:fd});
  return {r,j:await r.json()};
 }
-$("grabBtn").onclick=async()=>{let b=$("grabBtn");b.disabled=true;b.textContent="Отправляем…";
- let {r,j}=await sendGrab(false);
- // Формат, который не заиграет, сервер не пропускает. Спрашиваем один раз и,
- // если человек настаивает, отправляем повторно с явным согласием.
- if(r.status===409&&await mhConfirm((j.detail||"Формат не воспроизводится.")+"\n\nСкачать всё равно?")){
-  ({r,j}=await sendGrab(true));
- }
- // При ошибке показываем и причину Prowlarr, и результат прямой загрузки.
- toast([j.message||j.error||j.detail,j.details].filter(Boolean).join(" · "),!r.ok);
- b.disabled=false;b.textContent="Начать загрузку";if(r.ok)$("releaseModal").classList.add("hidden")};
+$("grabBtn").onclick=async()=>{
+ const b=$("grabBtn"),failure=$("grabFailure51");b.disabled=true;b.textContent="Отправляем…";failure.hidden=true;
+ try{
+  let {r,j}=await sendGrab(false);
+  if(r.status===409&&await mhConfirm((j.detail||"Формат не воспроизводится.")+"\n\nСкачать всё равно?"))({r,j}=await sendGrab(true));
+  const message=[j.message||j.error||j.detail,j.details].filter(Boolean).map(v=>typeof v==="string"?v:JSON.stringify(v)).join(" · ");
+  if(!r.ok||j.ok===false){failure.textContent=message||"Сервер отклонил загрузку. Проверьте релиз или источник.";failure.hidden=false;return}
+  toast(message||"Загрузка добавлена");$("releaseModal").classList.add("hidden")
+ }catch(e){failure.textContent="Не удалось подтвердить добавление. Проверьте очередь загрузок перед повторной попыткой.";failure.hidden=false}
+ finally{b.disabled=false;b.textContent="Начать загрузку"}
+};
 
 async function refreshProviderSelect(){let r=await fetch("/api/provider-bindings"),j=await r.json();$("searchProvider").innerHTML='<option value="">Все мои источники</option>'+j.filter(x=>x.enable&&x.bindings?.[kind]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}
 async function loadDiscoverySources(){
@@ -3709,10 +3777,7 @@ async function report36(){
   $("times36").textContent="Последняя проверка: "+(x.lastCheck?when(x.lastCheck):"ещё не завершена")+" · Следующая: "+when(x.nextCheck);
  }catch(e){$("state36").textContent="Нет данных";body.textContent=e.message}
 }
-$("connect36").onclick=()=>{
- const d=assistant32();d.querySelector("#web32").closest("details").open=true;
- d.addEventListener("close",()=>report36(),{once:true})
-};
+$("connect36").onclick=account46;
 $("status36").onclick=report36;
 
 async function loadAccount(){if(activePage==="setup")report36();try{let r=await fetch('/api/auth/me'),u=await r.json();if(!r.ok)return;$('accountName').textContent=u.login+(u.isAdmin?' · администратор':'');$('accountAvatarNow').replaceChildren(avatarNode(u,'large'));$('activityShow').checked=u.showActivity!==false;loadApiKeys();document.querySelectorAll('.avatarPreset').forEach(b=>b.classList.toggle('active',!u.avatar&&+b.dataset.preset===u.avatarPreset));$('accountAdmin').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin){let r=await fetch('/api/auth/accounts'),j=await r.json();$('accountList').innerHTML=j.items.filter(x=>x.id!==u.id).map(x=>`<option value="${x.id}">${esc(x.login)}</option>`).join('');$('accountResetForm').classList.toggle('hidden',!$('accountList').options.length);loadAccountAddresses()}$('accountAddresses').classList.toggle('hidden',!u.isAdmin);$('familySummary').classList.toggle('hidden',!u.isAdmin);if(u.isAdmin)loadFamilySummary()}catch(e){}}
