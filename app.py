@@ -7005,7 +7005,7 @@ async def card_sources31(q,kind,year):
                 image=node.select_one('img[data-src],img[src]')
                 date=re.search(r'\b(?:19|20)\d{2}\b',info[0] if info else '')
                 rows.append(dict(title=label.get_text(' ',strip=True),url=url,year=date[0] if date else '',
-                                 overview=info[1] if len(info)>1 else '',poster=urljoin(url,image.get('data-src') or image.get('src') or '') if image else ''))
+                                 overview=info[1] if len(info)>1 else '',poster=full_poster51(urljoin(url,image.get('data-src') or image.get('src') or '')) if image else ''))
                 if len(rows)>=6:break
             return rows
         if name=='Кинопоиск':
@@ -16178,7 +16178,8 @@ def poster_score45(file,wide=False):
             detail=ImageStat.Stat(edges.crop((2,2,gray.width-2,gray.height-2))).mean[0]
             if spread<10 or detail<2:return 0
             if wide:return 40+min(w,1920)/40+min(detail,30)/3-abs(w/h-16/9)*10
-            return round(40+min(w,1200)/30+min(detail,35)/3+min(spread,60)/6-abs(w/h-2/3)*85,2)
+            tier=38 if w>=1000 and h>=1400 else 19 if w>=600 and h>=850 else 0
+            return round(40+tier+min(w,1500)/30+min(detail,35)/3+min(spread,60)/6-abs(w/h-2/3)*85,2)
     except Exception:return 0
 
 
@@ -16200,11 +16201,30 @@ async def cover_candidate45(url,wide=False):
         except (HTTPException,OSError,asyncio.TimeoutError,httpx.HTTPError,ValueError):return 0,""
 
 
-async def best_cover45(cards,wide=False):
+def full_poster51(url):
+    """Только известные пути CDN без подписанных параметров."""
+    value=str(url or '')
+    m=re.fullmatch(r'https://static\.kinoafisha\.info/k/[a-z_]+/\d+/(upload/[a-zA-Z0-9_/-]+\.(?:jpg|jpeg|webp|png))',value)
+    if m:return 'https://static.kinoafisha.info/'+m[1]
+    return re.sub(r'^https://image\.tmdb\.org/t/p/w\d+/(?=[a-zA-Z0-9_-]+\.jpg$)','https://image.tmdb.org/t/p/original/',value)
+
+
+async def original_candidate51(url,wide):
+    if not wide:
+        full=full_poster51(url)
+        if full!=url:
+            score,source=await cover_candidate45(full)
+            if score:return score,source
+    return await cover_candidate45(url,wide)
+
+
+async def best_cover45(cards,wide=False,public=None):
     """Сравнить до четырёх независимых вариантов; сохранить только победителя."""
     field="backdrop" if wide else "poster"
     urls=list(dict.fromkeys(x[field] for x in cards if x.get(field) and x.get("poster")!=x.get("backdrop")))[:4]
-    ranked=await asyncio.gather(*(cover_candidate45(u,wide) for u in urls))
+    ranked=await asyncio.gather(*(original_candidate51(u,wide) for u in urls))
+    if public is not None:
+        public.extend(dict.fromkeys(u for score,u in ranked if score and web_url34(u)))
     for score,url in sorted(ranked,key=lambda pair:-pair[0]):
         if not score:continue
         pinned=await pin37(url)
@@ -16420,10 +16440,12 @@ async def choose_visual49(saved,report,kind,year):
     if type(pick)!=int or not 1<=pick<=len(paths):
         return dict(saved,poster='',reason='Постер требует ручного выбора')
     path=paths[pick-1]
+    quality=await asyncio.to_thread(poster_score45,path)
+    if not quality or quality+12<saved.get('quality',0):return saved
     pinned=await pin37(choices[path])
     if not pinned or pinned==saved.get('wide'):return saved
     report['judged']+=1
-    return dict(saved,poster=pinned,quality=await asyncio.to_thread(poster_score45,path),visualPick=True)
+    return dict(saved,poster=pinned,quality=quality,visualPick=True)
 
 
 async def art_data37(title,year,kind,path='',audit=False,quick=False,original='',tidy=None):
@@ -16453,7 +16475,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 video=next((x for x in listing['items'] if x['video'] and x['size'] and not re.search(r'(?i)\b(sample|trailer|тизер|трейлер)\b',x['name']) and safe_media_path(Path(x['path']))),None)
             except (OSError,HTTPException):pass
     if not title:raise HTTPException(400,'Нужно название')
-    key='art49:'+hashlib.sha256(json.dumps([title,year,kind,original],ensure_ascii=False).encode()).hexdigest()
+    key='art51:'+hashlib.sha256(json.dumps([title,year,kind,original],ensure_ascii=False).encode()).hexdigest()
     saved,age=_api_cache_read(key)
     if quick:
         if video:images.extend('/api/assistant/scene?path='+quote(video['path'],safe='')+'&slot='+str(i) for i in range(3))
@@ -16474,12 +16496,13 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
                 options=exact+await extra_images45(exact)
                 if not any(c.get('backdrop') for c in options) and kind=='anime':
                     options.append({'backdrop':await anime_frame37(best)})
-                (thumb,quality),(banner,_)=await asyncio.gather(best_cover45(options),best_cover45(options,True))
+                public=[]
+                (thumb,quality),(banner,_)=await asyncio.gather(best_cover45(options,public=public),best_cover45(options,True))
                 if banner and thumb==banner:banner=''
                 saved=dict(poster=thumb,quality=quality,wide=banner,overview=next((x['overview'] for x in exact if x.get('overview')),''),
                            verified=bool(exact),reason='' if exact else 'Нет однозначного совпадения названия, года и раздела')
                 saved['publicTitle']=str(exact[0].get('title') or '') if exact else ''
-                saved['publicPosters']=list(dict.fromkeys(x['poster'] for x in options if x.get('poster') and x.get('poster')!=x.get('backdrop') and web_url34(x['poster'])))[:4]
+                saved['publicPosters']=public
                 _api_cache_write(key,saved)
     if tidy is not None:
         saved=await choose_visual49(saved,tidy,kind,year)
@@ -16497,7 +16520,7 @@ async def art_data37(title,year,kind,path='',audit=False,quick=False,original=''
         if candidate and poster and poster!=candidate and not current.get('manualMetadata') and (
                 poster.startswith((PIN_PREFIX,"/api/jellyfin-image/")) or web_url34(poster)):
             old_score,_=await cover_candidate45(poster)
-            replace=not old_score or saved.get('quality',0)>old_score+12 or bool(saved.get('visualPick'))
+            replace=not old_score or saved.get('quality',0)>old_score+12 or (bool(saved.get('visualPick')) and saved.get('quality',0)>=old_score-4)
         if tidy is not None:
             family_require_edit(path=path)
             if manual_meta_index().get(path):
