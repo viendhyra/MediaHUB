@@ -20,7 +20,7 @@ class GrabFallbackTests(unittest.IsolatedAsyncioTestCase):
         qbit.post.return_value=httpx.Response(200,text='Ok.')
         transport=httpx.MockTransport(lambda request:httpx.Response(status,content=body,request=request))
         client=httpx.AsyncClient
-        scope={'httpx':type('Http',(),{'AsyncClient':staticmethod(lambda **kw:client(transport=transport,**kw))}),
+        scope={'download_request':AsyncMock(return_value={'category':'movies','savepath':'/inbox/movies'}),'httpx':type('Http',(),{'AsyncClient':staticmethod(lambda **kw:client(transport=transport,**kw))}),
                'torrent_links_from_page':pages,'fetch_torrent_bytes':fetch,'qbit_login':AsyncMock(return_value=qbit),
                'QBIT_URL':'http://qbit.test','urljoin_safe':urljoin,'page_fetch_error_text':str}
         exec(compile(ast.Module(body=[node],type_ignores=[]),'app.py','exec'),scope)

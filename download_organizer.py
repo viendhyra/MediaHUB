@@ -771,18 +771,18 @@ episode_batch36=contextmanager(_episode_batch36)
 
 def main():
     """Разложить завершённые загрузки qBittorrent по медиатеке."""
+    from system_setup import inbox_paths, check_media_mount
+    inbox_paths(INBOX)
+    for folder in (MOVIES,TV,ANIME):
+        if folder.parts[1:2] in (("mnt",),("media",)):check_media_mount(folder.parent)
     for p in [INBOX/"movies",INBOX/"tv",INBOX/"anime",INBOX/"manual",MOVIES,TV,ANIME]: p.mkdir(parents=True,exist_ok=True)
     c=login()
     if not c:
         print("qBittorrent is not reachable; organizer skipped")
         return
 
-    # Keep category save paths deterministic.
-    for cat,path in {"movies":INBOX/"movies","tv":INBOX/"tv","anime":INBOX/"anime","manual":INBOX/"manual"}.items():
-        r=c.post(QBIT_URL+"/api/v2/torrents/createCategory",data={"category":cat,"savePath":str(path)})
-        if r.status_code>=300:
-            c.post(QBIT_URL+"/api/v2/torrents/editCategory",data={"category":cat,"savePath":str(path)})
-
+    # Настройки категорий меняет установщик, а не ежеминутная обработка очереди.
+    # Изменение категории при активном AutoTMM может переместить незавершённые файлы.
     try:
         response=c.get(QBIT_URL+"/api/v2/torrents/info")
         response.raise_for_status()

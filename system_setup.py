@@ -1099,7 +1099,9 @@ def component_status() -> List[Dict]:
             installed = all(unit_exists(u) for u in units)
             running = all(systemctl_active(u) for u in units)
             enabled = all(systemctl_enabled(u) for u in units)
-            detail = "3 таймера MediaHub"
+            missing=[u for u in units if not unit_exists(u)]
+            detail = ("Отсутствуют: "+", ".join(missing) if missing else
+                      "Автоперенос: "+("работает" if systemctl_active(units[-1]) else "выключен"))
         port = meta.get("port")
         statuses.append({
             "key": key,
@@ -1138,9 +1140,103 @@ def ensure_media_account() -> None:
         run(["useradd", "--system", "--gid", "media", "--home-dir", "/var/lib/media", "--create-home", "--shell", "/usr/sbin/nologin", "media"])
 
 
+def check_media_mount(root):
+    """Не создавать каталог вместо отключённого диска или mergerfs."""
+    if not root.is_absolute() or root == Path("/") or ".." in root.parts:
+        raise RuntimeError("Небезопасный путь хранилища")
+    if root.parts[1] in ("mnt","media") and (root.resolve()!=root or
+            not root.is_dir() or root.stat().st_dev==os.stat("/").st_dev):
+        raise RuntimeError(f"Медиадиск {root} не подключён. Запись на системный диск запрещена.")
+
+
+def inbox_paths(inbox):
+    """Проверить все пути до записи, не переходить по символьным ссылкам."""
+    check_media_mount(inbox)
+    paths={k:inbox/k for k in ("movies","tv","anime","manual")}
+    for d in paths.values():
+        if d.resolve()!=d or (d.exists() and not d.is_dir()):
+            raise RuntimeError(f"Проверьте папку загрузок: {d}")
+        if d.exists() and d.stat().st_dev!=inbox.stat().st_dev:
+            raise RuntimeError(f"Папка загрузок находится на другом томе: {d}")
+    return paths
+
+
+def managed_qbit():
+    """Править только собственный локальный профиль, не сторонний клиент."""
+    unit=Path("/etc/systemd/system/qbittorrent-nox.service")
+    return (unit.is_file() and not unit.is_symlink() and
+            "Description=qBittorrent headless service for MediaHub" in unit.read_text()
+            and "--profile=/var/lib/qbittorrent" in unit.read_text()
+            and read_env_file().get("QBIT_URL","http://127.0.0.1:8080").rstrip("/") in
+            {"http://127.0.0.1:8080","http://localhost:8080"})
+
+
+def sync_download_paths(api, paths):
+    """Сохранить пользовательские настройки; не перемещать старые задачи через AutoTMM."""
+    prefs=api("app/preferences")
+    cats=api("torrents/categories")
+    tasks=api("torrents/info")
+    if not isinstance(tasks,list):raise RuntimeError("Не удалось проверить очередь qBittorrent")
+    default=str(paths["manual"])
+    old=prefs.get("save_path","").rstrip("/")
+    legacy=old in ("","/var/lib/qbittorrent/qBittorrent/downloads","/var/lib/qbittorrent/Downloads")
+    if tasks:
+        if legacy:log("Очередь не пуста: настройка старого пути отложена до её освобождения.")
+        return
+    for cat,d in paths.items():
+        current=cats.get(cat,{}).get("savePath","").rstrip("/")
+        if current==str(d):continue
+        if current and not current.startswith("/var/lib/qbittorrent/"):continue
+        api("torrents/"+("editCategory" if cat in cats else "createCategory"),category=cat,savePath=str(d))
+    if legacy or old==default:
+        desired={"save_path":default,"auto_tmm_enabled":True}
+        if prefs.get("temp_path_enabled") and prefs.get("temp_path","").startswith("/var/lib/qbittorrent/"):
+            desired["temp_path_enabled"]=False
+        if any(prefs.get(k)!=v for k,v in desired.items()):
+            api("app/setPreferences",json=json.dumps(desired))
+        verified=api("app/preferences")
+        if verified.get("save_path","").rstrip("/")!=default or not verified.get("auto_tmm_enabled") or (
+                "temp_path_enabled" in desired and verified.get("temp_path_enabled")):
+            raise RuntimeError("qBittorrent не подтвердил папку загрузок")
+    after=api("torrents/categories")
+    for cat,d in paths.items():
+        if not cats.get(cat,{}).get("savePath") or cats[cat]["savePath"].startswith("/var/lib/qbittorrent/"):
+            if after.get(cat,{}).get("savePath","").rstrip("/")!=str(d):
+                raise RuntimeError(f"qBittorrent не подтвердил путь категории {cat}")
+
+
+def configure_local_downloads():
+    """Настройка через loopback без прокси, без изменения пароля или авторизации."""
+    if not managed_qbit():return
+    env=read_env_file()
+    paths=inbox_paths(Path(env.get("INBOX_ROOT",str(media_root()/"inbox"))))
+    for d in paths.values():
+        if not d.is_dir() or run(["runuser","-u","media","--","test","-w",str(d)],check=False).returncode:
+            raise RuntimeError(f"Нет доступа на запись: {d}")
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPCookieProcessor())
+    def api(route,**fields):
+        data=urllib.parse.urlencode(fields).encode() if fields else None
+        with opener.open("http://127.0.0.1:8080/api/v2/"+route,data,timeout=4) as r:
+            return r.read() if fields else json.load(r)
+    for n in range(10):
+        try:
+            api("app/preferences")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code!=403 or not env.get("QBIT_USER") or not env.get("QBIT_PASS"):raise
+            if api("auth/login",username=env["QBIT_USER"],password=env["QBIT_PASS"]).strip()!=b"Ok.":
+                raise RuntimeError("Проверьте вход qBittorrent")
+            break
+        except urllib.error.URLError:
+            if n==9:raise
+            time.sleep(1)
+    sync_download_paths(api,paths)
+
+
 def install_storage() -> None:
     ensure_media_account()
     root = media_root()
+    check_media_mount(root)
     if not root.is_absolute() or str(root.resolve()) in {"/", "/etc", "/usr", "/var", "/opt"}:
         raise RuntimeError(f"Небезопасный MEDIA_ROOT: {root}")
     for p in [root / "movies", root / "tv", root / "anime", root / "inbox" / "movies", root / "inbox" / "tv", root / "inbox" / "anime", root / "inbox" / "manual"]:
@@ -1168,7 +1264,12 @@ def ensure_qbit_local_auth(text):
 
 
 def install_qbittorrent() -> None:
-    install_storage()
+    # Настройка клиента не должна повторно мигрировать уже подключённую БД.
+    root=media_root()
+    check_media_mount(root)
+    inbox=Path(read_env_file().get("INBOX_ROOT",str(root/"inbox")))
+    if not all((inbox/k).is_dir() for k in ("tv","movies","anime","manual")):
+        install_storage()
     apt_install("qbittorrent-nox")
     ensure_media_account()
     existing = qbit_unit()
@@ -1201,6 +1302,8 @@ def install_qbittorrent() -> None:
     run(["systemctl", "daemon-reload"])
     run(["systemctl", "enable", "--now", "qbittorrent-nox.service"])
     QBIT_UNIT_CACHE.clear()
+    install_automation(missing_only=True)
+    configure_local_downloads()
     log("qBittorrent запущен на порту 8080. При первом входе используй временный пароль из журнала qBittorrent и затем задай постоянный пароль.")
 
 
@@ -1303,7 +1406,7 @@ def install_servarr(app: str) -> None:
     log(f"{proper} установлен и запущен.")
 
 
-def install_automation() -> None:
+def install_automation(missing_only=False) -> None:
     appdir = Path("/opt/mediahub")
     if not (appdir / "cache_refresh.py").exists():
         raise RuntimeError("Не найдены файлы MediaHub в /opt/mediahub")
@@ -1315,13 +1418,41 @@ def install_automation() -> None:
         "mediahub-organizer.service": f"""[Unit]\nDescription=MediaHub completed download organizer\nAfter=network-online.target mediahub.service\nWants=network-online.target\n\n[Service]\nType=oneshot\nWorkingDirectory={appdir}\nEnvironmentFile=/etc/mediahub.env\nExecStart={appdir}/venv/bin/python {appdir}/download_organizer.py\n""",
         "mediahub-organizer.timer": """[Unit]\nDescription=Organize completed MediaHub downloads\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=1min\nAccuracySec=15s\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n""",
     }
+    missing=set()
     for name, body in units.items():
-        Path("/etc/systemd/system", name).write_text(body)
+        if missing_only and (not name.startswith("mediahub-organizer.") or unit_exists(name)):continue
+        target=Path("/etc/systemd/system", name)
+        if target.is_symlink():raise RuntimeError(f"Служба защищена ссылкой: {name}")
+        target.write_text(body)
+        missing.add(name)
+    if not missing:return
     run(["systemctl", "daemon-reload"])
     for timer in ["mediahub-cache.timer", "mediahub-local-cache.timer", "mediahub-organizer.timer"]:
+        if missing_only and timer not in missing:continue
         run(["systemctl", "enable", "--now", timer])
+        if timer=="mediahub-organizer.timer" and not systemctl_active(timer):
+            raise RuntimeError("Таймер переноса не запущен")
+    if missing_only:return
     run(["systemctl", "start", "mediahub-local-cache.service"], check=False)
     log("Автоматизация MediaHub включена.")
+
+
+def repair_download_installation():
+    """Запуск новой версии, в том числе из старого update.sh. Не включать отключённые вручную таймеры."""
+    if not hasattr(os,"geteuid") or os.geteuid()!=0 or not managed_qbit():return
+    ensure_state_dir()
+    with LOCK_FILE.open("a") as lock:
+        for attempt in range(90):
+            try:
+                fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                time.sleep(1)
+        else:raise RuntimeError("Установка ещё выполняется: повторите настройку автоматизации")
+        check_media_mount(media_root())
+        if not systemctl_active("qbittorrent-nox.service"):return
+        install_automation(missing_only=True)
+        configure_local_downloads()
 
 
 def install_component(component: str) -> None:
@@ -1333,6 +1464,7 @@ def install_component(component: str) -> None:
         install_servarr(component)
     elif component == "automation":
         install_automation()
+        configure_local_downloads()
     else:
         raise RuntimeError(f"Неизвестный компонент: {component}")
 

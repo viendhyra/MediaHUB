@@ -1765,6 +1765,11 @@ async def qb_diagnostics39(c,items,admin=False):
     pending=[]
     for x in items:
         state=x.get('state')
+        if admin and x.get("save_path") and x.get("category") in {"movies","tv","anime","manual"}:
+            actual=Path(x["save_path"])
+            if not actual.is_relative_to(INBOX_ROOT) or ".." in actual.parts:
+                warning="Загрузка вне входящих MediaHub. Проверьте путь в qBittorrent: автоматический перенос невозможен."
+                x["problem"]=" ".join(filter(None,[x.get("problem"),warning]))
         if state=='error':x.setdefault('problem','qBittorrent сообщил об ошибке без подробностей')
         if state=='missingFiles':x['problem']='Файлы не найдены. Проверьте подключение диска и папку загрузки.'
         h=str(x.get('hash') or '')
@@ -1779,6 +1784,23 @@ async def qb_diagnostics39(c,items,admin=False):
     await asyncio.gather(*(check(h) for h in pending))
     for x in items:x['trackerWarning']=_Q_CACHE39.get(x.get('hash'),(0,''))[1]
     return reports
+
+async def download_request(client,category,paused=False):
+    """Явный путь и ручная привязка задачи: пустая категория не должна вести на SSD."""
+    from system_setup import inbox_paths
+    if category not in TORRENT_CATEGORIES:raise ValueError("Неизвестная категория")
+    path=inbox_paths(INBOX_ROOT)[category]
+    if not path.is_dir():raise RuntimeError(f"Не создана папка загрузки: {path}")
+    response=await client.get(QBIT_URL+"/api/v2/app/preferences")
+    response.raise_for_status()
+    prefs=response.json()
+    if prefs.get("temp_path_enabled"):
+        temp=Path(prefs.get("temp_path") or ".")
+        if not temp.is_absolute() or not temp.is_dir() or temp.stat().st_dev!=path.stat().st_dev:
+            raise RuntimeError("Временная папка qBittorrent не на диске загрузок. Проверьте настройки.")
+    return {"category":category,"savepath":str(path),"autoTMM":"false",
+            "paused":"true" if paused else "false","stopped":"true" if paused else "false"}
+
 
 async def qbit_login():
     Q_FAILURE.set("Нет связи с qBittorrent. Проверьте службу и адрес подключения.")
@@ -3080,6 +3102,16 @@ async def _warm_setup_versions():
     """Прогреть версии сервисов в фоне: первое открытие «Настроек» не ждёт запуска .NET."""
     task=asyncio.create_task(asyncio.to_thread(__import__("system_setup").warm_versions))
     SETUP_WARM_TASKS.add(task);task.add_done_callback(SETUP_WARM_TASKS.discard)
+
+@app.on_event("startup")
+async def _download_upgrade():
+    """Не блокировать проверку версии, пока обновлятор удерживает блокировку."""
+    async def repair():
+        try:await asyncio.to_thread(__import__("system_setup").repair_download_installation)
+        except Exception as exc:print(f"Настройка загрузок: {exc}",file=sys.stderr)
+    task=asyncio.create_task(repair())
+    SETUP_WARM_TASKS.add(task);task.add_done_callback(SETUP_WARM_TASKS.discard)
+
 
 @app.on_event("startup")
 async def _workspace_https_upgrade():
@@ -10256,7 +10288,7 @@ async def _grab_release_direct(payload,category):
     if not c:
         return False,"qBittorrent недоступен"
     try:
-        data={"category":category,"paused":"false"}
+        data=await download_request(c,category)
         if content:
             r=await c.post(QBIT_URL+"/api/v2/torrents/add",data=data,
                            files={"torrents":(filename,content,"application/x-bittorrent")})
@@ -12849,9 +12881,11 @@ async def torrent_upload(
         except Exception:
             before=set()
 
-        # Путь не задаём: download_organizer держит у категорий movies/tv/anime/manual
-        # свои savePath внутри inbox, и qBittorrent применит их сам.
-        data={"category":category,"paused":"true" if paused=="1" else "false"}
+        try:data=await download_request(c,category,paused=="1")
+        except (RuntimeError,OSError,ValueError) as e:
+            raise HTTPException(409,f"Загрузка не начата: {e}")
+        except httpx.HTTPError:
+            raise HTTPException(502,"Не удалось проверить настройки qBittorrent")
         try:
             if content:
                 r=await c.post(QBIT_URL+"/api/v2/torrents/add",data=data,
@@ -13048,7 +13082,7 @@ async def _watch_autograb(row,links):
                     return True,"уже в очереди qBittorrent"
             except Exception:
                 pass
-        data={"category":category,"paused":"false"}
+        data=await download_request(c,category)
         if content:
             r=await c.post(QBIT_URL+"/api/v2/torrents/add",data=data,
                            files={"torrents":("watch.torrent",content,"application/x-bittorrent")})
